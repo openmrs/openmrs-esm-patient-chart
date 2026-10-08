@@ -4,12 +4,13 @@ import VisitSummary from './past-visits-components/visit-summary.component';
 import { type EncountersTableProps } from './past-visits-components/encounters-table/encounters-table.resource';
 
 interface VisitSummaryExtensionProps {
-  visit?: Visit;
-  patientUuid?: string;
-  /** Hosts outside the chart should pass this — see `EncountersTableProps`. */
-  onEditEncounter?: EncountersTableProps['onEditEncounter'];
-  /** Hosts outside the chart should pass this — see `EncountersTableProps`. */
-  patient?: EncountersTableProps['patient'];
+  visit: Visit;
+  patientUuid: string;
+  patient: EncountersTableProps['patient'];
+  /** Called after an encounter of the visit has been edited or deleted */
+  onEncounterSaved?: EncountersTableProps['onEncounterSaved'];
+  /** Name of the workspace to open to edit an encounter. Defaults to the chart's `encounter-workspace` */
+  encounterWorkspaceName?: EncountersTableProps['encounterWorkspaceName'];
 }
 
 /**
@@ -19,14 +20,23 @@ interface VisitSummaryExtensionProps {
 const VisitSummaryExtension: React.FC<VisitSummaryExtensionProps> = ({
   visit,
   patientUuid,
-  onEditEncounter,
   patient,
+  onEncounterSaved,
+  encounterWorkspaceName,
 }) => {
-  if (!visit || !patientUuid) {
+  if (!visit || !patientUuid || !patient) {
     return null;
   }
 
-  return <VisitSummary visit={visit} patientUuid={patientUuid} onEditEncounter={onEditEncounter} patient={patient} />;
+  return (
+    <VisitSummary
+      visit={visit}
+      patientUuid={patientUuid}
+      patient={patient}
+      onEncounterSaved={onEncounterSaved}
+      encounterWorkspaceName={encounterWorkspaceName}
+    />
+  );
 };
 
 export default VisitSummaryExtension;
