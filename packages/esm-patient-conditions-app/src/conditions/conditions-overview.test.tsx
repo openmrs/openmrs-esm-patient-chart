@@ -1,5 +1,5 @@
 import React from 'react';
-import { vi, describe, it, expect } from 'vitest';
+import { beforeEach, vi, describe, it, expect } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -8,13 +8,17 @@ import {
   launchWorkspace2,
   openmrsFetch,
   useConfig,
+  useSession,
+  userHasAccess,
 } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { type ConfigObject, configSchema } from '../config-schema';
-import { mockFhirConditionsResponse } from '__mocks__';
+import { mockFhirConditionsResponse, mockSessionDataResponse } from '__mocks__';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import ConditionsOverview from './conditions-overview.component';
 
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
@@ -25,6 +29,10 @@ mockUseConfig.mockReturnValue({
 });
 
 describe('ConditionsOverview', () => {
+  beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+    mockUserHasAccess.mockReturnValue(true);
+  });
   it('renders an empty state view if conditions data is unavailable', async () => {
     mockOpenmrsFetch.mockResolvedValueOnce({ data: [] } as FetchResponse);
 
@@ -139,5 +147,27 @@ describe('ConditionsOverview', () => {
 
     expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1);
     expect(mockLaunchWorkspace).toHaveBeenCalledWith('conditions-form-workspace', { formContext: 'creating' });
+  });
+
+  it('hides the Add button for users without the Edit Conditions privilege', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockOpenmrsFetch.mockResolvedValueOnce({ data: mockFhirConditionsResponse } as FetchResponse);
+
+    renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
+  });
+
+  it('hides the Record conditions link for users without the Edit Conditions privilege', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockOpenmrsFetch.mockResolvedValueOnce({ data: [] } as FetchResponse);
+
+    renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+    expect(screen.getByText(/there are no conditions to display/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /record conditions/i })).not.toBeInTheDocument();
   });
 });

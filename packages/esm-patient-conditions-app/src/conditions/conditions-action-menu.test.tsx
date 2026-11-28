@@ -2,10 +2,13 @@ import React from 'react';
 import { vi, describe, it, expect, test, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
-import { launchWorkspace2, showModal, useLayoutType } from '@openmrs/esm-framework';
+import { launchWorkspace2, showModal, useLayoutType , useSession, userHasAccess } from '@openmrs/esm-framework';
 import { type Condition } from './conditions.resource';
 import { ConditionsActionMenu } from './conditions-action-menu.component';
+import { mockSessionDataResponse } from '__mocks__';
 
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 const mockLaunchWorkspace2 = vi.mocked(launchWorkspace2);
 const mockShowModal = vi.mocked(showModal);
 const mockUseLayoutType = vi.mocked(useLayoutType);
@@ -30,6 +33,8 @@ const renderConditionsActionMenu = () => {
 
 describe('ConditionsActionMenu', () => {
   beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+    mockUserHasAccess.mockReturnValue(true);
     mockUseLayoutType.mockReturnValue('small-desktop');
   });
 
@@ -91,5 +96,14 @@ describe('ConditionsActionMenu', () => {
       conditionId: mockCondition.id,
       patientUuid: defaultProps.patientUuid,
     });
+  });
+
+  it('renders nothing for users without the Edit Conditions privilege', () => {
+    mockUserHasAccess.mockReturnValue(false);
+
+    const { container } = renderConditionsActionMenu();
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
 });

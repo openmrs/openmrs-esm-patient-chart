@@ -1,15 +1,22 @@
 import React from 'react';
-import { vi, it, expect, type Mock } from 'vitest';
+import { beforeEach, vi, it, expect, type Mock } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen } from '@testing-library/react';
-import { launchWorkspace2, openmrsFetch } from '@openmrs/esm-framework';
+import { launchWorkspace2, openmrsFetch, useSession, userHasAccess } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
-import { mockFhirConditionsResponse } from '__mocks__';
+import { mockFhirConditionsResponse, mockSessionDataResponse } from '__mocks__';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import ConditionsDetailedSummary from './conditions-detailed-summary.component';
 
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 const mockOpenmrsFetch = openmrsFetch as Mock;
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
+
+beforeEach(() => {
+  mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+  mockUserHasAccess.mockReturnValue(true);
+});
 
 it('renders an empty state view if conditions data is unavailable', async () => {
   mockOpenmrsFetch.mockReturnValueOnce({ data: [] });
@@ -110,4 +117,26 @@ it('clicking the Add button or Record Conditions link launches the conditions fo
 
   expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1);
   expect(mockLaunchWorkspace).toHaveBeenCalledWith('conditions-form-workspace', { formContext: 'creating' });
+});
+
+it('hides the Add button for users without the Edit Conditions privilege', async () => {
+  mockUserHasAccess.mockReturnValue(false);
+  mockOpenmrsFetch.mockReturnValueOnce({ data: mockFhirConditionsResponse });
+
+  renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
+
+  await waitForLoadingToFinish();
+  expect(screen.getByRole('table')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
+});
+
+it('hides the Record conditions link for users without the Edit Conditions privilege', async () => {
+  mockUserHasAccess.mockReturnValue(false);
+  mockOpenmrsFetch.mockReturnValueOnce({ data: [] });
+
+  renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
+
+  await waitForLoadingToFinish();
+  expect(screen.getByText(/there are no conditions to display/i)).toBeInTheDocument();
+  expect(screen.queryByText(/record conditions/i)).not.toBeInTheDocument();
 });
