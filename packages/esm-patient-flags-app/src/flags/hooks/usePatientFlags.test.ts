@@ -9,7 +9,7 @@ describe('usePatientFlags resource helpers', () => {
     mockOpenmrsFetch.mockReset();
   });
 
-  it('sends correct POST body to enable a flag', async () => {
+  it('asks the server to undelete the patient flag when enabling it', async () => {
     mockOpenmrsFetch.mockResolvedValue({ ok: true, status: 200 } as FetchResponse);
 
     await enablePatientFlag('flag-uuid-1');
@@ -19,9 +19,10 @@ describe('usePatientFlags resource helpers', () => {
       expect.objectContaining({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: { voided: false },
       }),
     );
+    // The body must be exactly { deleted: 'false' }: any other property turns the request into an update
+    expect(mockOpenmrsFetch.mock.calls[0][1].body).toEqual({ deleted: 'false' });
   });
 
   it('uses DELETE to disable a flag', async () => {
