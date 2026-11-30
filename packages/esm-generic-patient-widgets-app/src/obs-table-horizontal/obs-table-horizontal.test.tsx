@@ -204,43 +204,49 @@ describe('ObsTableHorizontal', () => {
     expect(screen.getByText('182')).toBeInTheDocument();
   });
 
-  it('flags numeric values using their interpretation', () => {
-    const observations = [
-      {
-        ...mockObsData[0],
-        interpretation: [{ coding: [{ code: 'HH', display: 'Critically High' }] }],
-      },
-      {
-        ...mockObsData[1],
-        interpretation: [{ coding: [{ code: 'L', display: 'Low' }] }],
-      },
-      {
-        ...mockObsData[2],
-        interpretation: [{ coding: [{ code: 'N', display: 'Normal' }] }],
-      },
-    ] as Array<ObsResult>;
-    mockUseObs.mockReturnValue({
-      data: { observations, concepts: mockConceptData, encounters: mockEncounters },
-      error: null,
-      isLoading: false,
-      isValidating: false,
-      mutate: vi.fn(),
-    });
-    mockUseConfig.mockReturnValue({
-      ...(getDefaultsFromConfigSchema(configSchemaHorizontal) as object),
-      title: 'Vitals',
-      editable: false,
-      data: [
-        { concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Height' },
-        { concept: '5089AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Weight' },
-      ],
+  describe('interpretation of numeric values', () => {
+    const renderWithInterpretationCode = (code?: string) => {
+      const observations = [
+        {
+          ...mockObsData[0],
+          interpretation: code ? [{ coding: [{ code }] }] : undefined,
+        },
+      ] as Array<ObsResult>;
+      mockUseObs.mockReturnValue({
+        data: { observations, concepts: mockConceptData, encounters: [mockEncounters[1]] },
+        error: null,
+        isLoading: false,
+        isValidating: false,
+        mutate: vi.fn(),
+      });
+      mockUseConfig.mockReturnValue({
+        ...(getDefaultsFromConfigSchema(configSchemaHorizontal) as object),
+        title: 'Vitals',
+        editable: false,
+        data: [{ concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Height' }],
+      });
+
+      render(<ObsTableHorizontal patientUuid="patient-123" />);
+    };
+
+    it.each([
+      ['H', 'high'],
+      ['HH', 'criticallyHigh'],
+      ['>', 'offScaleHigh'],
+      ['L', 'low'],
+      ['LL', 'criticallyLow'],
+      ['<', 'offScaleLow'],
+    ])('flags a value with interpretation code %s', (code, className) => {
+      renderWithInterpretationCode(code);
+
+      expect(screen.getByText('182')).toHaveClass(className);
     });
 
-    render(<ObsTableHorizontal patientUuid="patient-123" />);
+    it.each([['N'], ['unknown-code'], [undefined]])('does not flag a value with interpretation code %s', (code) => {
+      renderWithInterpretationCode(code);
 
-    expect(screen.getByText('182')).toHaveClass('criticallyHigh');
-    expect(screen.getByText('72')).toHaveClass('low');
-    expect(screen.getByText('180')).toHaveClass('cellValue', { exact: true });
+      expect(screen.getByText('182')).toHaveClass('cellValue', { exact: true });
+    });
   });
 });
 
