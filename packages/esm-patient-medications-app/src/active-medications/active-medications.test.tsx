@@ -81,10 +81,7 @@ describe('ActiveMedications', () => {
     });
     expect(screen.getByRole('button', { name: /add/i })).toBeInTheDocument();
 
-    // Carbon's DataTable renders both a primary table and a sticky-header table;
-    // grab the primary one, which carries the data rows.
-    const [table] = await screen.findAllByRole('table');
-    expect(table).toBeInTheDocument();
+    const table = screen.getByRole('table');
 
     const expectedColumnHeaders = [/start date/i, /details/i];
     expectedColumnHeaders.forEach((header) => {
