@@ -335,7 +335,7 @@ describe('Editing a condition with an end date', () => {
   };
 
   beforeEach(() => {
-    // The framework mock returns Invalid Date for empty input; the real picker emits null.
+    // The framework mock returns Invalid Date for empty input; the real picker emits undefined on clear.
     mockDatePicker.mockImplementation(({ id, labelText, value, onChange }) => (
       <>
         <label htmlFor={id}>{labelText}</label>
@@ -343,7 +343,7 @@ describe('Editing a condition with an end date', () => {
           id={id}
           type="text"
           value={value instanceof Date ? dayjs(value).format('DD/MM/YYYY') : ''}
-          onChange={(event) => onChange(event.target.value ? dayjs(event.target.value).toDate() : null)}
+          onChange={(event) => onChange(event.target.value ? dayjs(event.target.value).toDate() : undefined)}
         />
       </>
     ));

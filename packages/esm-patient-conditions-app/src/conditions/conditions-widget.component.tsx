@@ -390,7 +390,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
             </p>
           )}
         </FormGroup>
-        {(clinicalStatus.match(/inactive/i) || matchingCondition?.clinicalStatus?.match(/inactive/i)) && (
+        {clinicalStatus.match(/inactive/i) && (
           <FormGroup legendText="">
             <Controller
               name="abatementDateTime"
@@ -400,6 +400,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
                   <ResponsiveWrapper>
                     <OpenmrsDatePicker
                       {...field}
+                      onChange={(date) => field.onChange(date ?? null)}
                       id="endDate"
                       data-testid="endDate"
                       minDate={new Date(watch('onsetDateTime'))}
