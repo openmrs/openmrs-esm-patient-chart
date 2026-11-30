@@ -2,7 +2,8 @@ import React from 'react';
 import { vi, describe, expect, test } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { launchWorkspace2, navigate } from '@openmrs/esm-framework';
+import { launchWorkspace2, navigate, usePatient } from '@openmrs/esm-framework';
+import { mockPatient } from 'tools';
 import StartVisitDialog from './start-visit-dialog.modal';
 
 const defaultProps = {
@@ -12,6 +13,7 @@ const defaultProps = {
 };
 
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
+const mockUsePatient = vi.mocked(usePatient);
 
 describe('StartVisit', () => {
   test('should launch start visit form', async () => {
@@ -80,6 +82,36 @@ describe('StartVisit', () => {
     await user.click(screen.getByRole('button', { name: /cancel/i }));
 
     expect(closeModal).toHaveBeenCalledOnce();
+  });
+
+  test('should prompt to add a past visit instead of starting a new visit when the patient is deceased', async () => {
+    const user = userEvent.setup();
+    const deceasedPatient = { ...mockPatient, deceasedDateTime: '2023-05-07T10:20:30Z' };
+    mockUsePatient.mockReturnValueOnce({
+      patient: deceasedPatient,
+      patientUuid: deceasedPatient.id,
+      isLoading: false,
+      error: null,
+    });
+
+    renderStartVisitDialog({ patientUuid: deceasedPatient.id });
+
+    expect(
+      screen.getByText(
+        'You cannot start a new visit for a deceased patient. Would you like to add a past visit instead?',
+      ),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /start new visit/i })).not.toBeInTheDocument();
+
+    const addPastVisitButton = screen.getByRole('button', { name: /add past visit/i });
+    await user.click(addPastVisitButton);
+
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+      'start-visit-workspace-form',
+      expect.objectContaining({ openedFrom: 'patient-chart-start-visit' }),
+      expect.objectContaining({ patient: deceasedPatient, patientUuid: deceasedPatient.id, visitContext: null }),
+      expect.objectContaining({ patient: deceasedPatient, activeVisit: null }),
+    );
   });
 });
 

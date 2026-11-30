@@ -40,4 +40,11 @@ describe('StartVisitButton', () => {
       },
     );
   });
+
+  it('renders Add past visit for a deceased patient', () => {
+    const deceasedPatient = { ...mockPatient, deceasedDateTime: '2023-05-07T10:20:30Z' };
+    render(<StartVisitButton patient={deceasedPatient} patientUuid={deceasedPatient.id} />);
+
+    expect(screen.getByRole('button', { name: /add past visit/i })).toBeInTheDocument();
+  });
 });
