@@ -203,6 +203,45 @@ describe('ObsTableHorizontal', () => {
 
     expect(screen.getByText('182')).toBeInTheDocument();
   });
+
+  it('flags numeric values using their interpretation', () => {
+    const observations = [
+      {
+        ...mockObsData[0],
+        interpretation: [{ coding: [{ code: 'HH', display: 'Critically High' }] }],
+      },
+      {
+        ...mockObsData[1],
+        interpretation: [{ coding: [{ code: 'L', display: 'Low' }] }],
+      },
+      {
+        ...mockObsData[2],
+        interpretation: [{ coding: [{ code: 'N', display: 'Normal' }] }],
+      },
+    ] as Array<ObsResult>;
+    mockUseObs.mockReturnValue({
+      data: { observations, concepts: mockConceptData, encounters: mockEncounters },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaHorizontal) as object),
+      title: 'Vitals',
+      editable: false,
+      data: [
+        { concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Height' },
+        { concept: '5089AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Weight' },
+      ],
+    });
+
+    render(<ObsTableHorizontal patientUuid="patient-123" />);
+
+    expect(screen.getByText('182')).toHaveClass('criticallyHigh');
+    expect(screen.getByText('72')).toHaveClass('low');
+    expect(screen.getByText('180')).toHaveClass('cellValue', { exact: true });
+  });
 });
 
 describe('ObsTableHorizontal editable mode', () => {
