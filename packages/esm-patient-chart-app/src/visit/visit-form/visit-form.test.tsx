@@ -566,6 +566,34 @@ describe('Visit form', () => {
       expect(mockUpdateVisit).toHaveBeenCalled();
       expect(mockSetActiveVisit).not.toHaveBeenCalled();
     });
+    
+    it('does not set the visit in the chart store when editing the ongoing visit', async () => {
+      const user = userEvent.setup();
+      const onVisitStarted = vi.fn();
+      const ongoingVisit = {
+        ...mockVisitWithAttributes,
+        startDatetime: dayjs().subtract(1, 'hour').toISOString(),
+        stopDatetime: null,
+      } as Visit;
+      mockUpdateVisit.mockResolvedValueOnce({
+        status: 200,
+        data: { ...ongoingVisit, uuid: visitUuid, visitType: { display: 'Facility Visit' } },
+      } as unknown as FetchResponse<Visit>);
+
+      render(
+        <VisitForm
+          {...defaultProps}
+          workspaceProps={{ ...defaultProps.workspaceProps, onVisitStarted }}
+          windowProps={{ ...defaultProps.windowProps, visitContext: ongoingVisit }}
+        />,
+      );
+
+      await user.click(screen.getByRole('button', { name: /Update visit/i }));
+
+      await waitFor(() => expect(onVisitStarted).toHaveBeenCalledTimes(1));
+      expect(mockUpdateVisit).toHaveBeenCalled();
+      expect(mockSetActiveVisit).not.toHaveBeenCalled();
+    });
 
     it('does not set an ended visit in the chart store when creating a past visit', async () => {
       const user = userEvent.setup();
