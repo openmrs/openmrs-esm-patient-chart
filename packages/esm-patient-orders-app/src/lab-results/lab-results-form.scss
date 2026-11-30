@@ -93,3 +93,16 @@
 .emptyFormError {
   margin: 0.625rem 0;
 }
+
+.retrospectiveFields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: layout.$spacing-05;
+  margin: layout.$spacing-05 0;
+  align-items: start;
+}
+
+.retrospectiveFields .heading {
+  grid-column: 1 / -1;
+  margin-bottom: 0;
+}

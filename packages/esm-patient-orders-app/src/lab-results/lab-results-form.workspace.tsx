@@ -1,16 +1,31 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
-import { Button, ButtonSet, Form, Layer, InlineLoading, InlineNotification, Stack } from '@carbon/react';
-import { type Control, useForm } from 'react-hook-form';
+import {
+  Button,
+  ButtonSet,
+  Form,
+  Layer,
+  InlineLoading,
+  InlineNotification,
+  SelectItem,
+  Stack,
+  TimePicker,
+  TimePickerSelect,
+} from '@carbon/react';
+import { Controller, type Control, useForm } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
 import { useSWRConfig } from 'swr';
 import { zodResolver } from '@hookform/resolvers/zod';
+import dayjs from 'dayjs';
 import {
   ExtensionSlot,
+  OpenmrsDatePicker,
+  ResponsiveWrapper,
   restBaseUrl,
   showSnackbar,
   useAbortController,
   useConfig,
+  useFeatureFlag,
   useLayoutType,
   Workspace2,
   type Workspace2DefinitionProps,
@@ -29,7 +44,7 @@ import {
   useShowPatientBanner,
 } from '@openmrs/esm-patient-common-lib';
 import { type ConfigObject } from '../config-schema';
-import { type ObservationValue } from '../types/encounter';
+import { type Observation, type ObservationValue } from '../types/encounter';
 import {
   completeOrderWithSavedResults,
   createCompositeObservationPayload,
@@ -44,10 +59,43 @@ import {
   useCompletedLabResultsArray,
   useOrderConceptsByUuids,
 } from './lab-results.resource';
-import { createLabResultsFormCompositeSchema } from './lab-results-schema.resource';
+import {
+  combineRetrospectiveDateTime,
+  createLabResultsFormCompositeSchema,
+  serializeRetrospectiveDateTime,
+  type RetrospectiveTimeFormat,
+} from './lab-results-schema.resource';
 import ResultFormField from './lab-results-form-field.component';
 import styles from './lab-results-form.scss';
 import orderStyles from '../order-basket/order-basket.scss';
+
+type LabResultsFormValues = Record<string, unknown> & {
+  retrospectiveDate?: Date | null;
+  retrospectiveTime?: string;
+  retrospectiveTimeFormat?: RetrospectiveTimeFormat | '';
+};
+
+function formatRetrospectiveTime(dateTime: Date) {
+  return {
+    time: dayjs(dateTime).format('hh:mm'),
+    timeFormat: dayjs(dateTime).format('A') as RetrospectiveTimeFormat,
+  };
+}
+
+function getSavedObservationDateTime(observations: Observation[], preferredConceptUuid: string): string | undefined {
+  const preferredObservation = observations.find((observation) => observation.concept.uuid === preferredConceptUuid);
+  if (preferredObservation?.obsDatetime) {
+    return preferredObservation.obsDatetime;
+  }
+
+  const observationWithDate = observations.find((observation) => observation.obsDatetime);
+  if (observationWithDate?.obsDatetime) {
+    return observationWithDate.obsDatetime;
+  }
+
+  return observations.flatMap((observation) => observation.groupMembers ?? []).find((member) => member.obsDatetime)
+    ?.obsDatetime;
+}
 
 export type LabResultsFormProps = {
   order: Order;
@@ -96,6 +144,8 @@ const LabResultsForm: React.FC<
   const patient = usePatientForBanner(patientProp, patientUuid);
   const shouldShowPatientBanner = useShowPatientBanner(groupProps);
   const { t } = useTranslation();
+  const isRdeEnabled = useFeatureFlag('rde');
+  const [initialDateTime] = useState(() => new Date());
   const { enableAddTestsDuringResultEntry } = useConfig<ConfigObject>();
   const abortController = useAbortController();
   const isTablet = useLayoutType() === 'tablet';
@@ -103,11 +153,20 @@ const LabResultsForm: React.FC<
   const [orderConceptUuids, setOrderConceptUuids] = useState([order.concept.uuid]);
   const { isLoading: isLoadingResultConcepts, concepts: conceptArray } = useOrderConceptsByUuids(orderConceptUuids);
   const [showEmptyFormErrorNotification, setShowEmptyFormErrorNotification] = useState(false);
-  const compositeSchema = useMemo(() => createLabResultsFormCompositeSchema(conceptArray), [conceptArray]);
+  const compositeSchema = useMemo(
+    () =>
+      createLabResultsFormCompositeSchema(conceptArray, {
+        rdeEnabled: isRdeEnabled,
+        dateActivated: order.dateActivated,
+      }),
+    [conceptArray, isRdeEnabled, order.dateActivated],
+  );
   const { mutate } = useSWRConfig();
   const { orders, clearOrders } = useOrderBasket(patient);
   const [isSavingOrders, setIsSavingOrders] = useState(false);
   const { isLoading, completeLabResults, mutate: mutateResults } = useCompletedLabResultsArray(order);
+  const [savedDateTimeSelection, setSavedDateTimeSelection] = useState<number | null | undefined>(undefined);
+  const [hasInitializedSavedDateTime, setHasInitializedSavedDateTime] = useState(false);
   // Results saved by an earlier attempt that failed before the order was marked as fulfilled
   const hasSavedResults = !isEditMode && completeLabResults.length > 0;
 
@@ -152,8 +211,14 @@ const LabResultsForm: React.FC<
     getFieldState,
     setValue,
     handleSubmit,
-  } = useForm<Record<string, ObservationValue>>({
-    defaultValues: {} as Record<string, ObservationValue>,
+  } = useForm<LabResultsFormValues>({
+    defaultValues: {
+      ...(isRdeEnabled && {
+        retrospectiveDate: initialDateTime,
+        retrospectiveTime: formatRetrospectiveTime(initialDateTime).time,
+        retrospectiveTimeFormat: formatRetrospectiveTime(initialDateTime).timeFormat,
+      }),
+    },
     resolver: zodResolver(compositeSchema),
     mode: 'all',
   });
@@ -222,6 +287,48 @@ const LabResultsForm: React.FC<
     });
   }, [conceptArray, completeLabResults, getFieldState, hasSavedResults, isEditMode, setValue]);
 
+  useEffect(() => {
+    if (
+      !isRdeEnabled ||
+      hasInitializedSavedDateTime ||
+      (!isEditMode && !hasSavedResults) ||
+      completeLabResults.length === 0
+    ) {
+      return;
+    }
+
+    setHasInitializedSavedDateTime(true);
+    const savedDateTime = getSavedObservationDateTime(completeLabResults, order.concept.uuid);
+    if (!savedDateTime) {
+      setSavedDateTimeSelection(null);
+      return;
+    }
+
+    const savedDate = new Date(savedDateTime);
+    const { time, timeFormat } = formatRetrospectiveTime(savedDate);
+    const displayedDateTime = combineRetrospectiveDateTime(savedDate, time, timeFormat);
+    setSavedDateTimeSelection(displayedDateTime?.getTime() ?? null);
+
+    if (!getFieldState('retrospectiveDate').isDirty) {
+      setValue('retrospectiveDate', savedDate, { shouldDirty: false });
+    }
+    if (!getFieldState('retrospectiveTime').isDirty) {
+      setValue('retrospectiveTime', time, { shouldDirty: false });
+    }
+    if (!getFieldState('retrospectiveTimeFormat').isDirty) {
+      setValue('retrospectiveTimeFormat', timeFormat, { shouldDirty: false });
+    }
+  }, [
+    completeLabResults,
+    getFieldState,
+    hasInitializedSavedDateTime,
+    hasSavedResults,
+    isEditMode,
+    isRdeEnabled,
+    order.concept.uuid,
+    setValue,
+  ]);
+
   if (isLoadingResultConcepts) {
     return (
       <Workspace2
@@ -239,8 +346,9 @@ const LabResultsForm: React.FC<
     );
   }
 
-  const saveLabResults = async (formValues: Record<string, unknown>) => {
-    const isEmptyForm = Object.values(formValues).every(
+  const saveLabResults = async (formValues: LabResultsFormValues) => {
+    const { retrospectiveDate, retrospectiveTime, retrospectiveTimeFormat, ...resultValues } = formValues;
+    const isEmptyForm = Object.values(resultValues).every(
       (value) => value === '' || value === null || value === undefined,
     );
     if (isEmptyForm) {
@@ -273,6 +381,9 @@ const LabResultsForm: React.FC<
       fulfillerStatus: 'COMPLETED',
       fulfillerComment: 'Test Results Entered',
     };
+    const selectedDateTime = isRdeEnabled
+      ? combineRetrospectiveDateTime(retrospectiveDate, retrospectiveTime, retrospectiveTimeFormat)
+      : null;
 
     // Check the backend rather than the loaded results, which may not have refreshed since a failed attempt
     let savedResults = completeLabResults;
@@ -285,21 +396,55 @@ const LabResultsForm: React.FC<
       }
     }
     const completesEarlierAttempt = !isEditMode && savedResults.length > 0;
+    const resultDateTimeChanged = selectedDateTime
+      ? savedDateTimeSelection === null ||
+        (savedDateTimeSelection === undefined
+          ? getFieldState('retrospectiveDate').isDirty ||
+            getFieldState('retrospectiveTime').isDirty ||
+            getFieldState('retrospectiveTimeFormat').isDirty
+          : selectedDateTime.getTime() !== savedDateTimeSelection)
+      : false;
+    const updateDateTime =
+      isRdeEnabled && selectedDateTime && (isEditMode || completesEarlierAttempt)
+        ? resultDateTimeChanged
+          ? serializeRetrospectiveDateTime(selectedDateTime)
+          : undefined
+        : undefined;
 
     // Update the saved results, then finish completing the order if an earlier attempt did not
     if (isEditMode || completesEarlierAttempt) {
-      const valuesToUpdate = Object.entries(formValues).filter(
+      const valuesToUpdate = Object.entries(resultValues).filter(
         ([, value]) => value !== undefined && value !== null && value !== '',
       );
+      const updatedPanelUuids = new Set<string>();
       const updateTasks = valuesToUpdate.map(([conceptUuid, value]) => {
         let obs = savedResults.find((r) => r.concept.uuid === conceptUuid);
+        let parentObservation: Observation | undefined;
         if (!obs) {
           for (const result of savedResults) {
             obs = result.groupMembers?.find((m) => m.concept.uuid === conceptUuid);
-            if (obs) break;
+            if (obs) {
+              parentObservation = result;
+              break;
+            }
           }
         }
-        return updateObservation(obs?.uuid, { value });
+        if (!obs) {
+          return Promise.reject(new Error(`Could not find saved observation for concept ${conceptUuid}`));
+        }
+
+        const updatePromise = updateObservation(obs.uuid, {
+          value,
+          ...(updateDateTime && { obsDatetime: updateDateTime }),
+        });
+        if (updateDateTime && parentObservation && !updatedPanelUuids.has(parentObservation.uuid)) {
+          updatedPanelUuids.add(parentObservation.uuid);
+          return Promise.all([
+            updatePromise,
+            updateObservation(parentObservation.uuid, { obsDatetime: updateDateTime }),
+          ]);
+        }
+        return updatePromise;
       });
       const updateResults = await Promise.allSettled(updateTasks);
       const failedConceptUuids = valuesToUpdate
@@ -353,7 +498,8 @@ const LabResultsForm: React.FC<
     // Handle Creation logic
 
     // Set the observation status to 'FINAL' as we're not capturing it in the form
-    const obsPayload = createCompositeObservationPayload(conceptArray, order, formValues, 'FINAL');
+    const obsDatetime = isRdeEnabled && selectedDateTime ? serializeRetrospectiveDateTime(selectedDateTime) : undefined;
+    const obsPayload = createCompositeObservationPayload(conceptArray, order, resultValues, 'FINAL', obsDatetime);
 
     try {
       await updateOrderResult(
@@ -411,6 +557,67 @@ const LabResultsForm: React.FC<
                   ))
                 ) : (
                   <InlineLoading description={t('loadingInitialValues', 'Loading initial values') + '...'} />
+                )}
+                {isRdeEnabled && (
+                  <div className={styles.retrospectiveFields}>
+                    <h4 className={styles.heading}>{t('resultDateAndTime', 'Result date and time')}</h4>
+                    <Controller
+                      name="retrospectiveDate"
+                      control={control}
+                      render={({ field, fieldState }) => (
+                        <ResponsiveWrapper>
+                          <OpenmrsDatePicker
+                            value={field.value ?? null}
+                            onChange={(value) => field.onChange(value ?? null)}
+                            onBlur={field.onBlur}
+                            id="lab-result-date"
+                            labelText={t('date', 'Date')}
+                            invalid={Boolean(fieldState.error?.message)}
+                            invalidText={fieldState.error?.message}
+                            minDate={
+                              order.dateActivated ? dayjs(order.dateActivated).startOf('day').toDate() : undefined
+                            }
+                            maxDate={new Date()}
+                          />
+                        </ResponsiveWrapper>
+                      )}
+                    />
+                    <ResponsiveWrapper>
+                      <Controller
+                        name="retrospectiveTime"
+                        control={control}
+                        render={({ field, fieldState }) => (
+                          <TimePicker
+                            id="lab-result-time"
+                            labelText={t('time', 'Time')}
+                            pattern="^(0[1-9]|1[0-2]):([0-5][0-9])$"
+                            value={field.value ?? ''}
+                            onBlur={field.onBlur}
+                            onChange={(event) => field.onChange(event.target.value)}
+                            invalid={Boolean(fieldState.error?.message || errors.retrospectiveTimeFormat?.message)}
+                            invalidText={fieldState.error?.message ?? errors.retrospectiveTimeFormat?.message}
+                          >
+                            <Controller
+                              name="retrospectiveTimeFormat"
+                              control={control}
+                              render={({ field: formatField }) => (
+                                <TimePickerSelect
+                                  id="lab-result-time-format"
+                                  aria-label={t('timeFormat', 'Time format')}
+                                  value={formatField.value ?? ''}
+                                  onChange={(event) => formatField.onChange(event.target.value)}
+                                >
+                                  <SelectItem value="" text="" />
+                                  <SelectItem value="AM" text={t('AM', 'AM')} />
+                                  <SelectItem value="PM" text={t('PM', 'PM')} />
+                                </TimePickerSelect>
+                              )}
+                            />
+                          </TimePicker>
+                        )}
+                      />
+                    </ResponsiveWrapper>
+                  </div>
                 )}
                 {canUseResultEntryAddTests && (
                   <div className={orderStyles.orderBasketContainer}>

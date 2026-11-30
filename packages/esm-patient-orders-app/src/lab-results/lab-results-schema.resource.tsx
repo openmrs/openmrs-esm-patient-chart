@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import dayjs from 'dayjs';
 import { type LabOrderConcept } from './lab-results.resource';
 
 type SchemaRecord = Record<string, z.ZodType>;
@@ -40,13 +41,143 @@ function createSchemaForConceptArray(labOrderConcepts: Array<LabOrderConcept>): 
  * @param {Array<string>} labOrderConceptUuid - The List of UUID of the lab order concepts.
  * @returns A Zod schema object for the lab results form.
  */
-export const createLabResultsFormCompositeSchema = (labOrderConcepts: Array<LabOrderConcept>) => {
+export type RetrospectiveTimeFormat = 'AM' | 'PM';
+
+export type LabResultsFormSchemaOptions = {
+  rdeEnabled?: boolean;
+  dateActivated?: string;
+};
+
+const retrospectiveDateTimeSchema = z.object({
+  retrospectiveDate: z.date({ invalid_type_error: 'Enter a valid date' }).nullable().optional(),
+  retrospectiveTime: z.string(),
+  retrospectiveTimeFormat: z.string(),
+});
+
+export function combineRetrospectiveDateTime(
+  date: Date | null | undefined,
+  time: string | undefined,
+  timeFormat: string | undefined,
+): Date | null {
+  if (!date || Number.isNaN(date.getTime()) || !time || !timeFormat) {
+    return null;
+  }
+
+  const match = /^(0[1-9]|1[0-2]):([0-5][0-9])$/.exec(time);
+  if (!match || (timeFormat !== 'AM' && timeFormat !== 'PM')) {
+    return null;
+  }
+
+  const hours12 = Number(match[1]);
+  const hours = timeFormat === 'AM' ? hours12 % 12 : (hours12 % 12) + 12;
+  const minutes = Number(match[2]);
+  const dateTime = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hours, minutes, 0, 0);
+
+  // Reject local times that JavaScript normalizes across a daylight-saving transition.
+  if (dateTime.getHours() !== hours || dateTime.getMinutes() !== minutes) {
+    return null;
+  }
+
+  return dateTime;
+}
+
+export function serializeRetrospectiveDateTime(dateTime: Date): string {
+  return dayjs(dateTime).format();
+}
+
+export const createLabResultsFormCompositeSchema = (
+  labOrderConcepts: Array<LabOrderConcept>,
+  options: LabResultsFormSchemaOptions = {},
+) => {
   if (!labOrderConcepts) {
     return z.object({});
   }
   const schema = createSchemaForConceptArray(labOrderConcepts);
+  const resultSchema = z.object(schema);
 
-  return z.object(schema);
+  if (!options.rdeEnabled) {
+    return resultSchema;
+  }
+
+  return resultSchema.merge(retrospectiveDateTimeSchema).superRefine((values, context) => {
+    const retrospectiveValues = values as z.infer<typeof retrospectiveDateTimeSchema>;
+    if (!retrospectiveValues.retrospectiveDate || Number.isNaN(retrospectiveValues.retrospectiveDate.getTime())) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['retrospectiveDate'],
+        message: 'Date is required',
+      });
+    }
+
+    const timePattern = /^(0[1-9]|1[0-2]):([0-5][0-9])$/;
+    if (!retrospectiveValues.retrospectiveTime) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['retrospectiveTime'],
+        message: 'Time is required',
+      });
+    } else if (!timePattern.test(retrospectiveValues.retrospectiveTime)) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['retrospectiveTime'],
+        message: 'Enter a valid time in 12-hour format (HH:MM)',
+      });
+    }
+
+    if (retrospectiveValues.retrospectiveTimeFormat !== 'AM' && retrospectiveValues.retrospectiveTimeFormat !== 'PM') {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['retrospectiveTimeFormat'],
+        message: 'Select AM or PM',
+      });
+    }
+
+    if (
+      !retrospectiveValues.retrospectiveDate ||
+      Number.isNaN(retrospectiveValues.retrospectiveDate.getTime()) ||
+      !timePattern.test(retrospectiveValues.retrospectiveTime) ||
+      !['AM', 'PM'].includes(retrospectiveValues.retrospectiveTimeFormat)
+    ) {
+      return;
+    }
+
+    const selectedDateTime = combineRetrospectiveDateTime(
+      retrospectiveValues.retrospectiveDate,
+      retrospectiveValues.retrospectiveTime,
+      retrospectiveValues.retrospectiveTimeFormat,
+    );
+
+    if (!selectedDateTime) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['retrospectiveTime'],
+        message: 'This local time does not exist because of a daylight-saving time change',
+      });
+      return;
+    }
+
+    if (selectedDateTime.getTime() > Date.now()) {
+      context.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['retrospectiveTime'],
+        message: 'Result date and time cannot be in the future',
+      });
+    }
+
+    if (options.dateActivated) {
+      const orderActivatedDateTime = new Date(options.dateActivated);
+      if (
+        !Number.isNaN(orderActivatedDateTime.getTime()) &&
+        selectedDateTime.getTime() < orderActivatedDateTime.getTime()
+      ) {
+        context.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ['retrospectiveTime'],
+          message: 'Result date and time cannot be before the order activation time',
+        });
+      }
+    }
+  });
 };
 
 /**
