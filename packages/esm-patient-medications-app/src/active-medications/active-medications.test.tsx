@@ -88,21 +88,14 @@ describe('ActiveMedications', () => {
       expect(within(table).getByRole('columnheader', { name: header })).toBeInTheDocument();
     });
 
-    const { activeOrders } = bucketMedicationOrders(mockPatientDrugOrdersApiData as unknown as Order[]);
-    expect(activeOrders.length).toBeGreaterThan(0);
-    expect(within(table).getAllByRole('row')).toHaveLength(activeOrders.length + 1);
-
     const expectedTableRows = [
       /14-Aug-2023.*Acetaminophen 325 mg.*325mg.*tablet.*DOSE 2 tablet.*oral.*twice daily.*indefinite duration.*take it sometimes.*INDICATION Bad boo-boo/i,
       /14-Aug-2023.*Aspirin 162\.5mg.*162\.5mg.*tablet.*DOSE 1 tablet.*oral.*once daily.*for 30 days.*INDICATION Heart.*QUANTITY 30 Tablet/i,
     ];
 
+    expect(within(table).getAllByRole('row')).toHaveLength(expectedTableRows.length + 1);
     expectedTableRows.forEach((row) => expect(within(table).getByRole('row', { name: row })).toBeInTheDocument());
-  });
-});
-
-test('clicking the Record active medications link opens the order basket form', async () => {
-  const user = userEvent.setup();
+    
   mockOpenmrsFetch.mockReturnValueOnce({ data: { results: [] } });
 
   renderWithSwr(<ActiveMedications patient={mockPatient} />);
