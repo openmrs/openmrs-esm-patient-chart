@@ -61,6 +61,7 @@ describe('ChartReview', () => {
 
     expect(screen.getByRole('heading')).toHaveTextContent(/Patient summary/i);
   });
+
   test('renders without throwing and does not call setDashboardLayoutMode when no dashboards are assigned', () => {
     const mockStore = {
       slots: {
@@ -90,5 +91,4 @@ describe('ChartReview', () => {
 
     expect(setDashboardLayoutMode).not.toHaveBeenCalled();
   });
-
 });
