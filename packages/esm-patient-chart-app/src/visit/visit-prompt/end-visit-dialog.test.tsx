@@ -13,7 +13,7 @@ import { screen, render } from '@testing-library/react';
 import { showSnackbar, updateVisit, useVisit, type Visit, type FetchResponse } from '@openmrs/esm-framework';
 import { mockCurrentVisit } from '__mocks__';
 import EndVisitDialog from './end-visit-dialog.modal';
-import { usePatientChartStore } from '@openmrs/esm-patient-common-lib';
+import { invalidateVisits, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
 
 const endVisitPayload = {
   stopDatetime: expect.any(Date),
@@ -26,9 +26,11 @@ const mockUseVisit = vi.mocked(useVisit);
 const mockUpdateVisit = vi.mocked(updateVisit);
 
 const mockUsePatientChartStore = vi.mocked(usePatientChartStore);
+const mockInvalidateVisits = vi.mocked(invalidateVisits);
 const mockSetActiveVisit = vi.fn();
 
 vi.mock('@openmrs/esm-patient-common-lib', () => ({
+  invalidateVisits: vi.fn(),
   usePatientChartStore: vi.fn(),
 }));
 
@@ -93,6 +95,8 @@ describe('End visit dialog', () => {
     });
 
     expect(mockSetActiveVisit).toHaveBeenCalledTimes(1);
+    // Refreshes every visit list for the patient, including the visits table, not just the active visit
+    expect(mockInvalidateVisits).toHaveBeenCalledWith(expect.any(Function), 'some-patient-uuid');
   });
 
   test('displays an error snackbar if there was a problem ending a visit', async () => {
@@ -126,5 +130,6 @@ describe('End visit dialog', () => {
       title: 'Error ending visit',
       isLowContrast: false,
     });
+    expect(mockInvalidateVisits).not.toHaveBeenCalled();
   });
 });
