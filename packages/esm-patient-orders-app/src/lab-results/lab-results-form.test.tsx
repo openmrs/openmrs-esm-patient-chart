@@ -5,12 +5,13 @@
  * (likely a DOM-event-dispatch divergence). Run this file under jsdom.
  */
 import React from 'react';
-import { vi, describe, expect, test, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { vi, describe, expect, test, beforeEach, afterEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ExtensionSlot,
   getDefaultsFromConfigSchema,
+  OpenmrsDatePicker,
   showSnackbar,
   useConfig,
   useFeatureFlag,
@@ -56,6 +57,13 @@ const mockUpdateOrderResult = vi.mocked(updateOrderResult);
 const mockFetchSavedLabResults = vi.mocked(fetchSavedLabResults);
 const mockUpdateObservation = vi.mocked(updateObservation);
 const mockShowSnackbar = vi.mocked(showSnackbar);
+const mockOpenmrsDatePicker = vi.mocked(OpenmrsDatePicker);
+
+function formatDateInput(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
 
 vi.mock('./lab-results.resource', async () => ({
   ...((await vi.importActual('./lab-results.resource')) as object),
@@ -129,6 +137,18 @@ const exportedTestProps = {
 
 describe('LabResultsForm', () => {
   beforeEach(() => {
+    mockOpenmrsDatePicker.mockImplementation(({ id, labelText, value, onChange, invalid, invalidText }) => (
+      <div>
+        <label htmlFor={id}>{labelText}</label>
+        <input
+          id={id}
+          type="date"
+          value={value instanceof Date ? formatDateInput(value) : ''}
+          onChange={(event) => onChange?.(event.target.value ? new Date(`${event.target.value}T00:00:00`) : null)}
+        />
+        {invalid && <span>{invalidText}</span>}
+      </div>
+    ));
     mockUseFeatureFlag.mockReturnValue(false);
     mockUseConfig.mockReturnValue({
       ...getDefaultsFromConfigSchema(configSchema),
@@ -187,6 +207,10 @@ describe('LabResultsForm', () => {
       isLoading: false,
       error: null,
     });
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   test('renders the patient header slot at the top of the workspace', () => {
@@ -855,6 +879,72 @@ describe('LabResultsForm', () => {
     await waitFor(() => expect(mockUpdateOrderResult).toHaveBeenCalled());
     const observation = mockUpdateOrderResult.mock.calls[0][2].obs[0];
     expect(observation.obsDatetime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00[+-]\d{2}:\d{2}$/);
+  });
+
+  test('shows a future timestamp error and prevents saving', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    mockUpdateOrderResult.mockClear();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText('Test Concept (0 - 100 mg/dL)'), '50');
+    fireEvent.change(screen.getByLabelText(/^date$/i), { target: { value: formatDateInput(tomorrow) } });
+
+    expect(await screen.findByText('Result date and time cannot be in the future')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save and close' })).toBeDisabled();
+    expect(mockUpdateOrderResult).not.toHaveBeenCalled();
+  });
+
+  test('clears a future timestamp error when AM/PM is corrected and allows saving', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    mockUpdateOrderResult.mockClear();
+    const now = new Date();
+    now.setHours(16, 0, 0, 0);
+    vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText('Test Concept (0 - 100 mg/dL)'), '50');
+    const timeInput = screen.getByLabelText(/^time$/i);
+    await user.clear(timeInput);
+    await user.type(timeInput, '11:45');
+    await user.selectOptions(screen.getByLabelText(/time format/i), 'PM');
+
+    expect(await screen.findByText('Result date and time cannot be in the future')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/time format/i), 'AM');
+
+    await waitFor(() => {
+      expect(screen.queryByText('Result date and time cannot be in the future')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save and close' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    await waitFor(() => expect(mockUpdateOrderResult).toHaveBeenCalled());
+  });
+
+  test('clears a future timestamp error when the date is corrected and allows saving', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    mockUpdateOrderResult.mockClear();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText('Test Concept (0 - 100 mg/dL)'), '50');
+    const dateInput = screen.getByLabelText(/^date$/i);
+    fireEvent.change(dateInput, { target: { value: formatDateInput(tomorrow) } });
+    expect(await screen.findByText('Result date and time cannot be in the future')).toBeInTheDocument();
+
+    fireEvent.change(dateInput, { target: { value: formatDateInput(yesterday) } });
+    await waitFor(() => {
+      expect(screen.queryByText('Result date and time cannot be in the future')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save and close' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    await waitFor(() => expect(mockUpdateOrderResult).toHaveBeenCalled());
   });
 
   test('lab results forms submits correct payload when the concept is a set and one set member is keyed', async () => {

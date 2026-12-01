@@ -5,7 +5,19 @@ import {
   serializeRetrospectiveDateTime,
 } from './lab-results-schema.resource';
 
-const schema = (dateActivated?: string) => createLabResultsFormCompositeSchema([], { rdeEnabled: true, dateActivated });
+const validationMessages = {
+  invalidDate: 'Translated invalid date',
+  dateRequired: 'Translated date required',
+  timeRequired: 'Translated time required',
+  invalidTime: 'Translated invalid time',
+  timeFormatRequired: 'Translated time format required',
+  nonexistentLocalTime: 'Translated nonexistent local time',
+  futureDateTime: 'Translated future timestamp',
+  beforeOrderActivation: 'Translated before activation',
+};
+
+const schema = (dateActivated?: string) =>
+  createLabResultsFormCompositeSchema([], { rdeEnabled: true, dateActivated, validationMessages });
 
 describe('lab results retrospective datetime schema', () => {
   test('combines date and 12-hour time in the browser local timezone and serializes with its offset', () => {
@@ -57,7 +69,7 @@ describe('lab results retrospective datetime schema', () => {
 
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(result.error.issues.some(({ message }) => message.includes('future'))).toBe(true);
+      expect(result.error.issues.some(({ message }) => message === validationMessages.futureDateTime)).toBe(true);
     }
   });
 

@@ -46,13 +46,26 @@ export type RetrospectiveTimeFormat = 'AM' | 'PM';
 export type LabResultsFormSchemaOptions = {
   rdeEnabled?: boolean;
   dateActivated?: string;
+  validationMessages: RetrospectiveValidationMessages;
 };
 
-const retrospectiveDateTimeSchema = z.object({
-  retrospectiveDate: z.date({ invalid_type_error: 'Enter a valid date' }).nullable().optional(),
-  retrospectiveTime: z.string(),
-  retrospectiveTimeFormat: z.string(),
-});
+export type RetrospectiveValidationMessages = {
+  invalidDate: string;
+  dateRequired: string;
+  timeRequired: string;
+  invalidTime: string;
+  timeFormatRequired: string;
+  nonexistentLocalTime: string;
+  futureDateTime: string;
+  beforeOrderActivation: string;
+};
+
+const createRetrospectiveDateTimeSchema = (messages: RetrospectiveValidationMessages) =>
+  z.object({
+    retrospectiveDate: z.date({ invalid_type_error: messages.invalidDate }).nullable().optional(),
+    retrospectiveTime: z.string(),
+    retrospectiveTimeFormat: z.string(),
+  });
 
 export function combineRetrospectiveDateTime(
   date: Date | null | undefined,
@@ -87,7 +100,7 @@ export function serializeRetrospectiveDateTime(dateTime: Date): string {
 
 export const createLabResultsFormCompositeSchema = (
   labOrderConcepts: Array<LabOrderConcept>,
-  options: LabResultsFormSchemaOptions = {},
+  options: LabResultsFormSchemaOptions,
 ) => {
   if (!labOrderConcepts) {
     return z.object({});
@@ -99,13 +112,15 @@ export const createLabResultsFormCompositeSchema = (
     return resultSchema;
   }
 
+  const retrospectiveDateTimeSchema = createRetrospectiveDateTimeSchema(options.validationMessages);
+
   return resultSchema.merge(retrospectiveDateTimeSchema).superRefine((values, context) => {
     const retrospectiveValues = values as z.infer<typeof retrospectiveDateTimeSchema>;
     if (!retrospectiveValues.retrospectiveDate || Number.isNaN(retrospectiveValues.retrospectiveDate.getTime())) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['retrospectiveDate'],
-        message: 'Date is required',
+        message: options.validationMessages.dateRequired,
       });
     }
 
@@ -114,13 +129,13 @@ export const createLabResultsFormCompositeSchema = (
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['retrospectiveTime'],
-        message: 'Time is required',
+        message: options.validationMessages.timeRequired,
       });
     } else if (!timePattern.test(retrospectiveValues.retrospectiveTime)) {
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['retrospectiveTime'],
-        message: 'Enter a valid time in 12-hour format (HH:MM)',
+        message: options.validationMessages.invalidTime,
       });
     }
 
@@ -128,7 +143,7 @@ export const createLabResultsFormCompositeSchema = (
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['retrospectiveTimeFormat'],
-        message: 'Select AM or PM',
+        message: options.validationMessages.timeFormatRequired,
       });
     }
 
@@ -151,7 +166,7 @@ export const createLabResultsFormCompositeSchema = (
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['retrospectiveTime'],
-        message: 'This local time does not exist because of a daylight-saving time change',
+        message: options.validationMessages.nonexistentLocalTime,
       });
       return;
     }
@@ -160,7 +175,7 @@ export const createLabResultsFormCompositeSchema = (
       context.addIssue({
         code: z.ZodIssueCode.custom,
         path: ['retrospectiveTime'],
-        message: 'Result date and time cannot be in the future',
+        message: options.validationMessages.futureDateTime,
       });
     }
 
@@ -173,7 +188,7 @@ export const createLabResultsFormCompositeSchema = (
         context.addIssue({
           code: z.ZodIssueCode.custom,
           path: ['retrospectiveTime'],
-          message: 'Result date and time cannot be before the order activation time',
+          message: options.validationMessages.beforeOrderActivation,
         });
       }
     }

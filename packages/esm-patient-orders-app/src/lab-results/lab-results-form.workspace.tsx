@@ -158,8 +158,24 @@ const LabResultsForm: React.FC<
       createLabResultsFormCompositeSchema(conceptArray, {
         rdeEnabled: isRdeEnabled,
         dateActivated: order.dateActivated,
+        validationMessages: {
+          invalidDate: t('retrospectiveDateInvalid', 'Enter a valid date'),
+          dateRequired: t('retrospectiveDateRequired', 'Date is required'),
+          timeRequired: t('retrospectiveTimeRequired', 'Time is required'),
+          invalidTime: t('retrospectiveTimeInvalid', 'Enter a valid time in 12-hour format (HH:MM)'),
+          timeFormatRequired: t('retrospectiveTimeFormatRequired', 'Select AM or PM'),
+          nonexistentLocalTime: t(
+            'retrospectiveTimeDoesNotExist',
+            'This local time does not exist because of a daylight-saving time change',
+          ),
+          futureDateTime: t('retrospectiveTimeFuture', 'Result date and time cannot be in the future'),
+          beforeOrderActivation: t(
+            'retrospectiveTimeBeforeOrder',
+            'Result date and time cannot be before the order activation time',
+          ),
+        },
       }),
-    [conceptArray, isRdeEnabled, order.dateActivated],
+    [conceptArray, isRdeEnabled, order.dateActivated, t],
   );
   const { mutate } = useSWRConfig();
   const { orders, clearOrders } = useOrderBasket(patient);
@@ -210,6 +226,7 @@ const LabResultsForm: React.FC<
     formState: { errors, isDirty, isSubmitting },
     getFieldState,
     setValue,
+    trigger,
     handleSubmit,
   } = useForm<LabResultsFormValues>({
     defaultValues: {
@@ -568,7 +585,10 @@ const LabResultsForm: React.FC<
                         <ResponsiveWrapper>
                           <OpenmrsDatePicker
                             value={field.value ?? null}
-                            onChange={(value) => field.onChange(value ?? null)}
+                            onChange={(value) => {
+                              field.onChange(value ?? null);
+                              void trigger('retrospectiveTime');
+                            }}
                             onBlur={field.onBlur}
                             id="lab-result-date"
                             labelText={t('date', 'Date')}
@@ -605,7 +625,10 @@ const LabResultsForm: React.FC<
                                   id="lab-result-time-format"
                                   aria-label={t('timeFormat', 'Time format')}
                                   value={formatField.value ?? ''}
-                                  onChange={(event) => formatField.onChange(event.target.value)}
+                                  onChange={(event) => {
+                                    formatField.onChange(event.target.value);
+                                    void trigger('retrospectiveTime');
+                                  }}
                                 >
                                   <SelectItem value="" text="" />
                                   <SelectItem value="AM" text={t('AM', 'AM')} />
