@@ -19,10 +19,9 @@ describe('usePatientFlags resource helpers', () => {
       expect.objectContaining({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: { deleted: 'false' },
       }),
     );
-    // The body must be exactly { deleted: 'false' }: any other property turns the request into an update
-    expect(mockOpenmrsFetch.mock.calls[0][1].body).toEqual({ deleted: 'false' });
   });
 
   it('uses DELETE to disable a flag', async () => {
