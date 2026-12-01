@@ -194,6 +194,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
     handleSubmit,
     control,
     getValues,
+    setValue,
     formState: { errors, isDirty, isSubmitting },
     reset,
   } = methods;
@@ -210,6 +211,12 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
       keepTouched: true,
     });
   }, [defaultValues, reset]);
+
+    useEffect(() => {
+    if (isDeceasedPastVisitOnly && getValues('visitStatus') !== 'past') {
+      setValue('visitStatus', 'past', { shouldValidate: true });
+    }
+  }, [isDeceasedPastVisitOnly, getValues, setValue]);
 
   const handleVisitAttributes = useCallback(
     (visitAttributes: { [p: string]: string }, visitUuid: string) => {
