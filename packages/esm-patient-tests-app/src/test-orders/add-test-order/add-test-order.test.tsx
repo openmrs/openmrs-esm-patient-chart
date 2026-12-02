@@ -1,18 +1,22 @@
-import React from 'react';
-import { vi, describe, it, expect, test, beforeEach } from 'vitest';
+import React, { useEffect } from 'react';
+import { vi, describe, it, expect, test, beforeEach, afterEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, renderHook, screen, waitFor } from '@testing-library/react';
 import { _resetOrderBasketStore } from '@openmrs/esm-patient-common-lib/src/orders/store';
 import { type PostDataPrepLabOrderFunction } from '../api';
 import {
+  type AssignedExtension,
+  Extension,
   ExtensionSlot,
   getDefaultsFromConfigSchema,
+  useAssignedExtensions,
   useConfig,
   useLayoutType,
   usePatient,
   useSession,
 } from '@openmrs/esm-framework';
 import {
+  type LabOrderFormAdditionalFieldsSlotState,
   type OrderBasketWindowProps,
   type PostDataPrepFunction,
   useOrderBasket,
@@ -27,6 +31,8 @@ import AddTestOrderWorkspace from './add-test-order.workspace';
 const mockCloseWorkspace = vi.fn();
 const mockUseLayoutType = vi.mocked(useLayoutType);
 const mockExtensionSlot = vi.mocked(ExtensionSlot);
+const mockExtension = vi.mocked(Extension);
+const mockUseAssignedExtensions = vi.mocked(useAssignedExtensions);
 const mockUseSession = vi.mocked(useSession);
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
 const mockUseOrderType = vi.mocked(useOrderType);
@@ -168,6 +174,105 @@ describe('AddLabOrder', () => {
     });
 
     expect(mockCloseWorkspace).toHaveBeenCalled();
+  });
+
+  describe('lab-order-form-additional-fields-slot', () => {
+    const originalExtensionSlot = mockExtensionSlot.getMockImplementation();
+
+    /** A stand-in for an extension that adds a "Fixative" field to the form */
+    function FixativeExtension({ state }: { state: LabOrderFormAdditionalFieldsSlotState }) {
+      const { setAdditionalProperties, reportValidity, showErrors, additionalProperties } = state;
+      const fixative = (additionalProperties.fixative as string) ?? '';
+      useEffect(() => {
+        reportValidity('fixative-extension', Boolean(fixative));
+      }, [fixative, reportValidity]);
+      return (
+        <>
+          <label htmlFor="fixative">Fixative</label>
+          <input
+            id="fixative"
+            value={fixative}
+            onChange={(e) => setAdditionalProperties({ fixative: e.target.value || undefined })}
+          />
+          {showErrors && !fixative && <span>Fixative is required</span>}
+        </>
+      );
+    }
+
+    const originalExtension = mockExtension.getMockImplementation();
+    const originalUseAssignedExtensions = mockUseAssignedExtensions.getMockImplementation();
+    const fixativeExtension = { id: 'fixative-extension', name: 'fixative-extension' } as AssignedExtension;
+
+    beforeEach(() => {
+      mockUseAssignedExtensions.mockImplementation((slotName) =>
+        slotName === 'lab-order-form-additional-fields-slot' ? [fixativeExtension] : [],
+      );
+      mockExtensionSlot.mockImplementation((props) =>
+        props.name === 'lab-order-form-additional-fields-slot' && typeof props.children === 'function' ? (
+          <>{props.children(fixativeExtension)}</>
+        ) : null,
+      );
+      mockExtension.mockImplementation((props) => (
+        <FixativeExtension state={props.state as LabOrderFormAdditionalFieldsSlotState} />
+      ));
+    });
+
+    afterEach(() => {
+      mockExtensionSlot.mockImplementation(originalExtensionSlot);
+      mockExtension.mockImplementation(originalExtension);
+      mockUseAssignedExtensions.mockImplementation(originalUseAssignedExtensions);
+    });
+
+    async function openCd4OrderForm() {
+      const user = userEvent.setup();
+      const { result } = renderHook(() =>
+        useOrderBasket(mockPatient, 'test-lab-order-type-uuid', ((x) => x) as unknown as PostDataPrepLabOrderFunction),
+      );
+      renderAddLabOrderWorkspace();
+      await user.type(screen.getByRole('searchbox'), 'cd4');
+      await user.click(await screen.findByRole('button', { name: /order form/i }));
+      return { user, basket: result };
+    }
+
+    test('saves the properties an extension adds to the order', async () => {
+      const { user, basket } = await openCd4OrderForm();
+
+      await user.type(screen.getByRole('textbox', { name: 'Fixative' }), 'formalin-uuid');
+      await user.click(screen.getByRole('button', { name: 'Save order' }));
+
+      await waitFor(() =>
+        expect(basket.current.orders).toEqual([
+          expect.objectContaining({
+            testType: { label: 'CD4 COUNT', conceptUuid: 'test-lab-uuid-2' },
+            additionalProperties: { fixative: 'formalin-uuid' },
+          }),
+        ]),
+      );
+      expect(mockCloseWorkspace).toHaveBeenCalled();
+    });
+
+    test('does not save while an extension reports its fields as invalid', async () => {
+      const { user, basket } = await openCd4OrderForm();
+      mockCloseWorkspace.mockClear();
+
+      expect(screen.queryByText('Fixative is required')).not.toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: 'Save order' }));
+
+      expect(await screen.findByText('Fixative is required')).toBeInTheDocument();
+      expect(basket.current.orders).toEqual([]);
+      expect(mockCloseWorkspace).not.toHaveBeenCalled();
+    });
+
+    test('does not allow saving until an attached extension has loaded and reported its validity', async () => {
+      // The extension is assigned to the slot but has not finished loading, so it has not reported yet
+      mockExtension.mockImplementation(() => null);
+      const { basket } = await openCd4OrderForm();
+      mockCloseWorkspace.mockClear();
+
+      expect(screen.getByRole('button', { name: 'Save order' })).toBeDisabled();
+      expect(basket.current.orders).toEqual([]);
+      expect(mockCloseWorkspace).not.toHaveBeenCalled();
+    });
   });
 
   test('from lab search, click add directly to order basket', async () => {
