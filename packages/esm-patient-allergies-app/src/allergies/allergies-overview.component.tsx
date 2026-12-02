@@ -84,7 +84,7 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
           <Button
             kind="ghost"
             renderIcon={(props) => <AddIcon size={16} {...props} />}
-            iconDescription="Add allergies"
+            iconDescription={t('addAllergies', 'Add allergies')}
             onClick={launchAllergiesForm}
           >
             {t('add', 'Add')}

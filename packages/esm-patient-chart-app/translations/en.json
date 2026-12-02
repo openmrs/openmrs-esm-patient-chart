@@ -1,6 +1,7 @@
 {
   "actions": "Actions",
   "activeVisitExists": "This patient already has an active visit",
+  "add": "Add",
   "addingToVisit": "Adding to:",
   "additionalVisitInformationUpdatedSuccessfully": "Additional visit information updated successfully",
   "addVisit": "Add visit",

@@ -121,7 +121,7 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
             <Button
               kind="ghost"
               renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
-              iconDescription="Add programs"
+              iconDescription={t('addPrograms', 'Add programs')}
               onClick={launchProgramsForm}
               disabled={availablePrograms?.length && eligiblePrograms?.length === 0}
             >
