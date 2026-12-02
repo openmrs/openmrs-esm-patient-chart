@@ -115,6 +115,20 @@
   "notes": "Notes",
   "notes__lower": "notes",
   "noVisitTypesToDisplay": "No visit types to display",
+  "omnibarActiveVisitSubtitle": "{{visitType}} · started {{startDate}}",
+  "omnibarCommand": {
+    "visit": {
+      "aliases": "visit",
+      "description": "Start or end a visit for this patient",
+      "examples": "start, end",
+      "label": "Visit"
+    }
+  },
+  "omnibarNoActiveVisit": "No active visit to end",
+  "omnibarOpenVisitsPage": "Open the Visits page",
+  "omnibarStartVisitSubtitle": "Open the visit form",
+  "omnibarVisitAlreadyActive": "A visit is already active",
+  "omnibarVisitGroup": "Visit",
   "On scheduled date": "On scheduled date",
   "ongoing": "Ongoing",
   "optional": "optional",
