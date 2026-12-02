@@ -18,6 +18,8 @@
   "conditionSaved": "Condition saved successfully",
   "conditionSaveErrorDescription": "The condition could not be saved. Please try again, or contact your system administrator if the problem continues.",
   "conditionSearchResults": "Condition search results",
+  "conditionsOverview": "Conditions overview",
+  "conditionsSummary": "Conditions summary",
   "conditionUpdated": "Condition updated",
   "dateOfOnset": "Date of onset",
   "delete": "Delete",

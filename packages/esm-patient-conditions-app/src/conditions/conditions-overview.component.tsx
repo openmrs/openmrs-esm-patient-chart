@@ -173,7 +173,7 @@ const ConditionsOverview: React.FC<ConditionsOverviewProps> = ({ patientUuid }) 
           </div>
         </CardHeader>
         <DataTable
-          aria-label="conditions overview"
+          aria-label={t('conditionsOverview', 'Conditions overview')}
           headers={headers}
           isSortable
           overflowMenuOnHover={isDesktop}

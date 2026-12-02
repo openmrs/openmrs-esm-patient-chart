@@ -157,7 +157,11 @@ function ConditionsDetailedSummary({ patient }) {
           {({ rows, headers, getHeaderProps, getTableProps, getRowProps }) => (
             <>
               <TableContainer>
-                <Table {...getTableProps()} aria-label="conditions summary" className={styles.table}>
+                <Table
+                  {...getTableProps()}
+                  aria-label={t('conditionsSummary', 'Conditions summary')}
+                  className={styles.table}
+                >
                   <TableHead>
                     <TableRow>
                       {headers.map((header) => (
