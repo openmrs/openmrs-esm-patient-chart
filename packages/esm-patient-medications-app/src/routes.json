@@ -91,7 +91,6 @@
         "order": 9,
         "contract": 1,
         "defaultInChart": true,
-        "skipIdentifierQueries": true,
         "command": { "id": "renew", "aliases": ["renew"] }
       }
     }

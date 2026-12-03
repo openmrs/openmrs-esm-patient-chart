@@ -8,7 +8,12 @@ import { mockPatientDrugOrdersApiData } from '__mocks__';
 import { mockPatient } from 'tools';
 import routes from '../routes.json';
 import enTranslations from '../../translations/en.json';
-import { type OmnibarContext, type OmnibarReport, withProviderBoundary } from '../omnibar-contract';
+import {
+  looksLikeIdentifier,
+  type OmnibarContext,
+  type OmnibarReport,
+  withProviderBoundary,
+} from '../omnibar-contract';
 import { buildMedicationOrder, prepMedicationOrderPostData, useMedicationOrders } from '../api';
 import RenewOrderOmnibarProvider, { readRenewTerm } from './renew-order.extension';
 
@@ -131,7 +136,7 @@ describe('readRenewTerm', () => {
 });
 
 describe('renew omnibar registration and translations', () => {
-  it('registers the /renew provider only for patient chart scope without over-restricting routes.json privileges', () => {
+  it('registers the /renew provider only for patient chart scope without skipIdentifierQueries or over-restrictive privileges', () => {
     const extension = routes.extensions.find((ext) => ext.name === 'renew-order-omnibar-provider');
 
     expect(extension).toEqual({
@@ -144,10 +149,10 @@ describe('renew omnibar registration and translations', () => {
         order: 9,
         contract: 1,
         defaultInChart: true,
-        skipIdentifierQueries: true,
         command: { id: 'renew', aliases: ['renew'] },
       },
     });
+    expect(extension?.meta).not.toHaveProperty('skipIdentifierQueries');
   });
 
   it('defines command label, description, aliases, ? examples, and all row strings in en.json', () => {
@@ -324,6 +329,16 @@ describe('RenewOrderOmnibarProvider', () => {
     expect(idsFor('ACETA')).toEqual([acetaminophen.uuid]);
     expect(idsFor('aspirin 162')).toEqual([aspirin.uuid]);
     expect(idsFor('aspirin 325')).toEqual(['no-medications-to-renew']);
+  });
+
+  it('matches drug strength queries like "metformin 500mg" even though 500mg looks identifier-shaped', () => {
+    ordersAre({
+      activeOrders: [named('Metformin 500mg', 'met-500'), named('Metformin 850mg', 'met-850')],
+    });
+
+    expect(looksLikeIdentifier('metformin 500mg')).toBe(true);
+    expect(idsFor('metformin 500mg')).toEqual(['met-500']);
+    expect(reportFor('renew metformin 500mg', chartContext).results.map(({ id }) => id)).toEqual(['met-500']);
   });
 
   it('matches words inside punctuation and without accents/diacritics', () => {
