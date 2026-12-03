@@ -12,7 +12,7 @@
 
 ## Related Issue
 <!-- Paste the link to the Jira ticket here if one exists. -->
-<!-- https://openmrs.atlassian.net/browse/O3- -->
+<!-- https://issues.openmrs.org/browse/O3- -->
 
 ## Other
 <!-- Anything not covered above -->
