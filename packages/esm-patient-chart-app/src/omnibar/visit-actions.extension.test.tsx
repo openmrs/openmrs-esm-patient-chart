@@ -1,7 +1,7 @@
 import React from 'react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
-import { usePatient, useVisit, type Visit } from '@openmrs/esm-framework';
+import { usePatient, useSession, userHasAccess, useVisit, type Visit } from '@openmrs/esm-framework';
 import { mockCurrentVisit } from '__mocks__';
 import { mockPatient } from 'tools';
 import routes from '../routes.json';
@@ -20,7 +20,32 @@ vi.mock('react-i18next', async () => {
 });
 
 const mockUsePatient = vi.mocked(usePatient);
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 const mockUseVisit = vi.mocked(useVisit);
+
+type SessionUser = NonNullable<ReturnType<typeof useSession>['user']>;
+
+function sessionWith(privileges: Array<string>, roles: Array<string> = []) {
+  const user: SessionUser = {
+    uuid: 'user-1',
+    display: 'Test User',
+    username: 'test',
+    systemId: 'test',
+    userProperties: {},
+    person: { uuid: 'person-1', display: 'Test User' },
+    privileges: privileges.map((display) => ({ uuid: display, name: display, display })),
+    roles: roles.map((display) => ({ uuid: display, name: display, display })),
+    retired: false,
+    locale: 'en',
+    allowedLocales: ['en'],
+  };
+  return {
+    authenticated: true,
+    sessionId: 'session-1',
+    user,
+  } as ReturnType<typeof useSession>;
+}
 
 const patientUuid = mockPatient.id;
 const chartContext: OmnibarContext = { scope: 'patient', patientUuid, locale: 'en' };
@@ -53,17 +78,28 @@ describe('readVisitIntent', () => {
     ['Visit', false, 'either'],
     ['vis', false, 'either'],
     ['start visit', false, 'start'],
+    ['start a visit', false, 'start'],
     ['visit start', false, 'start'],
     ['new visit', false, 'start'],
     ['start a vis', false, 'start'],
     ['end visit', false, 'end'],
+    ['end a visit', false, 'end'],
+    ['end an active visit', false, 'end'],
     ['visit end', false, 'end'],
     ['stop visit', false, 'end'],
     ['close the visit', false, 'end'],
+    ['the visit', false, 'either'],
+    ['a visit', false, 'either'],
     ['start and end visit', false, 'either'],
+    ['start a visit', true, 'start'],
+    ['end a visit', true, 'end'],
+    ['end a', true, 'end'],
+    ['a', true, 'either'],
+    ['ad', true, 'start'],
     ['start', false, null],
     ['end', false, null],
     ['visit notes', false, null],
+    ['the visit notes', false, null],
     ['vi', false, null],
     ['', false, null],
   ])('reads %j (under /visit: %s) as %s', (query, underVisitCommand, expected) => {
@@ -79,7 +115,6 @@ describe('visit omnibar registration and translations', () => {
       name: 'visit-actions-omnibar-provider',
       slot: 'omnibar-providers-slot',
       component: 'visitActionsOmnibarProvider',
-      privileges: ['Add Visits'],
       meta: {
         lane: 'navigate',
         scopes: ['patient'],
@@ -110,6 +145,17 @@ describe('visit omnibar registration and translations', () => {
 
 describe('VisitActionsOmnibarProvider', () => {
   beforeEach(() => {
+    mockUseSession.mockReturnValue(sessionWith(['Add Visits', 'Edit Visits']));
+    mockUserHasAccess.mockImplementation((required, user) => {
+      if (!user) {
+        return !required;
+      }
+      if (user.roles?.some((role) => role.display === 'System Developer')) {
+        return true;
+      }
+      const requiredList = Array.isArray(required) ? required : [required];
+      return requiredList.every((priv) => user.privileges?.some((p) => p.display === priv));
+    });
     mockUsePatient.mockReturnValue({
       patient: mockPatient,
       patientUuid,
@@ -252,6 +298,67 @@ describe('VisitActionsOmnibarProvider', () => {
         },
       ],
     });
+  });
+
+  it('treats "end a visit" without an active visit as an end query rather than offering Start visit', () => {
+    expect(reportFor('end a visit').results.map((result) => result.id)).toEqual(['no-active-visit']);
+    expect(reportFor('start a visit').results.map((result) => result.id)).toEqual(['start-visit']);
+  });
+
+  it('allows users with only Edit Visits to end an active visit without offering Start visit', () => {
+    mockUseSession.mockReturnValue(sessionWith(['Edit Visits']));
+
+    expect(reportFor('start visit')).toMatchObject({ status: 'ready', results: [] });
+    expect(reportFor('visit')).toMatchObject({ status: 'ready', results: [] });
+    expect(reportFor('', visitCommandContext)).toMatchObject({ status: 'ready', results: [] });
+    expect(reportFor('end visit').results.map((result) => result.id)).toEqual(['no-active-visit']);
+
+    mockUseVisit.mockReturnValue({ activeVisit: mockCurrentVisit, isLoading: false, error: null } as ReturnType<
+      typeof useVisit
+    >);
+
+    expect(reportFor('visit').results.map((result) => result.id)).toEqual(['end-visit']);
+    expect(reportFor('', visitCommandContext).results.map((result) => result.id)).toEqual(['end-visit']);
+    expect(reportFor('end visit').results.map((result) => result.id)).toEqual(['end-visit']);
+    expect(reportFor('start visit')).toMatchObject({ status: 'ready', results: [] });
+  });
+
+  it('allows users with only Add Visits to start a visit without offering End active visit', () => {
+    mockUseSession.mockReturnValue(sessionWith(['Add Visits']));
+
+    expect(reportFor('start visit').results.map((result) => result.id)).toEqual(['start-visit']);
+    expect(reportFor('visit').results.map((result) => result.id)).toEqual(['start-visit']);
+    expect(reportFor('', visitCommandContext).results.map((result) => result.id)).toEqual(['start-visit']);
+    expect(reportFor('end visit')).toMatchObject({ status: 'ready', results: [] });
+
+    mockUseVisit.mockReturnValue({ activeVisit: mockCurrentVisit, isLoading: false, error: null } as ReturnType<
+      typeof useVisit
+    >);
+
+    expect(reportFor('start visit').results.map((result) => result.id)).toEqual(['visit-already-active']);
+    expect(reportFor('visit')).toMatchObject({ status: 'ready', results: [] });
+    expect(reportFor('', visitCommandContext)).toMatchObject({ status: 'ready', results: [] });
+    expect(reportFor('end visit')).toMatchObject({ status: 'ready', results: [] });
+  });
+
+  it('stays idle without fetching when the user has neither Add Visits nor Edit Visits', () => {
+    mockUseSession.mockReturnValue(sessionWith(['Get Visits']));
+    expect(reportFor('visit')).toEqual({ query: 'visit', title: 'Visit', status: 'idle' });
+
+    mockUseSession.mockReturnValue({ authenticated: false, sessionId: '' } as ReturnType<typeof useSession>);
+    expect(reportFor('', visitCommandContext)).toEqual({ query: '', title: 'Visit', status: 'idle' });
+    expect(mockUsePatient).toHaveBeenLastCalledWith('');
+    expect(mockUseVisit).toHaveBeenLastCalledWith('');
+  });
+
+  it('grants both start and end actions to System Developer superusers', () => {
+    mockUseSession.mockReturnValue(sessionWith([], ['System Developer']));
+
+    expect(reportFor('start visit').results.map((result) => result.id)).toEqual(['start-visit']);
+    mockUseVisit.mockReturnValue({ activeVisit: mockCurrentVisit, isLoading: false, error: null } as ReturnType<
+      typeof useVisit
+    >);
+    expect(reportFor('end visit').results.map((result) => result.id)).toEqual(['end-visit']);
   });
 
   it('offers only the start for "visit" with no active visit', () => {

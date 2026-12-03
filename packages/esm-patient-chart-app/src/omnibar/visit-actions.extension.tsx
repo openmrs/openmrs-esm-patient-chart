@@ -1,6 +1,14 @@
 import { type FC, useEffect } from 'react';
 import { useTranslation } from 'react-i18next';
-import { formatDatetime, parseDate, usePatient, useVisit, type Visit } from '@openmrs/esm-framework';
+import {
+  formatDatetime,
+  parseDate,
+  usePatient,
+  useSession,
+  userHasAccess,
+  useVisit,
+  type Visit,
+} from '@openmrs/esm-framework';
 import { isServerUnreachable, type OmnibarProviderProps, type OmnibarResult } from '../omnibar-contract';
 
 /* The omnibar reads the /visit command's texts from this module's translations:
@@ -12,6 +20,7 @@ import { isServerUnreachable, type OmnibarProviderProps, type OmnibarResult } fr
 
 const startWords = ['start', 'new', 'begin', 'add', 'open'];
 const endWords = ['end', 'stop', 'close', 'finish'];
+const fillerWords = new Set(['a', 'an', 'the', 'for', 'of', 'this', 'that', 'to', 'my', 'and']);
 
 export type VisitIntent = 'start' | 'end' | 'either';
 
@@ -21,19 +30,18 @@ export type VisitIntent = 'start' | 'end' | 'either';
  * other providers.
  */
 export function readVisitIntent(query: string, underVisitCommand: boolean): VisitIntent | null {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-  const matches = (list: Array<string>) => words.some((word) => list.some((listWord) => listWord.startsWith(word)));
+  const rawWords = query.toLowerCase().split(/\s+/).filter(Boolean);
   if (!underVisitCommand) {
-    const namesVisit = words.some((word) => word.length >= 3 && 'visit'.startsWith(word));
+    const namesVisit = rawWords.some((word) => word.length >= 3 && 'visit'.startsWith(word));
     if (!namesVisit) {
       return null;
     }
-    if (words.length === 1) {
-      return 'either';
-    }
-  } else if (words.length === 0) {
+  }
+  const words = rawWords.filter((word) => !fillerWords.has(word));
+  if (underVisitCommand ? words.length === 0 : words.length === 1) {
     return 'either';
   }
+  const matches = (list: Array<string>) => words.some((word) => list.some((listWord) => listWord.startsWith(word)));
   const start = matches(startWords);
   const end = matches(endWords);
   return start && end ? 'either' : start ? 'start' : end ? 'end' : null;
@@ -52,11 +60,25 @@ function startOf(visit: Visit): Date | null {
  */
 const VisitActionsOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context, report }) => {
   const { t } = useTranslation();
+  const { user } = useSession();
+  // Framework extension `privileges` arrays require ALL listed privileges, so start ("Add Visits")
+  // and end ("Edit Visits") privileges are checked here instead of gating out edit-only users.
+  const canStartVisit = Boolean(user && userHasAccess('Add Visits', user));
+  const canEndVisit = Boolean(user && userHasAccess('Edit Visits', user));
   const { patientUuid } = context;
   const inChart = context.scope === 'patient' && Boolean(patientUuid);
-  const intent = inChart ? readVisitIntent(query, context.command?.id === 'visit') : null;
-  const { patient, isLoading: isLoadingPatient, error: patientError } = usePatient(inChart ? patientUuid : '');
-  const { activeVisit, isLoading: isLoadingVisit, error: visitError } = useVisit(inChart ? patientUuid : '');
+  const canAccess = canStartVisit || canEndVisit;
+  const intent = inChart && canAccess ? readVisitIntent(query, context.command?.id === 'visit') : null;
+  const {
+    patient,
+    isLoading: isLoadingPatient,
+    error: patientError,
+  } = usePatient(inChart && canAccess ? patientUuid : '');
+  const {
+    activeVisit,
+    isLoading: isLoadingVisit,
+    error: visitError,
+  } = useVisit(inChart && canAccess ? patientUuid : '');
   const title = t('omnibarVisitGroup', 'Visit');
 
   useEffect(() => {
@@ -95,7 +117,7 @@ const VisitActionsOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context,
       : undefined;
     // Same rules as the banner's "Add visit": not for a deceased patient, and the visit form refuses a
     // second active visit anyway.
-    if (intent !== 'end' && !activeVisit && !patient?.deceasedDateTime) {
+    if (canStartVisit && intent !== 'end' && !activeVisit && !patient?.deceasedDateTime) {
       const windowProps = { patient, patientUuid, visitContext: null };
       results.push({
         id: 'start-visit',
@@ -112,7 +134,7 @@ const VisitActionsOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context,
         },
       });
     }
-    if (intent !== 'start' && activeVisit) {
+    if (canEndVisit && intent !== 'start' && activeVisit) {
       results.push({
         id: 'end-visit',
         title: t('endActiveVisit', 'End active visit'),
@@ -123,7 +145,7 @@ const VisitActionsOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context,
     }
     // Asked for what the visit can't do just now: say so, as /pending does when nothing is pending, rather
     // than leave the bar's "Nothing matches". Starting never offers to end the visit that is in the way.
-    if (intent === 'end' && !activeVisit) {
+    if (canEndVisit && intent === 'end' && !activeVisit) {
       results.push({
         id: 'no-active-visit',
         title: t('omnibarNoActiveVisit', 'No active visit to end'),
@@ -131,7 +153,7 @@ const VisitActionsOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context,
         target: visitsPage,
       });
     }
-    if (intent === 'start' && activeVisit) {
+    if (canStartVisit && intent === 'start' && activeVisit) {
       results.push({
         id: 'visit-already-active',
         title: t('omnibarVisitAlreadyActive', 'A visit is already active'),
@@ -141,6 +163,8 @@ const VisitActionsOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context,
     }
     report({ query, title, status: 'ready', results });
   }, [
+    canEndVisit,
+    canStartVisit,
     intent,
     query,
     title,

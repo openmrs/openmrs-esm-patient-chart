@@ -197,7 +197,6 @@
       "name": "visit-actions-omnibar-provider",
       "slot": "omnibar-providers-slot",
       "component": "visitActionsOmnibarProvider",
-      "privileges": ["Add Visits"],
       "meta": {
         "lane": "navigate",
         "scopes": ["patient"],
