@@ -38,7 +38,6 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
   const pageUrl = `\${openmrsSpaBase}/patient/${patient.id}/chart/allergies`;
   const layout = useLayoutType();
   const isTablet = layout === 'tablet';
-  const isDesktop = layout === 'small-desktop' || layout === 'large-desktop';
 
   const { allergies, error, isLoading, isValidating } = useAllergies(patient.id);
   const { results: paginatedAllergies, goTo, currentPage } = usePagination(allergies ?? [], allergiesCount);
@@ -69,7 +68,7 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
   );
 
   if (isLoading) {
-    return <DataTableSkeleton role="progressbar" compact={isDesktop} zebra />;
+    return <DataTableSkeleton role="progressbar" zebra />;
   }
 
   if (error) {
