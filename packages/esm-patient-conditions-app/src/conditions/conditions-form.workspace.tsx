@@ -7,7 +7,11 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { Button, ButtonSet, Form, InlineLoading, InlineNotification } from '@carbon/react';
 import { ExtensionSlot, useLayoutType, Workspace2 } from '@openmrs/esm-framework';
-import { type PatientWorkspace2DefinitionProps, useShowPatientBanner } from '@openmrs/esm-patient-common-lib';
+import {
+  extractErrorMessage,
+  type PatientWorkspace2DefinitionProps,
+  useShowPatientBanner,
+} from '@openmrs/esm-patient-common-lib';
 import { type Condition, useConditions } from './conditions.resource';
 import ConditionsWidget from './conditions-widget.component';
 import styles from './conditions-form.scss';
@@ -60,6 +64,15 @@ const ConditionsForm: React.FC<PatientWorkspace2DefinitionProps<ConditionFormPro
   const isEditing = formContext === 'editing';
 
   const matchingCondition = conditions?.find((c) => c?.id === condition?.id);
+
+  const getErrorSubtitle = (error: unknown) =>
+    extractErrorMessage(
+      error,
+      t(
+        'conditionSaveErrorDescription',
+        'The condition could not be saved. Please try again, or contact your system administrator if the problem continues.',
+      ),
+    );
 
   const schema = createSchema(formContext, t);
 
@@ -121,7 +134,7 @@ const ConditionsForm: React.FC<PatientWorkspace2DefinitionProps<ConditionFormPro
                   kind="error"
                   lowContrast
                   title={t('errorCreatingCondition', 'Error creating condition')}
-                  subtitle={errorCreating?.message}
+                  subtitle={getErrorSubtitle(errorCreating)}
                 />
               </div>
             ) : null}
@@ -133,7 +146,7 @@ const ConditionsForm: React.FC<PatientWorkspace2DefinitionProps<ConditionFormPro
                   kind="error"
                   lowContrast
                   title={t('errorUpdatingCondition', 'Error updating condition')}
-                  subtitle={errorUpdating?.message}
+                  subtitle={getErrorSubtitle(errorUpdating)}
                 />
               </div>
             ) : null}

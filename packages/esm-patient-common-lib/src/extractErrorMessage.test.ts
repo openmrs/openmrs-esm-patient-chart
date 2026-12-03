@@ -5,6 +5,13 @@ function restError(responseBody: unknown) {
   return Object.assign(new Error('Server responded with 400 () for url /openmrs/ws/rest/v1/visit'), { responseBody });
 }
 
+function fhirError(...diagnostics: Array<unknown>) {
+  return restError({
+    resourceType: 'OperationOutcome',
+    issue: diagnostics.map((d) => ({ severity: 'error', code: 'processing', diagnostics: d })),
+  });
+}
+
 describe('extractErrorMessage', () => {
   it('returns global and field validation messages, joined with commas', () => {
     const error = restError({
@@ -99,5 +106,43 @@ describe('extractErrorMessage', () => {
   it('returns undefined when there is no message at all', () => {
     expect(extractErrorMessage(undefined)).toBeUndefined();
     expect(extractErrorMessage({})).toBeUndefined();
+  });
+
+  it('returns the reason from a FHIR OperationOutcome without the HAPI and Java exception prefixes', () => {
+    const error = fhirError(
+      'HAPI-0389: Failed to call access method: org.openmrs.api.APIAuthenticationException: Privileges required: Edit Conditions',
+    );
+
+    expect(extractErrorMessage(error)).toBe('Privileges required: Edit Conditions');
+  });
+
+  // When an exception wraps another without a message of its own, Java uses the wrapped exception's class name and
+  // message as its message, so the only text is the innermost exception's. It can be too low-level to mean much to a
+  // user, but it is still better than showing the exception class names.
+  it('removes every Java exception prefix when one exception wraps another', () => {
+    const error = fhirError(
+      'HAPI-0389: Failed to call access method: org.openmrs.api.APIException: org.hibernate.exception.ConstraintViolationException: could not execute statement',
+    );
+
+    expect(extractErrorMessage(error)).toBe('could not execute statement');
+  });
+
+  it('returns FHIR diagnostics that have no prefixes unchanged', () => {
+    const diagnostics = 'Resource of type Condition with ID abc is not known';
+
+    expect(extractErrorMessage(fhirError(diagnostics))).toBe(diagnostics);
+  });
+
+  it('returns the first FHIR issue that gives a reason', () => {
+    expect(extractErrorMessage(fhirError('HAPI-0389: ', 'First reason', 'Second reason'))).toBe('First reason');
+  });
+
+  it('falls back when a FHIR OperationOutcome gives no reason', () => {
+    // Diagnostics that are only a prefix
+    expect(extractErrorMessage(fhirError('HAPI-0389: '), 'Please try again')).toBe('Please try again');
+    // No issues
+    expect(extractErrorMessage(fhirError(), 'Please try again')).toBe('Please try again');
+    // Diagnostics that are not a string
+    expect(extractErrorMessage(fhirError({ text: 'not a string' }), 'Please try again')).toBe('Please try again');
   });
 });
