@@ -12,7 +12,7 @@ export const configSchema = {
       _type: Type.ConceptUuid,
     },
     _description:
-      'UUIDs of concept sets whose members are the conditions offered in the conditions form. When set, the condition search only offers members of these sets (of any concept class) instead of all concepts with the class conditionConceptClassUuid. Leave empty to search by concept class.',
+      'UUIDs of concept sets whose direct members (of any concept class) are offered in the conditions form instead of concepts with the class conditionConceptClassUuid. Nested sets are not expanded, retired members are skipped, and there is no fallback to the class search. Leave empty to search by concept class.',
     _default: [],
   },
   conditionPageSize: {
