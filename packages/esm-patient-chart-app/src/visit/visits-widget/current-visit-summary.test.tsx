@@ -1,18 +1,62 @@
 import React from 'react';
-import { vi, describe, expect, test } from 'vitest';
+import { vi, describe, expect, test, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
-import { getConfig } from '@openmrs/esm-framework';
+import { type AssignedExtension, getConfig, useAssignedExtensions } from '@openmrs/esm-framework';
 import { mockPatient, waitForLoadingToFinish } from 'tools';
 import { usePatientChartStore } from '@openmrs/esm-patient-common-lib';
+import { moduleName } from '../../constants';
 import CurrentVisitSummary from './current-visit-summary.extension';
 
 const mockGetConfig = vi.mocked(getConfig);
+const mockUseAssignedExtensions = vi.mocked(useAssignedExtensions);
 const mockUsePatientChartStore = vi.mocked(usePatientChartStore);
 
 vi.mock('@openmrs/esm-patient-common-lib', async () => ({
   ...((await vi.importActual('@openmrs/esm-patient-common-lib')) as object),
   usePatientChartStore: vi.fn(),
 }));
+
+const defaultVisitSummaryExtensions = [
+  {
+    id: 'visit-summary-timeline-panel',
+    name: 'visit-summary-timeline-panel',
+    moduleName,
+    meta: { title: 'Timeline' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-notes-panel',
+    name: 'visit-summary-notes-panel',
+    moduleName,
+    meta: { title: 'Notes' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-tests-panel',
+    name: 'visit-summary-tests-panel',
+    moduleName,
+    meta: { title: 'Tests' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-medications-panel',
+    name: 'visit-summary-medications-panel',
+    moduleName,
+    meta: { title: 'Medications' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-completed-forms-panel',
+    name: 'visit-summary-completed-forms-panel',
+    moduleName,
+    meta: { title: 'Completed forms' },
+    config: {},
+  },
+] as unknown as Array<AssignedExtension>;
+
+beforeEach(() => {
+  mockUseAssignedExtensions.mockReturnValue(defaultVisitSummaryExtensions);
+});
 
 describe('CurrentVisitSummary', () => {
   test('renders an empty state when there is no active visit', () => {

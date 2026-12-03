@@ -100,6 +100,36 @@ export const visitSummary = getSyncLifecycle(visitSummaryComponent, {
   moduleName,
 });
 
+// t('timeline', 'Timeline')
+export const visitSummaryTimelinePanel = getAsyncLifecycle(
+  () => import('./visit/visits-widget/single-visit-details/visit-timeline/visit-timeline.component'),
+  { featureName: 'visit-summary-timeline-panel', moduleName },
+);
+
+// t('notes', 'Notes')
+export const visitSummaryNotesPanel = getAsyncLifecycle(
+  () => import('./visit/visits-widget/past-visits-components/notes-summary.component'),
+  { featureName: 'visit-summary-notes-panel', moduleName },
+);
+
+// t('tests', 'Tests')
+export const visitSummaryTestsPanel = getAsyncLifecycle(
+  () => import('./visit/visits-widget/past-visits-components/tests-summary.component'),
+  { featureName: 'visit-summary-tests-panel', moduleName },
+);
+
+// t('medications', 'Medications')
+export const visitSummaryMedicationsPanel = getAsyncLifecycle(
+  () => import('./visit/visits-widget/past-visits-components/medications-summary.component'),
+  { featureName: 'visit-summary-medications-panel', moduleName },
+);
+
+// t('completedForms', 'Completed forms')
+export const visitSummaryCompletedFormsPanel = getAsyncLifecycle(
+  () => import('./visit/visits-widget/past-visits-components/encounters-table/visit-completed-forms-table.component'),
+  { featureName: 'visit-summary-completed-forms-panel', moduleName },
+);
+
 export const pastVisitsDetailOverview = getSyncLifecycle(pastVisitsOverviewComponent, {
   featureName: 'visits-detail-overview',
   moduleName,

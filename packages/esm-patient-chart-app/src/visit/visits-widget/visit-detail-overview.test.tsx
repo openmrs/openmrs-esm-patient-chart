@@ -1,11 +1,24 @@
 import React from 'react';
-import { vi, describe, it, expect, type Mock } from 'vitest';
+import { vi, describe, it, expect, beforeEach, type Mock } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { getConfig, getDefaultsFromConfigSchema, useConfig } from '@openmrs/esm-framework';
+import {
+  type AssignedExtension,
+  ExtensionSlot,
+  getConfig,
+  getDefaultsFromConfigSchema,
+  useAssignedExtensions,
+  useConfig,
+} from '@openmrs/esm-framework';
 import { mockEncounterTypes, visitOverviewDetailMockData } from '__mocks__';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import { esmPatientChartSchema, type ChartConfig } from '../../config-schema';
+import { moduleName } from '../../constants';
+import MedicationSummary from './past-visits-components/medications-summary.component';
+import NotesSummary from './past-visits-components/notes-summary.component';
+import TestsSummary from './past-visits-components/tests-summary.component';
+import VisitCompletedFormsTable from './past-visits-components/encounters-table/visit-completed-forms-table.component';
+import VisitTimeline from './single-visit-details/visit-timeline/visit-timeline.component';
 import VisitDetailOverview from './visit-detail-overview.component';
 import { usePaginatedVisits } from './visit.resource';
 import {
@@ -16,6 +29,73 @@ import {
 
 const mockGetConfig = getConfig as Mock;
 const mockUseConfig = vi.mocked(useConfig<ChartConfig>);
+const mockUseAssignedExtensions = vi.mocked(useAssignedExtensions);
+const mockExtensionSlot = vi.mocked(ExtensionSlot);
+
+const panelComponents: Record<string, React.ComponentType<any>> = {
+  'visit-summary-timeline-panel': VisitTimeline,
+  'visit-summary-notes-panel': NotesSummary,
+  'visit-summary-tests-panel': TestsSummary,
+  'visit-summary-medications-panel': MedicationSummary,
+  'visit-summary-completed-forms-panel': VisitCompletedFormsTable,
+};
+
+const defaultPanelExtensions = [
+  {
+    id: 'visit-summary-timeline-panel',
+    name: 'visit-summary-timeline-panel',
+    moduleName,
+    meta: { title: 'Timeline' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-notes-panel',
+    name: 'visit-summary-notes-panel',
+    moduleName,
+    meta: { title: 'Notes' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-tests-panel',
+    name: 'visit-summary-tests-panel',
+    moduleName,
+    meta: { title: 'Tests' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-medications-panel',
+    name: 'visit-summary-medications-panel',
+    moduleName,
+    meta: { title: 'Medications' },
+    config: {},
+  },
+  {
+    id: 'visit-summary-completed-forms-panel',
+    name: 'visit-summary-completed-forms-panel',
+    moduleName,
+    meta: { title: 'Completed forms' },
+    config: {},
+  },
+] as unknown as Array<AssignedExtension>;
+
+beforeEach(() => {
+  mockUseAssignedExtensions.mockReturnValue(defaultPanelExtensions);
+  mockExtensionSlot.mockImplementation(({ name, select, children }) => {
+    if (name === 'visit-summary-panels') {
+      const selected = select ? select(defaultPanelExtensions) : defaultPanelExtensions;
+      const state = React.isValidElement(children) ? (children.props as { state?: Record<string, unknown> }).state : {};
+      return (
+        <>
+          {selected.map((ext) => {
+            const PanelComponent = panelComponents[ext.name];
+            return PanelComponent ? <PanelComponent key={ext.id} {...state} /> : null;
+          })}
+        </>
+      );
+    }
+    return typeof children === 'function' ? <></> : <>{children}</>;
+  });
+});
 
 const mockUseAllEncounters = vi.fn(useAllEncounters).mockReturnValue({
   data: [],
