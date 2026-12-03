@@ -156,6 +156,7 @@ export function useConditions(patientUuid: string) {
 interface ConceptSetMember {
   uuid: string;
   display: string;
+  retired?: boolean;
   names?: Array<{ display: string }>;
 }
 
@@ -164,7 +165,7 @@ interface ConceptSetResponse {
   setMembers?: Array<ConceptSetMember>;
 }
 
-const conceptSetMembersRepresentation = 'custom:(uuid,setMembers:(uuid,display,names:(display)))';
+const conceptSetMembersRepresentation = 'custom:(uuid,setMembers:(uuid,display,retired,names:(display)))';
 
 function normalizeSearchText(text: string) {
   return (text ?? '')
@@ -175,28 +176,27 @@ function normalizeSearchText(text: string) {
 }
 
 /**
- * Loads the members of the configured condition concept sets once, de-duplicated by UUID.
+ * Loads the non-retired members of the configured condition concept sets once, de-duplicated by UUID.
+ * Uses a single `conceptreferences` request, which skips references it cannot resolve, so one
+ * misconfigured set UUID does not stop the other sets from working.
  */
 function useConditionConceptSetMembers(conceptSetUuids: Array<string>) {
-  const { data, error, isLoading } = useSWRImmutable<Array<ConceptSetMember>, Error>(
-    conceptSetUuids?.length ? ['conditionConceptSets', ...conceptSetUuids] : null,
-    async ([, ...uuids]: Array<string>) => {
-      const responses = await Promise.all(
-        uuids.map((uuid) =>
-          openmrsFetch<ConceptSetResponse>(`${restBaseUrl}/concept/${uuid}?v=${conceptSetMembersRepresentation}`),
-        ),
-      );
-      const membersByUuid = new Map<string, ConceptSetMember>();
-      responses.forEach((response) =>
-        (response?.data?.setMembers ?? []).forEach((member) => {
-          if (member?.uuid && !membersByUuid.has(member.uuid)) {
-            membersByUuid.set(member.uuid, member);
-          }
-        }),
-      );
-      return Array.from(membersByUuid.values());
-    },
-  );
+  const url = conceptSetUuids?.length
+    ? `${restBaseUrl}/conceptreferences?references=${conceptSetUuids.join(',')}&v=${conceptSetMembersRepresentation}`
+    : null;
+
+  const { data, error, isLoading } = useSWRImmutable<Array<ConceptSetMember>, Error>(url, async (url: string) => {
+    const response = await openmrsFetch<Record<string, ConceptSetResponse>>(url);
+    const membersByUuid = new Map<string, ConceptSetMember>();
+    Object.values(response?.data ?? {}).forEach((conceptSet) =>
+      (conceptSet?.setMembers ?? []).forEach((member) => {
+        if (member?.uuid && !member.retired && !membersByUuid.has(member.uuid)) {
+          membersByUuid.set(member.uuid, member);
+        }
+      }),
+    );
+    return Array.from(membersByUuid.values());
+  });
 
   return { members: data, error, isLoading };
 }

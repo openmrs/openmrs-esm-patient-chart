@@ -18,6 +18,7 @@ const severeMalaria = {
 };
 const anaemia = { uuid: 'anaemia-uuid', display: 'Anaemia', names: [{ display: 'Anemia' }] };
 const pneumonia = { uuid: 'pneumonia-uuid', display: 'Pneumonia', names: [] };
+const retiredMalaria = { uuid: 'retired-malaria-uuid', display: 'Malaria, old', retired: true, names: [] };
 
 function mockConfig(overrides: Partial<ConfigObject> = {}) {
   mockUseConfig.mockReturnValue({
@@ -76,14 +77,14 @@ describe('useConditionsSearch', () => {
     );
   });
 
-  it('offers only members of the configured concept sets, de-duplicated, without a class search', async () => {
+  it('offers only non-retired members of the configured concept sets, de-duplicated, without a class search', async () => {
     mockConfig({ conditionConceptSets: [conditionsSetUuid, otherSetUuid] });
-    mockOpenmrsFetch.mockImplementation(((url: string) =>
-      Promise.resolve({
-        data: url.includes(conditionsSetUuid)
-          ? { uuid: conditionsSetUuid, setMembers: [malaria, severeMalaria, anaemia] }
-          : { uuid: otherSetUuid, setMembers: [malaria, pneumonia] },
-      })) as any);
+    mockOpenmrsFetch.mockResolvedValue({
+      data: {
+        [conditionsSetUuid]: { uuid: conditionsSetUuid, setMembers: [malaria, severeMalaria, anaemia] },
+        [otherSetUuid]: { uuid: otherSetUuid, setMembers: [malaria, pneumonia, retiredMalaria] },
+      },
+    } as any);
 
     const { result } = renderHook(() => useConditionsSearch('malaria'));
 
@@ -93,16 +94,31 @@ describe('useConditionsSearch', () => {
         { uuid: 'severe-malaria-uuid', display: 'Severe malaria' },
       ]),
     );
-    expect(mockOpenmrsFetch).toHaveBeenCalledTimes(2);
-    mockOpenmrsFetch.mock.calls.forEach(([url]) => {
-      expect(url).toMatch(new RegExp(`${restBaseUrl}/concept/(${conditionsSetUuid}|${otherSetUuid})\\?v=custom:`));
-      expect(url).not.toContain('searchType=fuzzy');
-    });
+    expect(mockOpenmrsFetch).toHaveBeenCalledTimes(1);
+    const [url] = mockOpenmrsFetch.mock.calls[0];
+    expect(url).toContain(`${restBaseUrl}/conceptreferences?references=${conditionsSetUuid},${otherSetUuid}&v=custom:`);
+    expect(url).toContain('retired');
+    expect(url).not.toContain('searchType=fuzzy');
+  });
+
+  it('still offers members of resolvable sets when a configured set UUID does not exist', async () => {
+    mockConfig({ conditionConceptSets: [conditionsSetUuid, 'missing-set-uuid'] });
+    // conceptreferences omits references it cannot resolve
+    mockOpenmrsFetch.mockResolvedValue({
+      data: { [conditionsSetUuid]: { uuid: conditionsSetUuid, setMembers: [malaria, anaemia] } },
+    } as any);
+
+    const { result } = renderHook(() => useConditionsSearch('malaria'));
+
+    await waitFor(() => expect(result.current.searchResults).toEqual([{ uuid: 'malaria-uuid', display: 'Malaria' }]));
+    expect(result.current.error).toBeUndefined();
   });
 
   it('returns no results for an empty search term when concept sets are configured', async () => {
     mockConfig({ conditionConceptSets: [conditionsSetUuid] });
-    mockOpenmrsFetch.mockResolvedValue({ data: { uuid: conditionsSetUuid, setMembers: [malaria] } } as any);
+    mockOpenmrsFetch.mockResolvedValue({
+      data: { [conditionsSetUuid]: { uuid: conditionsSetUuid, setMembers: [malaria] } },
+    } as any);
 
     const { result } = renderHook(() => useConditionsSearch(''));
 
