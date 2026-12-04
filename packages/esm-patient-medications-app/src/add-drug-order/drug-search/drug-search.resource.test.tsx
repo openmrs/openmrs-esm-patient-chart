@@ -4,7 +4,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { openmrsFetch } from '@openmrs/esm-framework';
 import { mockDrugSearchResultApiData } from '__mocks__';
-import { useConceptSets, useConceptTree, useDrugsByConcepts } from './drug-search.resource';
+import { useConceptSets, useConceptTree, useDrugSearch, useDrugsByConcepts } from './drug-search.resource';
 
 const mockOpenmrsFetch = openmrsFetch as Mock;
 
@@ -169,5 +169,19 @@ describe('useDrugsByConcepts', () => {
 
     expect(result.current.drugs).toHaveLength(51);
     expect(result.current.errors).toEqual([]);
+  });
+});
+
+describe('useDrugSearch', () => {
+  test('encodes special characters in the search term', async () => {
+    mockOpenmrsFetch.mockResolvedValueOnce({
+      data: { results: mockDrugSearchResultApiData },
+    });
+
+    const { result } = renderHook(() => useDrugSearch('Amoxicillin & Clavulanate'), { wrapper });
+
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(mockOpenmrsFetch).toHaveBeenCalledWith(expect.stringContaining('?q=Amoxicillin%20%26%20Clavulanate&'));
   });
 });
