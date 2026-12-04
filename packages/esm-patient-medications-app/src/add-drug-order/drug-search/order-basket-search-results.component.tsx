@@ -69,6 +69,7 @@ export default function OrderBasketSearchResults({
           <h4 className={styles.productiveHeading01}>
             {t('errorFetchingDrugResults', 'Error fetching results for "{{searchTerm}}"', {
               searchTerm,
+              interpolation: { escapeValue: false },
             })}
           </h4>
           <p className={styles.bodyShort01}>
@@ -86,6 +87,7 @@ export default function OrderBasketSearchResults({
           <h4 className={styles.productiveHeading01}>
             {t('noResultsForDrugSearch', 'No results to display for "{{searchTerm}}"', {
               searchTerm,
+              interpolation: { escapeValue: false },
             })}
           </h4>
           <p className={styles.bodyShort01}>
@@ -107,6 +109,7 @@ export default function OrderBasketSearchResults({
           {t('searchResultsMatchesForTerm', '{{count}} results for "{{searchTerm}}"', {
             count: drugs?.length,
             searchTerm,
+            interpolation: { escapeValue: false },
           })}
         </span>
         <Button kind="ghost" onClick={focusAndClearSearchInput} size={isTablet ? 'md' : 'sm'}>
