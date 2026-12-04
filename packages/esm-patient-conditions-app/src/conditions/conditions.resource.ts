@@ -1,8 +1,8 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import useSWRImmutable from 'swr/immutable';
 import { type DataTableSortState } from '@carbon/react';
-import { fhirBaseUrl, openmrsFetch, restBaseUrl, useConfig } from '@openmrs/esm-framework';
+import { fhirBaseUrl, openmrsFetch, reportError, restBaseUrl, useConfig } from '@openmrs/esm-framework';
 import { type ConfigObject } from '../config-schema';
 
 export interface FHIRConditionResponse {
@@ -197,6 +197,12 @@ function useConditionConceptSetMembers(conceptSetUuids: Array<string>) {
     );
     return Array.from(membersByUuid.values());
   });
+
+  useEffect(() => {
+    if (error) {
+      reportError(error);
+    }
+  }, [error]);
 
   return { members: data, error, isLoading };
 }

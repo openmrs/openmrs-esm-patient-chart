@@ -1,6 +1,6 @@
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
-import { getDefaultsFromConfigSchema, openmrsFetch, restBaseUrl, useConfig } from '@openmrs/esm-framework';
+import { getDefaultsFromConfigSchema, openmrsFetch, reportError, restBaseUrl, useConfig } from '@openmrs/esm-framework';
 import { configSchema, type ConfigObject } from '../config-schema';
 import { filterConditionConceptSetMembers, useConditionsSearch } from './conditions.resource';
 
@@ -60,10 +60,6 @@ describe('filterConditionConceptSetMembers', () => {
 });
 
 describe('useConditionsSearch', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it('searches by concept class when no concept sets are configured', async () => {
     mockConfig();
     mockOpenmrsFetch.mockResolvedValue({ data: { results: [{ uuid: 'malaria-uuid', display: 'Malaria' }] } } as any);
@@ -112,6 +108,18 @@ describe('useConditionsSearch', () => {
 
     await waitFor(() => expect(result.current.searchResults).toEqual([{ uuid: 'malaria-uuid', display: 'Malaria' }]));
     expect(result.current.error).toBeUndefined();
+  });
+
+  it('reports the error when a concept set cannot be loaded', async () => {
+    mockConfig({ conditionConceptSets: ['2b1f1a0e-0000-4000-8000-000000000002'] });
+    const error = new Error('Object with given uuid does not exist');
+    mockOpenmrsFetch.mockRejectedValue(error);
+    vi.mocked(reportError).mockImplementation(() => {});
+
+    const { result } = renderHook(() => useConditionsSearch('malaria'));
+
+    await waitFor(() => expect(vi.mocked(reportError)).toHaveBeenCalledWith(error));
+    expect(result.current.searchResults).toEqual([]);
   });
 
   it('returns no results for an empty search term when concept sets are configured', async () => {
