@@ -1,18 +1,23 @@
 import React from 'react';
-import { vi, describe, it, expect, type Mock } from 'vitest';
+import { vi, describe, it, expect, beforeEach, type Mock } from 'vitest';
 import { screen, render } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { launchWorkspace2 } from '@openmrs/esm-framework';
+import { launchWorkspace2, userHasAccess, useSession } from '@openmrs/esm-framework';
+import { mockSessionDataResponse } from '__mocks__';
 import AllergyList from './allergies-list.extension';
 import { patientAllergiesFormWorkspace } from '../constants';
 import { type Allergy } from '../types';
 
 const mockUseAllergies = vi.fn();
 const mockLaunchWorkspace2 = launchWorkspace2 as Mock;
+const mockUseSession = vi.fn();
+const mockUserHasAccess = vi.fn();
 
 vi.mock('@openmrs/esm-framework', async () => ({
   ...((await vi.importActual('@openmrs/esm-framework')) as object),
   launchWorkspace2: vi.fn(),
+  useSession: () => mockUseSession(),
+  userHasAccess: (...args: unknown[]) => mockUserHasAccess(...args),
 }));
 
 vi.mock('./allergy-intolerance.resource', () => ({
@@ -65,6 +70,11 @@ const allergyFixtures: Array<Allergy> = [
 ];
 
 describe('AllergyList', () => {
+  beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data);
+    mockUserHasAccess.mockReturnValue(true);
+  });
+
   it('renders a loading skeleton when allergy data is being fetched', () => {
     mockUseAllergies.mockReturnValue({
       allergies: null,
@@ -185,5 +195,31 @@ describe('AllergyList', () => {
 
     expect(launchAllergyForm).toHaveBeenCalledTimes(1);
     expect(mockLaunchWorkspace2).not.toHaveBeenCalled();
+  });
+
+  it('hides the quick-add button for users without Add or Edit Allergies privileges', () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockUseAllergies.mockReturnValue({
+      allergies: allergyFixtures,
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    render(<AllergyList patientUuid="patient-uuid" />);
+
+    expect(screen.getByText('Aspirin')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /recordnewallergy/i })).not.toBeInTheDocument();
+
+    mockUseAllergies.mockReturnValue({
+      allergies: null,
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    render(<AllergyList patientUuid="patient-uuid" />);
+
+    expect(screen.queryByRole('button', { name: /recordnewallergy/i })).not.toBeInTheDocument();
   });
 });
