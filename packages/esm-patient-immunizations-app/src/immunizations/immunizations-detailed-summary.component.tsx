@@ -34,7 +34,8 @@ import {
   usePatientChartStore,
 } from '@openmrs/esm-patient-common-lib';
 import { type ImmunizationConfigObject } from '../config-schema';
-import { immunizationFormSub, latestFirst, linkConfiguredSequences } from './utils';
+import { type ImmunizationFormState } from '../types';
+import { latestFirst, linkConfiguredSequences } from './utils';
 import { useImmunizations } from '../hooks/useImmunizations';
 import SequenceTable from './components/immunizations-sequence-table.component';
 import styles from './immunizations-detailed-summary.scss';
@@ -61,13 +62,20 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
     return linkConfiguredSequences(existingImmunizations, sequenceDefinitions);
   }, [existingImmunizations, sequenceDefinitions]);
 
-  const launchImmunizationsForm = useCallback(() => {
-    if (!activeVisit) {
-      launchStartVisitPrompt();
-      return;
-    }
-    launchWorkspace2('immunization-form-workspace');
-  }, [activeVisit, launchStartVisitPrompt]);
+  const launchImmunizationsForm = useCallback(
+    (initialImmunization?: ImmunizationFormState) => {
+      if (!activeVisit) {
+        launchStartVisitPrompt();
+        return;
+      }
+      if (initialImmunization) {
+        launchWorkspace2('immunization-form-workspace', { initialImmunization });
+      } else {
+        launchWorkspace2('immunization-form-workspace');
+      }
+    },
+    [activeVisit, launchStartVisitPrompt],
+  );
 
   const sortedImmunizations = useMemo(() => {
     return orderBy(
@@ -129,7 +137,7 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
               iconDescription={t('add', 'Add')}
               kind="ghost"
               onClick={() => {
-                immunizationFormSub.next({
+                launchImmunizationsForm({
                   vaccineUuid: immunization.vaccineUuid,
                   immunizationId: null,
                   vaccinationDate: null,
@@ -140,7 +148,6 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
                   lotNumber: null,
                   manufacturer: null,
                 });
-                launchImmunizationsForm();
               }}
               renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
               size="sm"
@@ -176,7 +183,7 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
             iconDescription={t('addImmunizations', 'Add immunizations')}
             kind="ghost"
             renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
-            onClick={launchImmunizationsForm}
+            onClick={() => launchImmunizationsForm()}
           >
             {t('add', 'Add')}
           </Button>
@@ -247,7 +254,9 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
     );
   }
 
-  return <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchImmunizationsForm} />;
+  return (
+    <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={() => launchImmunizationsForm()} />
+  );
 };
 
 export default ImmunizationsDetailedSummary;

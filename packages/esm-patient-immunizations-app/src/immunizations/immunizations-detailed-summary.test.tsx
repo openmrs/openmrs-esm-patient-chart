@@ -79,6 +79,7 @@ const mockImmunizationData = [
 
 describe('ImmunizationsDetailedSummary', () => {
   beforeEach(() => {
+    mockLaunchWorkspace.mockClear();
     mockUseConfig.mockReturnValue(mockConfig);
     mockUseVisit.mockReturnValue({ currentVisit: null } as VisitReturnType);
     mockUsePatientChartStore.mockReturnValue({
@@ -424,5 +425,121 @@ describe('ImmunizationsDetailedSummary', () => {
     // Should show vaccine name but no date information
     expect(screen.getByText(/Polio/i)).toBeInTheDocument();
     expect(screen.queryByText(/Last dose on/i)).not.toBeInTheDocument();
+  });
+
+  it('passes initialImmunization to launchWorkspace2 when clicking + or Edit with an active visit', async () => {
+    const user = userEvent.setup();
+    const mockLaunchStartVisitPrompt = vi.fn();
+    mockUsePatientChartStore.mockReturnValue({
+      patientUuid: mockPatient.id,
+      patient: mockPatient,
+      activeVisit: mockCurrentVisit,
+      setPatient: vi.fn(),
+      setActiveVisit: vi.fn(),
+    });
+    mockUseImmunizations.mockReturnValue({
+      data: mockImmunizationData,
+      isLoading: false,
+      error: null,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+
+    renderWithSwr(
+      <ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={mockLaunchStartVisitPrompt} />,
+    );
+    await waitForLoadingToFinish();
+
+    const row = screen.getByRole('row', { name: /Polio/i });
+    const plusButton = within(row).getAllByRole('button').at(-1);
+    await user.click(plusButton);
+
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith('immunization-form-workspace', {
+      initialImmunization: {
+        vaccineUuid: 'polio-uuid',
+        immunizationId: null,
+        vaccinationDate: null,
+        doseNumber: 0,
+        nextDoseDate: null,
+        note: '',
+        expirationDate: null,
+        lotNumber: null,
+        manufacturer: null,
+      },
+    });
+
+    mockLaunchWorkspace.mockClear();
+
+    const expandButton = within(row).getByRole('button', { name: /expand current row/i });
+    await user.click(expandButton);
+
+    const editButton = await screen.findByRole('button', { name: /edit/i });
+    await user.click(editButton);
+
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith('immunization-form-workspace', {
+      initialImmunization: {
+        vaccineUuid: 'polio-uuid',
+        immunizationId: '1',
+        vaccinationDate: '2018-11-20T00:00:00.000Z',
+        doseNumber: 1,
+        nextDoseDate: '2019-11-20T00:00:00.000Z',
+        note: undefined,
+        expirationDate: '2025-11-20T00:00:00.000Z',
+        lotNumber: 'LOT123',
+        manufacturer: 'Test Manufacturer',
+        visitId: 'visit-uuid',
+      },
+    });
+    expect(mockLaunchStartVisitPrompt).not.toHaveBeenCalled();
+  });
+
+  it('does not leak immunization state across patients when start-visit prompt is triggered and cancelled', async () => {
+    const user = userEvent.setup();
+    const mockLaunchStartVisitPromptA = vi.fn();
+    mockUsePatientChartStore.mockImplementation((patientUuid) => ({
+      patientUuid,
+      patient: mockPatient,
+      activeVisit: patientUuid === 'patient-b-uuid' ? mockCurrentVisit : null,
+      setPatient: vi.fn(),
+      setActiveVisit: vi.fn(),
+    }));
+    mockUseImmunizations.mockReturnValue({
+      data: mockImmunizationData,
+      isLoading: false,
+      error: null,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+
+    const { rerender } = renderWithSwr(
+      <ImmunizationsDetailedSummary
+        patientUuid="patient-a-uuid"
+        launchStartVisitPrompt={mockLaunchStartVisitPromptA}
+      />,
+    );
+    await waitForLoadingToFinish();
+
+    // Patient A has no active visit: clicking + prompts for a visit and does not launch or store form state
+    const row = screen.getByRole('row', { name: /Polio/i });
+    await user.click(within(row).getAllByRole('button').at(-1));
+
+    expect(mockLaunchStartVisitPromptA).toHaveBeenCalledTimes(1);
+    expect(mockLaunchWorkspace).not.toHaveBeenCalled();
+
+    // Switching to Patient B (who has an active visit) and clicking Add opens a blank form with no initialImmunization
+    const mockLaunchStartVisitPromptB = vi.fn();
+    rerender(
+      <ImmunizationsDetailedSummary
+        patientUuid="patient-b-uuid"
+        launchStartVisitPrompt={mockLaunchStartVisitPromptB}
+      />,
+    );
+    await waitForLoadingToFinish();
+
+    await user.click(screen.getByTestId('add-immunizations-button'));
+
+    expect(mockLaunchStartVisitPromptB).not.toHaveBeenCalled();
+    expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1);
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith('immunization-form-workspace');
   });
 });
