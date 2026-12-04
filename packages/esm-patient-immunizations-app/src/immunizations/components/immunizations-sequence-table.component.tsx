@@ -20,13 +20,12 @@ import {
   TrashCanIcon,
   useLayoutType,
 } from '@openmrs/esm-framework';
-import { immunizationFormSub } from '../utils';
-import { type ImmunizationGrouped } from '../../types';
+import { type ImmunizationFormState, type ImmunizationGrouped } from '../../types';
 import styles from './immunizations-sequence-table.scss';
 
 interface SequenceTableProps {
   immunizationsByVaccine: ImmunizationGrouped;
-  launchPatientImmunizationForm: () => void;
+  launchPatientImmunizationForm: (initialImmunization?: ImmunizationFormState) => void;
   patientUuid: string;
 }
 
@@ -86,7 +85,7 @@ const SequenceTable: React.FC<SequenceTableProps> = ({
     nextDoseDate: dose?.nextDoseDate
       ? formatDate(new Date(dose.nextDoseDate), { mode: 'standard', noToday: true, time: false })
       : '--',
-        // Unlike nextDoseDate, expirationDate has no time (e.g. "2026-11-30"), so it must be read with parseDate.
+    // Unlike nextDoseDate, expirationDate has no time (e.g. "2026-11-30"), so it must be read with parseDate.
     // new Date() reads it as midnight UTC and shows the previous day in timezones behind UTC.
     expirationDate:
       (dose?.expirationDate &&
@@ -103,7 +102,7 @@ const SequenceTable: React.FC<SequenceTableProps> = ({
           kind="ghost"
           label={getCoreTranslation('edit')}
           onClick={() => {
-            immunizationFormSub.next({
+            launchPatientImmunizationForm({
               vaccineUuid: vaccineUuid,
               immunizationId: dose.immunizationObsUuid,
               vaccinationDate: dose.occurrenceDateTime,
@@ -115,7 +114,6 @@ const SequenceTable: React.FC<SequenceTableProps> = ({
               manufacturer: dose.manufacturer,
               visitId: dose.visitUuid,
             });
-            launchPatientImmunizationForm();
           }}
           size={responsiveSize}
         >

@@ -20,13 +20,12 @@ import {
 } from '@openmrs/esm-framework';
 import { type PatientWorkspace2DefinitionProps } from '@openmrs/esm-patient-common-lib';
 import { configSchema, type ImmunizationConfigObject } from '../config-schema';
-import { immunizationFormSub } from './utils';
 import { mockCurrentVisit, mockSessionDataResponse } from '__mocks__';
 import { mockPatient } from 'tools';
 import { savePatientImmunization } from './immunizations.resource';
 import { FHIR_NEXT_DOSE_DATE_EXTENSION_URL } from './immunization-mapper';
 import { useImmunizations } from '../hooks/useImmunizations';
-import ImmunizationsForm from './immunizations-form.workspace';
+import ImmunizationsForm, { type ImmunizationsFormProps } from './immunizations-form.workspace';
 
 const mockCloseWorkspace = vi.fn();
 const mockSavePatientImmunization = savePatientImmunization as Mock;
@@ -77,7 +76,7 @@ vi.mock('./immunizations.resource', () => ({
   savePatientImmunization: vi.fn(),
 }));
 
-const testProps: PatientWorkspace2DefinitionProps<{}, {}> = {
+const testProps: PatientWorkspace2DefinitionProps<ImmunizationsFormProps, {}> = {
   closeWorkspace: mockCloseWorkspace,
   groupProps: {
     showPatientBanner: 'tabletOnly',
@@ -256,7 +255,6 @@ describe('Immunizations Form', () => {
       manufacturer: 'Merck & Co., Inc.',
       visitId: 'ce589c9c-2f30-42ec-b289-a153f812ea5e',
     };
-    immunizationFormSub.next(immunizationToEdit);
     mockSavePatientImmunization.mockResolvedValue({
       status: 201,
       ok: true,
@@ -265,7 +263,7 @@ describe('Immunizations Form', () => {
       },
     });
 
-    render(<ImmunizationsForm {...testProps} />);
+    render(<ImmunizationsForm {...testProps} workspaceProps={{ initialImmunization: immunizationToEdit }} />);
     expect(await screen.findByText('Edit immunization')).toBeInTheDocument();
 
     const vaccinationDateField = screen.getByRole('textbox', { name: /vaccination date/i });
@@ -350,8 +348,6 @@ describe('Immunizations Form', () => {
       nextDoseDate: null,
     };
 
-    immunizationFormSub.next(immunizationWithExpiration);
-
     mockSavePatientImmunization.mockResolvedValue({
       status: 201,
       ok: true,
@@ -360,7 +356,7 @@ describe('Immunizations Form', () => {
       },
     });
 
-    render(<ImmunizationsForm {...testProps} />);
+    render(<ImmunizationsForm {...testProps} workspaceProps={{ initialImmunization: immunizationWithExpiration }} />);
 
     // Verify the form is populated
     const expirationDateField = screen.getByRole('textbox', { name: /Expiration date/i });
@@ -403,8 +399,6 @@ describe('Immunizations Form', () => {
       nextDoseDate: null,
     };
 
-    immunizationFormSub.next(immunizationWithExpiration);
-
     mockSavePatientImmunization.mockResolvedValue({
       status: 201,
       ok: true,
@@ -413,7 +407,7 @@ describe('Immunizations Form', () => {
       },
     });
 
-    render(<ImmunizationsForm {...testProps} />);
+    render(<ImmunizationsForm {...testProps} workspaceProps={{ initialImmunization: immunizationWithExpiration }} />);
 
     // Verify the expiration date is displayed correctly
     const expirationDateField = screen.getByRole('textbox', { name: /Expiration date/i });
@@ -449,8 +443,6 @@ describe('Immunizations Form', () => {
       nextDoseDate: null,
     };
 
-    immunizationFormSub.next(immunizationToEdit);
-
     mockSavePatientImmunization.mockResolvedValue({
       status: 201,
       ok: true,
@@ -459,7 +451,7 @@ describe('Immunizations Form', () => {
       },
     });
 
-    render(<ImmunizationsForm {...testProps} />);
+    render(<ImmunizationsForm {...testProps} workspaceProps={{ initialImmunization: immunizationToEdit }} />);
 
     // Verify expiration date is displayed
     const expirationDateField = screen.getByRole('textbox', { name: /Expiration date/i });
@@ -568,7 +560,7 @@ describe('Immunizations Form', () => {
     });
 
     // Simulate editing the existing record — same UUID as existing dose
-    immunizationFormSub.next({
+    const existingRecord = {
       immunizationId: 'existing-uuid',
       visitId: 'visit-uuid',
       vaccineUuid: '782AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
@@ -579,9 +571,9 @@ describe('Immunizations Form', () => {
       nextDoseDate: null,
       lotNumber: '',
       manufacturer: '',
-    });
+    };
 
-    render(<ImmunizationsForm {...testProps} />);
+    render(<ImmunizationsForm {...testProps} workspaceProps={{ initialImmunization: existingRecord }} />);
 
     await user.click(screen.getByRole('button', { name: /Save/i }));
 
@@ -676,6 +668,70 @@ describe('Immunizations Form', () => {
 
       expect(mockSavePatientImmunization).not.toHaveBeenCalled();
     });
+  });
+
+  it('opens a blank create form for another patient after an edit form closes', async () => {
+    const user = userEvent.setup();
+
+    const patientAImmunization = {
+      vaccineUuid: '886AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      immunizationId: 'patient-a-imm-uuid',
+      vaccinationDate: new Date('2024-01-03').toISOString(),
+      doseNumber: 2,
+      expirationDate: null,
+      nextDoseDate: null,
+      note: 'Patient A note',
+      lotNumber: 'LOT-A',
+      manufacturer: 'Manufacturer A',
+      visitId: 'patient-a-visit-uuid',
+    };
+
+    const { unmount } = render(
+      <ImmunizationsForm {...testProps} workspaceProps={{ initialImmunization: patientAImmunization }} />,
+    );
+    expect(screen.getByText('Edit immunization')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: /Lot number/i })).toHaveValue('LOT-A');
+    unmount();
+
+    mockSavePatientImmunization.mockResolvedValue({
+      status: 201,
+      ok: true,
+      data: { id: 'patient-b-new-imm-uuid' },
+    });
+
+    const patientBProps: PatientWorkspace2DefinitionProps<ImmunizationsFormProps, {}> = {
+      ...testProps,
+      workspaceProps: {},
+      groupProps: {
+        ...testProps.groupProps,
+        patientUuid: 'patient-b-uuid',
+        patient: { ...mockPatient, id: 'patient-b-uuid' },
+        activeVisit: { ...mockCurrentVisit, uuid: 'patient-b-visit-uuid' },
+      },
+    };
+
+    render(<ImmunizationsForm {...patientBProps} />);
+
+    expect(screen.getByRole('heading', { name: 'Immunization' })).toBeInTheDocument();
+    expect(screen.queryByText('Edit immunization')).not.toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: /Immunization/i })).toBeEnabled();
+    expect(screen.getByRole('textbox', { name: /Lot number/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /Manufacturer/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /note/i })).toHaveValue('');
+
+    await selectOption(screen.getByRole('combobox', { name: /Immunization/i }), 'Hepatitis B vaccination');
+    await user.click(screen.getByRole('button', { name: /Save/i }));
+
+    expect(mockSavePatientImmunization).toHaveBeenCalledTimes(1);
+    expect(mockSavePatientImmunization).toHaveBeenCalledWith(
+      expect.objectContaining({
+        id: undefined,
+        patient: { reference: 'Patient/patient-b-uuid', type: 'Patient' },
+        encounter: { reference: 'Encounter/patient-b-visit-uuid', type: 'Encounter' },
+      }),
+      undefined,
+      expect.any(AbortController),
+    );
   });
 });
 
