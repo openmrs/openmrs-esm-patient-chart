@@ -9,12 +9,9 @@ import {
   withViewBoundary,
 } from './omnibar-contract';
 
-// Behaviour of the copied boundaries, tested outside the folder so the copy itself stays verbatim.
 const context: OmnibarContext = { scope: 'patient', patientUuid: 'p1', locale: 'en' };
 
-// React's development build rethrows a render error inside an event listener before handing it to
-// the boundary, and a browser reports that and carries on. vitest turns off happy-dom's capturing,
-// which would let the throw escape, so this restores browser behaviour for the test.
+// vitest disables happy-dom's error capturing, which lets React's development rethrow escape the boundary
 const happyDomSettings = () =>
   (window as unknown as { happyDOM: { settings: { disableErrorCapturing: boolean } } }).happyDOM.settings;
 const ignore = (event: ErrorEvent) => event.preventDefault();
