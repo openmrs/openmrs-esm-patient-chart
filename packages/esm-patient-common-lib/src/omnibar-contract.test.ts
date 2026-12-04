@@ -4,8 +4,6 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import * as contract from './omnibar-contract';
 
-// The folder is a straight copy of src/omnibar-contract/ in openmrs-esm-omnibar-app,
-// so it may only import what every O3 app already has. Same checks as the host's conformance test.
 const folder = join(dirname(fileURLToPath(import.meta.url)), 'omnibar-contract');
 const allowedPackages = ['react', 'react-i18next', '@openmrs/esm-framework'];
 
