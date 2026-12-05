@@ -1,7 +1,9 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
+import useSWRImmutable from 'swr/immutable';
 import { type DataTableSortState } from '@carbon/react';
-import { fhirBaseUrl, openmrsFetch, restBaseUrl, useConfig } from '@openmrs/esm-framework';
+import { fhirBaseUrl, openmrsFetch, reportError, restBaseUrl, useConfig } from '@openmrs/esm-framework';
+import { type ConfigObject } from '../config-schema';
 
 export interface FHIRConditionResponse {
   entry: Array<{
@@ -151,15 +153,120 @@ export function useConditions(patientUuid: string) {
   };
 }
 
+interface ConceptSetMember {
+  uuid: string;
+  display: string;
+  retired?: boolean;
+  names?: Array<{ display: string }>;
+}
+
+interface ConceptSetResponse {
+  uuid: string;
+  setMembers?: Array<ConceptSetMember>;
+}
+
+const conceptSetMembersRepresentation = 'custom:(uuid,setMembers:(uuid,display,retired,names:(display)))';
+
+function normalizeSearchText(text: string) {
+  return (text ?? '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLocaleLowerCase()
+    .trim();
+}
+
+/**
+ * Loads the non-retired members of the configured condition concept sets once, de-duplicated by UUID.
+ * Uses a single `conceptreferences` request, which skips references it cannot resolve, so one
+ * misconfigured set UUID does not stop the other sets from working.
+ */
+function useConditionConceptSetMembers(conceptSetUuids: Array<string>) {
+  const url = conceptSetUuids?.length
+    ? `${restBaseUrl}/conceptreferences?references=${conceptSetUuids.join(',')}&v=${conceptSetMembersRepresentation}`
+    : null;
+
+  const { data, error, isLoading } = useSWRImmutable<Array<ConceptSetMember>, Error>(url, async (url: string) => {
+    const response = await openmrsFetch<Record<string, ConceptSetResponse>>(url);
+    const membersByUuid = new Map<string, ConceptSetMember>();
+    Object.values(response?.data ?? {}).forEach((conceptSet) =>
+      (conceptSet?.setMembers ?? []).forEach((member) => {
+        if (member?.uuid && !member.retired && !membersByUuid.has(member.uuid)) {
+          membersByUuid.set(member.uuid, member);
+        }
+      }),
+    );
+    return Array.from(membersByUuid.values());
+  });
+
+  useEffect(() => {
+    if (error) {
+      reportError(error);
+    }
+  }, [error]);
+
+  return { members: data, error, isLoading };
+}
+
+/**
+ * Returns the set members whose display name or any other name contains every word of the search term,
+ * ignoring case and accents. Members whose display name starts with the search term are listed first.
+ */
+export function filterConditionConceptSetMembers(
+  members: Array<ConceptSetMember>,
+  searchTerm: string,
+): Array<CodedCondition> {
+  const normalizedTerm = normalizeSearchText(searchTerm);
+  if (!normalizedTerm || !members?.length) {
+    return [];
+  }
+  const words = normalizedTerm.split(/\s+/);
+
+  return members
+    .map((member) => ({
+      member,
+      display: normalizeSearchText(member.display),
+      names: [member.display, ...(member.names ?? []).map((name) => name.display)].map(normalizeSearchText),
+    }))
+    .filter(({ names }) => names.some((name) => words.every((word) => name.includes(word))))
+    .sort((a, b) => {
+      const aStarts = a.display.startsWith(normalizedTerm) ? 0 : 1;
+      const bStarts = b.display.startsWith(normalizedTerm) ? 0 : 1;
+      return aStarts - bStarts || a.display.localeCompare(b.display);
+    })
+    .map(({ member }) => ({ uuid: member.uuid, display: member.display }));
+}
+
 export function useConditionsSearch(conditionToLookup: string) {
-  const config = useConfig();
+  const config = useConfig<ConfigObject>();
   const conditionConceptClassUuid = config?.conditionConceptClassUuid;
+  const conditionConceptSets = config?.conditionConceptSets ?? [];
+  const searchByConceptSets = conditionConceptSets.length > 0;
+
   const conditionsSearchUrl = `${restBaseUrl}/concept?name=${conditionToLookup}&searchType=fuzzy&class=${conditionConceptClassUuid}&v=custom:(uuid,display)`;
 
   const { data, error, isLoading } = useSWR<{ data: { results: Array<CodedCondition> } }, Error>(
-    conditionToLookup ? conditionsSearchUrl : null,
+    conditionToLookup && !searchByConceptSets ? conditionsSearchUrl : null,
     openmrsFetch,
   );
+
+  const {
+    members,
+    error: conceptSetError,
+    isLoading: isLoadingConceptSets,
+  } = useConditionConceptSetMembers(searchByConceptSets ? conditionConceptSets : null);
+
+  const conceptSetResults = useMemo(
+    () => (searchByConceptSets ? filterConditionConceptSetMembers(members, conditionToLookup) : []),
+    [searchByConceptSets, members, conditionToLookup],
+  );
+
+  if (searchByConceptSets) {
+    return {
+      searchResults: conceptSetResults,
+      error: conceptSetError,
+      isSearching: Boolean(conditionToLookup) && isLoadingConceptSets,
+    };
+  }
 
   return {
     searchResults: data?.data?.results ?? [],
