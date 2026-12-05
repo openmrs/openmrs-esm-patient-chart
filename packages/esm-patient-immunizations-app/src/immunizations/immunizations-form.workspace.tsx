@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState, useCallback } from 'react';
+import React, { useMemo, useCallback } from 'react';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { useForm, Controller, FormProvider } from 'react-hook-form';
@@ -19,17 +19,25 @@ import {
 } from '@openmrs/esm-framework';
 import { type PatientWorkspace2DefinitionProps, useShowPatientBanner } from '@openmrs/esm-patient-common-lib';
 import { DoseInput } from './components/dose-input.component';
-import { immunizationFormSub } from './utils';
 import { mapToFHIRImmunizationResource } from './immunization-mapper';
 import { savePatientImmunization } from './immunizations.resource';
 import { type ImmunizationConfigObject } from '../config-schema';
-import { type ImmunizationFormData } from '../types';
+import { type ImmunizationFormData, type ImmunizationFormState } from '../types';
 import { useImmunizations } from '../hooks/useImmunizations';
 import { useImmunizationsConceptSet } from '../hooks/useImmunizationsConceptSet';
 import styles from './immunizations-form.scss';
 
-const ImmunizationsForm: React.FC<PatientWorkspace2DefinitionProps<{}, {}>> = ({ closeWorkspace, groupProps }) => {
+export interface ImmunizationsFormProps {
+  initialImmunization?: ImmunizationFormState;
+}
+
+const ImmunizationsForm: React.FC<PatientWorkspace2DefinitionProps<ImmunizationsFormProps, {}>> = ({
+  closeWorkspace,
+  workspaceProps,
+  groupProps,
+}) => {
   const { patientUuid, patient, activeVisit } = groupProps;
+  const initialImmunization = workspaceProps?.initialImmunization;
   const config = useConfig<ImmunizationConfigObject>();
   const currentUser = useSession();
   const shouldShowPatientBanner = useShowPatientBanner(groupProps);
@@ -39,10 +47,32 @@ const ImmunizationsForm: React.FC<PatientWorkspace2DefinitionProps<{}, {}>> = ({
 
   const { data: existingImmunizations, isLoading: isLoadingImmunizations, mutate } = useImmunizations(patientUuid);
 
-  const [immunizationToEditMeta, setImmunizationToEditMeta] = useState<{
-    immunizationObsUuid: string;
-    visitUuid?: string;
-  }>();
+  const immunizationToEditMeta = useMemo(
+    () =>
+      initialImmunization?.immunizationId
+        ? {
+            immunizationObsUuid: initialImmunization.immunizationId,
+            visitUuid: initialImmunization.visitId,
+          }
+        : undefined,
+    [initialImmunization],
+  );
+
+  const defaultValues = useMemo(
+    () => ({
+      vaccineUuid: initialImmunization?.vaccineUuid ?? '',
+      vaccinationDate: initialImmunization?.vaccinationDate
+        ? parseDate(initialImmunization.vaccinationDate)
+        : dayjs().startOf('day').toDate(),
+      doseNumber: initialImmunization?.doseNumber ?? 1,
+      nextDoseDate: initialImmunization?.nextDoseDate ? parseDate(initialImmunization.nextDoseDate) : null,
+      note: initialImmunization?.note ?? '',
+      expirationDate: initialImmunization?.expirationDate ? parseDate(initialImmunization.expirationDate) : null,
+      lotNumber: initialImmunization?.lotNumber ?? '',
+      manufacturer: initialImmunization?.manufacturer ?? '',
+    }),
+    [initialImmunization],
+  );
 
   const immunizationFormSchema = useMemo(() => {
     return z.object({
@@ -77,22 +107,12 @@ const ImmunizationsForm: React.FC<PatientWorkspace2DefinitionProps<{}, {}>> = ({
   const formProps = useForm<ImmunizationFormInputData>({
     mode: 'all',
     resolver: zodResolver(immunizationFormSchema),
-    defaultValues: {
-      vaccineUuid: '',
-      vaccinationDate: dayjs().startOf('day').toDate(),
-      doseNumber: 1,
-      nextDoseDate: null,
-      note: '',
-      expirationDate: null,
-      lotNumber: '',
-      manufacturer: '',
-    },
+    defaultValues,
   });
 
   const {
     control,
     handleSubmit,
-    reset,
     formState: { errors, isDirty, isSubmitting },
     watch,
   } = formProps;
@@ -118,30 +138,6 @@ const ImmunizationsForm: React.FC<PatientWorkspace2DefinitionProps<{}, {}>> = ({
       ? t('duplicateDoseWarning', 'Dose {{dose}} has already been recorded for this vaccine', { dose: doseNumber })
       : undefined;
   }, [vaccineUuid, doseNumber, existingImmunizations, immunizationToEditMeta, t]);
-
-  useEffect(() => {
-    const sub = immunizationFormSub.subscribe((props) => {
-      if (props) {
-        const vaccinationDateOrNow = props.vaccinationDate ? parseDate(props.vaccinationDate) : new Date();
-        reset({
-          vaccineUuid: props.vaccineUuid,
-          vaccinationDate: vaccinationDateOrNow,
-          doseNumber: props.doseNumber,
-          nextDoseDate: props.nextDoseDate ? parseDate(props.nextDoseDate) : null,
-          note: props.note,
-          expirationDate: props.expirationDate ? parseDate(props.expirationDate) : null,
-          lotNumber: props.lotNumber,
-          manufacturer: props.manufacturer,
-        });
-        setImmunizationToEditMeta({ immunizationObsUuid: props.immunizationId, visitUuid: props.visitId });
-      }
-    });
-
-    return () => {
-      sub.unsubscribe();
-      immunizationFormSub.next(null);
-    };
-  }, [reset]);
 
   const onSubmit = useCallback(
     async (data: ImmunizationFormInputData) => {
