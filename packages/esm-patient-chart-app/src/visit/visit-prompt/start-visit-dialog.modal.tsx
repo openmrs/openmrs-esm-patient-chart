@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
+import { usePatient } from '@openmrs/esm-framework';
 import { getPatientChartWindowProps, launchPatientChartWithWorkspaceOpen } from '@openmrs/esm-patient-common-lib';
 import { launchStartVisitWorkspace } from '../visit-form/launch-start-visit-workspace';
 import styles from './start-visit-dialog.scss';
@@ -22,6 +23,10 @@ const StartVisitDialog: React.FC<StartVisitDialogProps> = ({
 }) => {
   const { t } = useTranslation();
   const handleCancel = onCancel ?? closeModal;
+  const { patient: chartPatient } = getPatientChartWindowProps(patientUuid);
+  const { patient: fetchedPatient } = usePatient(chartPatient ? null : patientUuid);
+  const patient = chartPatient ?? fetchedPatient;
+  const isDeceased = Boolean(patient?.deceasedBoolean || patient?.deceasedDateTime);
 
   const handleStartNewVisit = useCallback(() => {
     if (launchPatientChart) {
@@ -30,24 +35,29 @@ const StartVisitDialog: React.FC<StartVisitDialogProps> = ({
         workspaceName: 'start-visit-workspace-form',
         additionalProps: { openedFrom: 'patient-chart-start-visit' },
         windowProps: {
-          patient: getPatientChartWindowProps(patientUuid).patient,
+          patient,
           patientUuid,
           visitContext: null,
         },
       });
     } else {
-      launchStartVisitWorkspace({ openedFrom: 'patient-chart-start-visit', onVisitStarted }, patientUuid);
+      launchStartVisitWorkspace({ openedFrom: 'patient-chart-start-visit', onVisitStarted }, patientUuid, patient);
     }
 
     closeModal();
-  }, [closeModal, patientUuid, launchPatientChart, onVisitStarted]);
+  }, [closeModal, patientUuid, patient, launchPatientChart, onVisitStarted]);
 
   const modalHeaderText = t('noActiveVisit', 'No active visit');
 
-  const modalBodyText = t(
-    'noActiveVisitNoRDEText',
-    "You can't add data to the patient chart without an active visit. Would you like to start a new visit?",
-  );
+  const modalBodyText = isDeceased
+    ? t(
+        'noActiveVisitDeceasedText',
+        'You cannot start a new visit for a deceased patient. Would you like to add a past visit instead?',
+      )
+    : t(
+        'noActiveVisitNoRDEText',
+        "You can't add data to the patient chart without an active visit. Would you like to start a new visit?",
+      );
 
   return (
     <div>
@@ -62,7 +72,7 @@ const StartVisitDialog: React.FC<StartVisitDialogProps> = ({
           {t('cancel', 'Cancel')}
         </Button>
         <Button kind="primary" onClick={handleStartNewVisit}>
-          {t('startNewVisit', 'Start new visit')}
+          {isDeceased ? t('addPastVisit', 'Add past visit') : t('startNewVisit', 'Start new visit')}
         </Button>
       </ModalFooter>
     </div>

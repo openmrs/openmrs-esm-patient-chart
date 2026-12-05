@@ -21,6 +21,7 @@ const StartVisitButton = ({
   hidePatientSearch,
 }: StartVisitButtonProps) => {
   const { t } = useTranslation();
+  const isDeceased = Boolean(patient?.deceasedBoolean || patient?.deceasedDateTime);
 
   const handleStartVisit = useCallback(() => {
     hidePatientSearch?.();
@@ -46,9 +47,11 @@ const StartVisitButton = ({
     }
   }, [patient, patientUuid, t, handleReturnToSearchList, hidePatientSearch]);
 
+  const buttonText = isDeceased ? t('addPastVisit', 'Add past visit') : t('startVisit', 'Start visit');
+
   return (
-    <Button aria-label={t('startVisit', 'Start visit')} kind="primary" onClick={handleStartVisit}>
-      {t('startVisit', 'Start visit')}
+    <Button aria-label={buttonText} kind="primary" onClick={handleStartVisit}>
+      {buttonText}
     </Button>
   );
 };
