@@ -136,7 +136,7 @@ const ObsTable: React.FC<ObsTableProps> = ({ patientUuid }) => {
             }
 
             case 'Coded':
-              rowData[obs.conceptUuid] = obs.valueCodeableConcept?.coding[0]?.display;
+              rowData[obs.conceptUuid] = obs.valueCodeableConcept?.coding?.[0]?.display;
               break;
 
             case 'DateTime':
