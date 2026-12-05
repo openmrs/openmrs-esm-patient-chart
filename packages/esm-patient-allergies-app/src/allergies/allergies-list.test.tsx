@@ -222,4 +222,21 @@ describe('AllergyList', () => {
 
     expect(screen.queryByRole('button', { name: /recordnewallergy/i })).not.toBeInTheDocument();
   });
+
+  it.each(['Add Allergies', 'Edit Allergies'])(
+    'shows the quick-add button for users with only the %s privilege',
+    (allowedPrivilege) => {
+      mockUserHasAccess.mockImplementation((privilege: string) => privilege === allowedPrivilege);
+      mockUseAllergies.mockReturnValue({
+        allergies: allergyFixtures,
+        error: null,
+        isLoading: false,
+        isValidating: false,
+        mutate: vi.fn(),
+      });
+      render(<AllergyList patientUuid="patient-uuid" />);
+
+      expect(screen.getByRole('button', { name: /recordnewallergy/i })).toBeInTheDocument();
+    },
+  );
 });

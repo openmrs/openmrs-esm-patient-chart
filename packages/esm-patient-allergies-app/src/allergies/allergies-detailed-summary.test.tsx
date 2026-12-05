@@ -96,4 +96,26 @@ describe('AllergiesDetailedSummary', () => {
 
     expect(screen.queryByText(/Record allergy intolerances/i)).not.toBeInTheDocument();
   });
+
+  it('allows adding but hides edit/delete menu for users with only Add Allergies privilege', async () => {
+    mockUserHasAccess.mockImplementation((privilege) => privilege === 'Add Allergies');
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+
+    renderWithSwr(<AllergiesDetailedSummary patient={mockPatient} />);
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('button', { name: /add/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit or delete allergy/i })).not.toBeInTheDocument();
+  });
+
+  it('allows adding and editing for users with only Edit Allergies privilege', async () => {
+    mockUserHasAccess.mockImplementation((privilege) => privilege === 'Edit Allergies');
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+
+    renderWithSwr(<AllergiesDetailedSummary patient={mockPatient} />);
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('button', { name: /add/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /edit or delete allergy/i }).length).toBeGreaterThan(0);
+  });
 });

@@ -68,4 +68,13 @@ describe('AllergiesActionMenu', () => {
     expect(container).toBeEmptyDOMElement();
     expect(screen.queryByRole('button')).not.toBeInTheDocument();
   });
+
+  it('renders nothing for users with only the Add Allergies privilege', () => {
+    mockUserHasAccess.mockImplementation((privilege) => privilege === 'Add Allergies');
+
+    const { container } = renderAllergiesActionMenu();
+
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole('button')).not.toBeInTheDocument();
+  });
 });

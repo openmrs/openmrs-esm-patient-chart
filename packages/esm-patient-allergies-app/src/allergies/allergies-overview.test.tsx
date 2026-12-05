@@ -101,4 +101,17 @@ describe('AllergiesOverview', () => {
 
     expect(screen.queryByText(/Record allergy intolerances/i)).not.toBeInTheDocument();
   });
+
+  it.each(['Add Allergies', 'Edit Allergies'])(
+    'shows the Add button for users with only the %s privilege',
+    async (allowedPrivilege) => {
+      mockUserHasAccess.mockImplementation((privilege) => privilege === allowedPrivilege);
+      mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+
+      renderWithSwr(<AllergiesOverview patient={mockPatient} basePath={patientChartBasePath} />);
+      await waitForLoadingToFinish();
+
+      expect(screen.getByRole('button', { name: /add/i })).toBeInTheDocument();
+    },
+  );
 });
