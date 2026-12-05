@@ -13,7 +13,7 @@ import {
   TableRow,
 } from '@carbon/react';
 import { useTranslation } from 'react-i18next';
-import { AddIcon, launchWorkspace2, useLayoutType, usePagination } from '@openmrs/esm-framework';
+import { AddIcon, launchWorkspace2, useLayoutType, usePagination, UserHasAccess } from '@openmrs/esm-framework';
 import {
   CardHeader,
   EmptyState,
@@ -80,14 +80,16 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
       <div className={styles.widgetCard}>
         <CardHeader title={headerTitle}>
           <span>{isValidating ? <InlineLoading /> : null}</span>
-          <Button
-            kind="ghost"
-            renderIcon={(props) => <AddIcon size={16} {...props} />}
-            iconDescription="Add allergies"
-            onClick={launchAllergiesForm}
-          >
-            {t('add', 'Add')}
-          </Button>
+          <UserHasAccess privilege="Add Allergies">
+            <Button
+              kind="ghost"
+              renderIcon={(props) => <AddIcon size={16} {...props} />}
+              iconDescription="Add allergies"
+              onClick={launchAllergiesForm}
+            >
+              {t('add', 'Add')}
+            </Button>
+          </UserHasAccess>
         </CardHeader>
         <DataTable rows={tableRows} headers={tableHeaders} isSortable size={isTablet ? 'lg' : 'sm'} useZebraStyles>
           {({ rows, headers, getHeaderProps, getTableProps }) => (

@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, type Mock } from 'vitest';
+import { beforeEach, describe, it, expect, vi, type Mock } from 'vitest';
 import { screen } from '@testing-library/react';
 import { useFhirFetchAll } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
@@ -9,6 +9,20 @@ import AllergiesOverview from './allergies-overview.component';
 
 const mockUseFhirFetchAll = useFhirFetchAll as Mock;
 const mockAllergyResources = mockFhirAllergyIntoleranceResponse.entry.map((entry) => entry.resource);
+
+const access = vi.hoisted(() => ({ canAddAllergies: false }));
+
+// The framework mock renders UserHasAccess children unconditionally, so stand in
+// for the real session check to exercise the guard in this component.
+vi.mock('@openmrs/esm-framework', async () => ({
+  ...((await vi.importActual('@openmrs/esm-framework')) as object),
+  UserHasAccess: ({ privilege, children }: { privilege: string; children: React.ReactNode }) =>
+    privilege === 'Add Allergies' && !access.canAddAllergies ? null : children,
+}));
+
+beforeEach(() => {
+  access.canAddAllergies = false;
+});
 
 describe('AllergiesOverview', () => {
   it('renders an empty state view if allergy data is unavailable', async () => {
@@ -78,5 +92,27 @@ describe('AllergiesOverview', () => {
     });
     expect(screen.getByRole('button', { name: /previous page/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /next page/i })).toBeInTheDocument();
+  });
+
+  it('does not render the add button when the user cannot add allergies', async () => {
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+
+    renderWithSwr(<AllergiesOverview patient={mockPatient} basePath={patientChartBasePath} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('heading', { name: /allergies/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
+  });
+
+  it('renders the add button when the user can add allergies', async () => {
+    access.canAddAllergies = true;
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+
+    renderWithSwr(<AllergiesOverview patient={mockPatient} basePath={patientChartBasePath} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('button', { name: /add/i })).toBeInTheDocument();
   });
 });

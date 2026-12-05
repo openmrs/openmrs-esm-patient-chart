@@ -13,7 +13,7 @@ import {
   TableHeader,
   TableRow,
 } from '@carbon/react';
-import { AddIcon, formatDate, launchWorkspace2, parseDate, useLayoutType } from '@openmrs/esm-framework';
+import { AddIcon, formatDate, launchWorkspace2, parseDate, useLayoutType, UserHasAccess } from '@openmrs/esm-framework';
 import { CardHeader, EmptyState, ErrorState, getPatientChartWindowProps } from '@openmrs/esm-patient-common-lib';
 import { patientAllergiesFormWorkspace } from '../constants';
 import { useAllergies } from './allergy-intolerance.resource';
@@ -75,14 +75,16 @@ const AllergiesDetailedSummary: React.FC<AllergiesDetailedSummaryProps> = ({ pat
       <div className={styles.widgetCard}>
         <CardHeader title={headerTitle}>
           <span>{isValidating ? <InlineLoading /> : null}</span>
-          <Button
-            kind="ghost"
-            renderIcon={(props) => <AddIcon size={16} {...props} />}
-            iconDescription="Add allergies"
-            onClick={launchAllergiesForm}
-          >
-            {t('add', 'Add')}
-          </Button>
+          <UserHasAccess privilege="Add Allergies">
+            <Button
+              kind="ghost"
+              renderIcon={(props) => <AddIcon size={16} {...props} />}
+              iconDescription="Add allergies"
+              onClick={launchAllergiesForm}
+            >
+              {t('add', 'Add')}
+            </Button>
+          </UserHasAccess>
         </CardHeader>
         <DataTable rows={tableRows} headers={tableHeaders} isSortable useZebraStyles size={isTablet ? 'lg' : 'sm'}>
           {({ rows, headers, getHeaderProps, getTableProps }) => (
@@ -110,10 +112,12 @@ const AllergiesDetailedSummary: React.FC<AllergiesDetailedSummaryProps> = ({ pat
                         <TableCell key={cell.id}>{cell.value?.content ?? cell.value}</TableCell>
                       ))}
                       <TableCell className="cds--table-column-menu">
-                        <AllergiesActionMenu
-                          patientUuid={patient.id}
-                          allergy={allergies.find((allergy) => allergy.id == row.id)}
-                        />
+                        <UserHasAccess privilege="Edit Allergies">
+                          <AllergiesActionMenu
+                            patientUuid={patient.id}
+                            allergy={allergies.find((allergy) => allergy.id == row.id)}
+                          />
+                        </UserHasAccess>
                       </TableCell>
                     </TableRow>
                   ))}
