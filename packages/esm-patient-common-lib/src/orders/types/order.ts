@@ -299,7 +299,32 @@ export interface TestOrderBasketItem extends OrderBasketItem {
   };
   orderReason?: string;
   specimenSource?: string;
+  /**
+   * Extra order properties contributed by extensions in `lab-order-form-additional-fields-slot`
+   * (see {@link LabOrderFormAdditionalFieldsSlotState}). They are sent as-is on the order POST, so
+   * the keys must be properties the backend's order resource accepts (for example the fields of a
+   * module that extends TestOrder). Values must be JSON-ready; `undefined` values are left out.
+   */
+  additionalProperties?: Record<string, unknown>;
 }
+
+/**
+ * State passed to each extension in `lab-order-form-additional-fields-slot`.
+ *
+ * Every extension attached to the slot must call `reportValidity` at least once after it mounts
+ * (an extension with nothing required reports `true`). Until each attached extension has reported,
+ * the form's Save button is disabled, so an order cannot be saved while an extension is still
+ * loading and its required fields have not been shown yet.
+ */
+export type LabOrderFormAdditionalFieldsSlotState = {
+  order: TestOrderBasketItem;
+  additionalProperties: Record<string, unknown>;
+  setAdditionalProperties: (values: Record<string, unknown>, options?: { markDirty?: boolean }) => void;
+  /** Reports whether this extension's field(s) under `key` are valid. Scoped to the calling extension. */
+  reportValidity: (key: string, isValid: boolean) => void;
+  showErrors: boolean;
+  size: 'sm' | 'lg';
+};
 
 /**
  * Window props of the order basket window (`patient-chart-order-basket`), taken by the order basket
