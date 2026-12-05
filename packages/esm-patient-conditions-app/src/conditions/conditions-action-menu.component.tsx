@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layer, OverflowMenu, OverflowMenuItem } from '@carbon/react';
-import { launchWorkspace2, showModal, useLayoutType } from '@openmrs/esm-framework';
+import { launchWorkspace2, showModal, useLayoutType, userHasAccess, useSession } from '@openmrs/esm-framework';
 import { type Condition } from './conditions.resource';
 import styles from './conditions-action-menu.scss';
 
@@ -13,6 +13,8 @@ interface conditionsActionMenuProps {
 export const ConditionsActionMenu = ({ condition, patientUuid }: conditionsActionMenuProps) => {
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
+  const session = useSession();
+  const canEditConditions = !!session?.user && userHasAccess('Edit Conditions', session.user);
 
   const launchEditConditionsForm = useCallback(
     () =>
@@ -30,6 +32,10 @@ export const ConditionsActionMenu = ({ condition, patientUuid }: conditionsActio
       patientUuid,
     });
   };
+
+  if (!canEditConditions) {
+    return null;
+  }
 
   return (
     <Layer className={styles.layer}>
