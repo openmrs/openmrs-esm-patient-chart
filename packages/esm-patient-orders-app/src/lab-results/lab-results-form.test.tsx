@@ -5,14 +5,16 @@
  * (likely a DOM-event-dispatch divergence). Run this file under jsdom.
  */
 import React from 'react';
-import { vi, describe, expect, test, beforeEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { vi, describe, expect, test, beforeEach, afterEach } from 'vitest';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ExtensionSlot,
   getDefaultsFromConfigSchema,
+  OpenmrsDatePicker,
   showSnackbar,
   useConfig,
+  useFeatureFlag,
   useLayoutType,
   usePatient,
   type Workspace2DefinitionProps,
@@ -49,11 +51,19 @@ const mockUseLabEncounter = vi.mocked(useLabEncounter);
 const mockUseObservation = vi.mocked(useObservation);
 const mockUseCompletedLabResultsArray = vi.mocked(useCompletedLabResultsArray);
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
+const mockUseFeatureFlag = vi.mocked(useFeatureFlag);
 const mockUseOrderBasket = vi.mocked(useOrderBasket);
 const mockUpdateOrderResult = vi.mocked(updateOrderResult);
 const mockFetchSavedLabResults = vi.mocked(fetchSavedLabResults);
 const mockUpdateObservation = vi.mocked(updateObservation);
 const mockShowSnackbar = vi.mocked(showSnackbar);
+const mockOpenmrsDatePicker = vi.mocked(OpenmrsDatePicker);
+
+function formatDateInput(date: Date) {
+  const month = String(date.getMonth() + 1).padStart(2, '0');
+  const day = String(date.getDate()).padStart(2, '0');
+  return `${date.getFullYear()}-${month}-${day}`;
+}
 
 vi.mock('./lab-results.resource', async () => ({
   ...((await vi.importActual('./lab-results.resource')) as object),
@@ -127,6 +137,19 @@ const exportedTestProps = {
 
 describe('LabResultsForm', () => {
   beforeEach(() => {
+    mockOpenmrsDatePicker.mockImplementation(({ id, labelText, value, onChange, invalid, invalidText }) => (
+      <div>
+        <label htmlFor={id}>{labelText}</label>
+        <input
+          id={id}
+          type="date"
+          value={value instanceof Date ? formatDateInput(value) : ''}
+          onChange={(event) => onChange?.(event.target.value ? new Date(`${event.target.value}T00:00:00`) : null)}
+        />
+        {invalid && <span>{invalidText}</span>}
+      </div>
+    ));
+    mockUseFeatureFlag.mockReturnValue(false);
     mockUseConfig.mockReturnValue({
       ...getDefaultsFromConfigSchema(configSchema),
       enableAddTestsDuringResultEntry: false,
@@ -186,6 +209,10 @@ describe('LabResultsForm', () => {
     });
   });
 
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
   test('renders the patient header slot at the top of the workspace', () => {
     render(<LabResultsForm {...exportedTestProps} />);
 
@@ -200,6 +227,13 @@ describe('LabResultsForm', () => {
       }),
       expect.anything(),
     );
+  });
+
+  test('does not render retrospective date/time controls when RDE is disabled', () => {
+    render(<LabResultsForm {...testProps} />);
+
+    expect(screen.queryByLabelText(/^date$/i)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/^time$/i)).not.toBeInTheDocument();
   });
 
   test('renders the patient header slot before the results form', () => {
@@ -834,6 +868,85 @@ describe('LabResultsForm', () => {
     );
   });
 
+  test('includes the selected result timestamp when RDE is enabled for a single result', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText(`Test Concept (0 - 100 mg/dL)`), '100');
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+    await waitFor(() => expect(mockUpdateOrderResult).toHaveBeenCalled());
+    const observation = mockUpdateOrderResult.mock.calls[0][2].obs[0];
+    expect(observation.obsDatetime).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:00[+-]\d{2}:\d{2}$/);
+  });
+
+  test('shows a future timestamp error and prevents saving', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    mockUpdateOrderResult.mockClear();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText('Test Concept (0 - 100 mg/dL)'), '50');
+    fireEvent.change(screen.getByLabelText(/^date$/i), { target: { value: formatDateInput(tomorrow) } });
+
+    expect(await screen.findByText('Result date and time cannot be in the future')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Save and close' })).toBeDisabled();
+    expect(mockUpdateOrderResult).not.toHaveBeenCalled();
+  });
+
+  test('clears a future timestamp error when AM/PM is corrected and allows saving', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    mockUpdateOrderResult.mockClear();
+    const now = new Date();
+    now.setHours(16, 0, 0, 0);
+    vi.spyOn(Date, 'now').mockReturnValue(now.getTime());
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText('Test Concept (0 - 100 mg/dL)'), '50');
+    const timeInput = screen.getByLabelText(/^time$/i);
+    await user.clear(timeInput);
+    await user.type(timeInput, '11:45');
+    await user.selectOptions(screen.getByLabelText(/time format/i), 'PM');
+
+    expect(await screen.findByText('Result date and time cannot be in the future')).toBeInTheDocument();
+    await user.selectOptions(screen.getByLabelText(/time format/i), 'AM');
+
+    await waitFor(() => {
+      expect(screen.queryByText('Result date and time cannot be in the future')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save and close' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    await waitFor(() => expect(mockUpdateOrderResult).toHaveBeenCalled());
+  });
+
+  test('clears a future timestamp error when the date is corrected and allows saving', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    mockUpdateOrderResult.mockClear();
+    const tomorrow = new Date();
+    tomorrow.setDate(tomorrow.getDate() + 1);
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText('Test Concept (0 - 100 mg/dL)'), '50');
+    const dateInput = screen.getByLabelText(/^date$/i);
+    fireEvent.change(dateInput, { target: { value: formatDateInput(tomorrow) } });
+    expect(await screen.findByText('Result date and time cannot be in the future')).toBeInTheDocument();
+
+    fireEvent.change(dateInput, { target: { value: formatDateInput(yesterday) } });
+    await waitFor(() => {
+      expect(screen.queryByText('Result date and time cannot be in the future')).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Save and close' })).toBeEnabled();
+    });
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+    await waitFor(() => expect(mockUpdateOrderResult).toHaveBeenCalled());
+  });
+
   test('lab results forms submits correct payload when the concept is a set and one set member is keyed', async () => {
     const user = userEvent.setup();
     mockUseOrderConceptByUuids.mockReturnValue({
@@ -1059,6 +1172,55 @@ describe('LabResultsForm', () => {
     );
   });
 
+  test('includes timestamps on a populated panel parent and members while omitting empty members', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    mockUseOrderConceptByUuids.mockReturnValue({
+      concepts: [
+        {
+          uuid: 'concept-uuid',
+          display: 'Test Panel',
+          set: true,
+          setMembers: [
+            {
+              uuid: 'set-member-uuid-1',
+              display: 'Set Member 1',
+              datatype: { display: 'Numeric', hl7Abbreviation: 'NM' } as Datatype,
+              hiAbsolute: 100,
+              lowAbsolute: 0,
+              allowDecimal: true,
+            },
+            {
+              uuid: 'set-member-uuid-2',
+              display: 'Set Member 2',
+              datatype: { display: 'Numeric', hl7Abbreviation: 'NM' } as Datatype,
+              hiAbsolute: 100,
+              lowAbsolute: 0,
+              allowDecimal: true,
+            },
+          ],
+          datatype: { display: 'N/A', hl7Abbreviation: 'ZZ' } as Datatype,
+        },
+      ] as LabOrderConcept[],
+      isLoading: false,
+      error: null,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+
+    render(<LabResultsForm {...testProps} />);
+    await user.type(await screen.findByLabelText(/Set Member 1/), '12');
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+    await waitFor(() => expect(mockUpdateOrderResult).toHaveBeenCalled());
+    const observations = mockUpdateOrderResult.mock.calls[0][2].obs;
+    expect(observations).toHaveLength(1);
+    expect(observations[0].obsDatetime).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(observations[0].groupMembers).toHaveLength(1);
+    expect(observations[0].groupMembers[0].obsDatetime).toBe(observations[0].obsDatetime);
+    expect(observations[0].groupMembers[0].value).toBe(12);
+  });
+
   test('display error notification when the concept datatype is N/A', async () => {
     mockUseOrderConceptByUuids.mockReturnValue({
       concepts: [
@@ -1245,6 +1407,190 @@ describe('LabResultsForm', () => {
     expect(updateOrderResult).not.toHaveBeenCalled();
   });
 
+  test('preserves saved observation timestamps when an RDE edit leaves the selected time unchanged', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    const savedDateTime = new Date(Date.now() - 60 * 60 * 1000).toISOString();
+    const savedResult = {
+      uuid: 'saved-obs-uuid',
+      concept: { uuid: 'concept-uuid' },
+      value: '60',
+      obsDatetime: savedDateTime,
+    } as Observation;
+    mockUseCompletedLabResultsArray.mockReturnValue({
+      completeLabResults: [savedResult],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <LabResultsForm
+        {...testProps}
+        workspaceProps={{ ...testProps.workspaceProps, order: { ...mockOrder, fulfillerStatus: 'COMPLETED' } as Order }}
+      />,
+    );
+    const input = await screen.findByLabelText(`Test Concept (0 - 100 mg/dL)`);
+    await waitFor(() => expect(input).toHaveValue(60));
+    await user.clear(input);
+    await user.type(input, '65');
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+    await waitFor(() => expect(mockUpdateObservation).toHaveBeenCalled());
+    expect(mockUpdateObservation).toHaveBeenCalledWith('saved-obs-uuid', { value: 65 });
+  });
+
+  test('updates the root and populated panel member timestamps when the selected time changes', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    const savedDateTime = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const savedMemberDateTime = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const savedResult = {
+      uuid: 'saved-panel-uuid',
+      concept: { uuid: 'concept-uuid' },
+      obsDatetime: savedDateTime,
+      groupMembers: [
+        {
+          uuid: 'saved-member-uuid',
+          concept: { uuid: 'set-member-uuid-1' },
+          value: '60',
+          obsDatetime: savedMemberDateTime,
+        },
+      ],
+    } as unknown as Observation;
+    mockUseOrderConceptByUuids.mockReturnValue({
+      concepts: [
+        {
+          uuid: 'concept-uuid',
+          display: 'Test Panel',
+          set: true,
+          setMembers: [
+            {
+              uuid: 'set-member-uuid-1',
+              display: 'Set Member 1',
+              datatype: { display: 'Numeric', hl7Abbreviation: 'NM' } as Datatype,
+              hiAbsolute: 100,
+              lowAbsolute: 0,
+              allowDecimal: true,
+            },
+          ],
+          datatype: { display: 'N/A', hl7Abbreviation: 'ZZ' } as Datatype,
+        },
+      ] as LabOrderConcept[],
+      isLoading: false,
+      error: null,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseCompletedLabResultsArray.mockReturnValue({
+      completeLabResults: [savedResult],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <LabResultsForm
+        {...testProps}
+        workspaceProps={{ ...testProps.workspaceProps, order: { ...mockOrder, fulfillerStatus: 'COMPLETED' } as Order }}
+      />,
+    );
+    await waitFor(() => expect(screen.getByLabelText(/Set Member 1/)).toHaveValue(60));
+    const savedDate = new Date(savedDateTime);
+    const expectedHours = savedDate.getHours() % 12 || 12;
+    expect(screen.getByLabelText(/^time$/i)).toHaveValue(
+      `${String(expectedHours).padStart(2, '0')}:${String(savedDate.getMinutes()).padStart(2, '0')}`,
+    );
+    expect(screen.getByLabelText(/time format/i)).toHaveValue(savedDate.getHours() >= 12 ? 'PM' : 'AM');
+    const timeInput = screen.getByLabelText(/^time$/i);
+    await user.clear(timeInput);
+    await user.type(timeInput, '11:45');
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+    await waitFor(() => expect(mockUpdateObservation).toHaveBeenCalled());
+    const updateCalls = mockUpdateObservation.mock.calls;
+    expect(updateCalls).toEqual(
+      expect.arrayContaining([
+        ['saved-member-uuid', expect.objectContaining({ value: 60, obsDatetime: expect.any(String) })],
+        ['saved-panel-uuid', { obsDatetime: expect.any(String) }],
+      ]),
+    );
+    expect(updateCalls[0][1].obsDatetime).not.toBe(savedMemberDateTime);
+  });
+
+  test('preserves distinct saved panel timestamps when an RDE edit leaves the selected time unchanged', async () => {
+    const user = userEvent.setup();
+    mockUseFeatureFlag.mockReturnValue(true);
+    const savedDateTime = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+    const savedMemberDateTime = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const savedResult = {
+      uuid: 'saved-panel-uuid',
+      concept: { uuid: 'concept-uuid' },
+      obsDatetime: savedDateTime,
+      groupMembers: [
+        {
+          uuid: 'saved-member-uuid',
+          concept: { uuid: 'set-member-uuid-1' },
+          value: '60',
+          obsDatetime: savedMemberDateTime,
+        },
+      ],
+    } as unknown as Observation;
+    mockUseOrderConceptByUuids.mockReturnValue({
+      concepts: [
+        {
+          uuid: 'concept-uuid',
+          display: 'Test Panel',
+          set: true,
+          setMembers: [
+            {
+              uuid: 'set-member-uuid-1',
+              display: 'Set Member 1',
+              datatype: { display: 'Numeric', hl7Abbreviation: 'NM' } as Datatype,
+              hiAbsolute: 100,
+              lowAbsolute: 0,
+              allowDecimal: true,
+            },
+          ],
+          datatype: { display: 'N/A', hl7Abbreviation: 'ZZ' } as Datatype,
+        },
+      ] as LabOrderConcept[],
+      isLoading: false,
+      error: null,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseCompletedLabResultsArray.mockReturnValue({
+      completeLabResults: [savedResult],
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(
+      <LabResultsForm
+        {...testProps}
+        workspaceProps={{ ...testProps.workspaceProps, order: { ...mockOrder, fulfillerStatus: 'COMPLETED' } as Order }}
+      />,
+    );
+    const resultInput = await screen.findByLabelText(/Set Member 1/);
+    await waitFor(() => expect(resultInput).toHaveValue(60));
+    await user.clear(resultInput);
+    await user.type(resultInput, '65');
+    await user.click(screen.getByRole('button', { name: 'Save and close' }));
+
+    await waitFor(() => expect(mockUpdateObservation).toHaveBeenCalled());
+    expect(mockUpdateObservation).toHaveBeenCalledWith('saved-member-uuid', { value: 65 });
+    expect(mockUpdateObservation).not.toHaveBeenCalledWith(
+      'saved-member-uuid',
+      expect.objectContaining({ obsDatetime: expect.any(String) }),
+    );
+    expect(mockUpdateObservation).not.toHaveBeenCalledWith(
+      'saved-panel-uuid',
+      expect.objectContaining({ obsDatetime: expect.any(String) }),
+    );
+  });
+
   test('completes results saved by an earlier attempt when the retry runs before the loaded results refresh', async () => {
     const user = userEvent.setup();
     mockFetchSavedLabResults.mockResolvedValueOnce([
@@ -1332,7 +1678,6 @@ describe('LabResultsForm', () => {
       mutate: vi.fn(),
     });
     mockUpdateObservation.mockRejectedValueOnce(new Error('Internal Server Error'));
-
     render(
       <LabResultsForm
         {...testProps}
@@ -1392,8 +1737,6 @@ describe('LabResultsForm', () => {
       isValidating: false,
       mutate: vi.fn(),
     });
-    mockUpdateObservation.mockRejectedValueOnce(new Error('Internal Server Error'));
-
     render(
       <LabResultsForm
         {...testProps}

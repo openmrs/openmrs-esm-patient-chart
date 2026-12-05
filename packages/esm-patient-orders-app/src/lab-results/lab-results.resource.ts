@@ -6,11 +6,12 @@ import { type Encounter, type Observation } from '../types/encounter';
 import { type OrderDiscontinuationPayload } from '../types/order';
 
 const labEncounterRepresentation =
-  'custom:(uuid,encounterDatetime,encounterType:(uuid,display),location:(uuid,name),patient:(uuid,display,person:(uuid,display,gender,age)),encounterProviders:(uuid,provider:(uuid,name)),obs:(uuid,obsDatetime,voided,groupMembers:(uuid,concept:(uuid,name:(uuid,name)),value:(uuid,display,name:(uuid,name),names:(uuid,conceptNameType,name)),interpretation),formFieldNamespace,formFieldPath,order:(uuid,display),concept:(uuid,name:(uuid,name)),value:(uuid,display,name:(uuid,name),names:(uuid,conceptNameType,name)),interpretation))';
+  'custom:(uuid,encounterDatetime,encounterType:(uuid,display),location:(uuid,name),patient:(uuid,display,person:(uuid,display,gender,age)),encounterProviders:(uuid,provider:(uuid,name)),obs:(uuid,obsDatetime,voided,groupMembers:(uuid,obsDatetime,concept:(uuid,name:(uuid,name)),value:(uuid,display,name:(uuid,name),names:(uuid,conceptNameType,name)),interpretation),formFieldNamespace,formFieldPath,order:(uuid,display),concept:(uuid,name:(uuid,name)),value:(uuid,display,name:(uuid,name),names:(uuid,conceptNameType,name)),interpretation))';
 const labConceptRepresentation =
   'custom:(uuid,display,name,datatype,set,answers,hiNormal,hiAbsolute,hiCritical,lowNormal,lowAbsolute,lowCritical,units,allowDecimal,' +
   'setMembers:(uuid,display,answers,datatype,hiNormal,hiAbsolute,hiCritical,lowNormal,lowAbsolute,lowCritical,units,allowDecimal,set,setMembers:(uuid)))';
-const conceptObsRepresentation = 'custom:(uuid,display,concept:(uuid,display),groupMembers,value)';
+const conceptObsRepresentation =
+  'custom:(uuid,obsDatetime,display,concept:(uuid,display),groupMembers:(uuid,obsDatetime,concept:(uuid,display),value),value)';
 
 type NullableNumber = number | null | undefined;
 export interface LabOrderConcept {
@@ -340,23 +341,24 @@ export function createObservationPayload(
   order: Order,
   values: Record<string, unknown>,
   status: string,
+  obsDatetime?: string,
 ) {
   if (concept.set && concept.setMembers.length > 0) {
     const groupMembers = concept.setMembers
-      .map((member) => createGroupMember(member, order, values, status))
+      .map((member) => createGroupMember(member, order, values, status, obsDatetime))
       .filter((member) => member !== null && member.value !== null && member.value !== undefined);
 
     if (groupMembers.length === 0) {
       return { obs: [] };
     }
 
-    return { obs: [createObservation(order, groupMembers, null, status)] };
+    return { obs: [createObservation(order, groupMembers, null, status, obsDatetime)] };
   } else {
     const value = getValue(concept, values);
     if (value === null || value === undefined) {
       return { obs: [] };
     }
-    return { obs: [createObservation(order, null, value, status)] };
+    return { obs: [createObservation(order, null, value, status, obsDatetime)] };
   }
 }
 
@@ -365,22 +367,23 @@ export function createCompositeObservationPayload(
   order: Order,
   values: Record<string, unknown>,
   status: string,
+  obsDatetime?: string,
 ) {
   if (!concepts || concepts.length === 0) return { obs: [] };
 
   const allObs = concepts.flatMap((concept) => {
     if (concept.set && concept.setMembers.length > 0) {
       const groupMembers = concept.setMembers
-        .map((member) => createGroupMember(member, order, values, status))
+        .map((member) => createGroupMember(member, order, values, status, obsDatetime))
         .filter((member) => member !== null && member.value !== null && member.value !== undefined);
 
       if (groupMembers.length === 0) return [];
 
-      return [createObservationByConcept(concept, order, groupMembers, null, status)];
+      return [createObservationByConcept(concept, order, groupMembers, null, status, obsDatetime)];
     } else {
       const value = getValue(concept, values);
       if (value === null || value === undefined) return [];
-      return [createObservationByConcept(concept, order, null, value, status)];
+      return [createObservationByConcept(concept, order, null, value, status, obsDatetime)];
     }
   });
 
@@ -397,7 +400,13 @@ export function updateObservation(observationUuid: string, payload: Record<strin
   });
 }
 
-function createGroupMember(member: LabOrderConcept, order: Order, values: Record<string, unknown>, status: string) {
+function createGroupMember(
+  member: LabOrderConcept,
+  order: Order,
+  values: Record<string, unknown>,
+  status: string,
+  obsDatetime?: string,
+) {
   const value = getValue(member, values);
   if (value === null || value === undefined) {
     return null;
@@ -407,16 +416,18 @@ function createGroupMember(member: LabOrderConcept, order: Order, values: Record
     value: value,
     status: status,
     order: { uuid: order.uuid },
+    ...(obsDatetime && { obsDatetime }),
   };
 }
 
-function createObservation(order: Order, groupMembers = null, value = null, status: string) {
+function createObservation(order: Order, groupMembers = null, value = null, status: string, obsDatetime?: string) {
   return {
     concept: { uuid: order.concept.uuid },
     status: status,
     order: { uuid: order.uuid },
     ...(groupMembers && groupMembers.length > 0 && { groupMembers }),
     ...(value !== null && value !== undefined && { value }),
+    ...(obsDatetime && { obsDatetime }),
   };
 }
 
@@ -426,6 +437,7 @@ function createObservationByConcept(
   groupMembers = null,
   value = null,
   status: string,
+  obsDatetime?: string,
 ) {
   return {
     concept: { uuid: concept.uuid },
@@ -433,6 +445,7 @@ function createObservationByConcept(
     order: { uuid: order.uuid },
     ...(groupMembers && groupMembers.length > 0 && { groupMembers }),
     ...(value !== null && value !== undefined && { value }),
+    ...(obsDatetime && { obsDatetime }),
   };
 }
 
