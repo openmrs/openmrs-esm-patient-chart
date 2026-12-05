@@ -1,4 +1,4 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useEffect } from 'react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import {
@@ -26,12 +26,13 @@ import styles from './print-preview.scss';
 interface PrintableReportProps {
   order: Order;
   index: number;
+  onLoadError?: (orderUuid: string, hasError: boolean) => void;
 }
 
-const PrintableReport: React.FC<PrintableReportProps> = ({ order, index }) => {
+const PrintableReport: React.FC<PrintableReportProps> = ({ order, index, onLoadError }) => {
   const { t } = useTranslation();
   const { concept, isLoading: isLoadingTestConcepts } = useOrderConceptByUuid(order?.concept?.uuid);
-  const { encounter, isLoading: isLoadingResult } = useLabEncounter(order?.encounter?.uuid);
+  const { encounter, isLoading: isLoadingResult, error } = useLabEncounter(order?.encounter?.uuid);
   const patientUuid = encounter?.patient?.uuid;
   const conceptUuids = useMemo(() => getConceptUuids(concept), [concept]);
   const { ranges: referenceRanges, isLoading: isLoadingRanges } = useReferenceRanges(patientUuid, conceptUuids);
@@ -111,8 +112,16 @@ const PrintableReport: React.FC<PrintableReportProps> = ({ order, index }) => {
     ];
   }, [concept, encounter, isLoadingResult, testResultObs, referenceRanges]);
 
+  useEffect(() => {
+    onLoadError?.(order.uuid, Boolean(error));
+  }, [error, onLoadError, order.uuid]);
+
   if (isLoadingTestConcepts || isLoadingResult || isLoadingRanges) {
     return <DataTableSkeleton role="progressbar" zebra />;
+  }
+
+  if (error) {
+    return <div className={styles.error}>{t('labResultError', 'Error loading lab results')}</div>;
   }
 
   if (!concept) {

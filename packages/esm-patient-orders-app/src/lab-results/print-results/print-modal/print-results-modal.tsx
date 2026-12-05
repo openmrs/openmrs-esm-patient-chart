@@ -1,4 +1,4 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import classNames from 'classnames';
 import { capitalize } from 'lodash-es';
 import { Button, ModalBody, ModalFooter, Checkbox } from '@carbon/react';
@@ -17,6 +17,7 @@ type PrintResultsModalProps = {
 const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModal }) => {
   const { t } = useTranslation();
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set(orders.map((order) => order.uuid)));
+  const [failedOrders, setFailedOrders] = useState<Set<string>>(new Set());
   const contentToPrintRef = useRef<HTMLDivElement>(null);
   const setIsPrinting = useState(false)[1];
   const { sessionLocation } = useSession();
@@ -35,6 +36,23 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => selectedOrders.has(order.uuid));
   }, [orders, selectedOrders]);
+
+  const handleLoadError = useCallback((orderUuid: string, hasError: boolean) => {
+    setFailedOrders((previous) => {
+      if (previous.has(orderUuid) === hasError) {
+        return previous;
+      }
+      const next = new Set(previous);
+      if (hasError) {
+        next.add(orderUuid);
+      } else {
+        next.delete(orderUuid);
+      }
+      return next;
+    });
+  }, []);
+
+  const hasFailedResult = filteredOrders.some((order) => failedOrders.has(order.uuid));
 
   const handlePrint = useReactToPrint({
     contentRef: contentToPrintRef,
@@ -125,7 +143,7 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
 
               {filteredOrders.map((order, index) => (
                 <div key={order.uuid} className={styles.printableReport}>
-                  <PrintableReport order={order} key={index} index={index} />
+                  <PrintableReport order={order} key={index} index={index} onLoadError={handleLoadError} />
                 </div>
               ))}
             </div>
@@ -136,7 +154,7 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
         <Button kind="secondary" onClick={closeModal}>
           {t('discard', 'Discard')}
         </Button>
-        <Button type="submit" onClick={handlePrint} disabled={filteredOrders.length === 0}>
+        <Button type="submit" onClick={handlePrint} disabled={filteredOrders.length === 0 || hasFailedResult}>
           {t('print', 'Print')}
         </Button>
       </ModalFooter>
