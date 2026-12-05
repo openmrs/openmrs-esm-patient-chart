@@ -32,7 +32,7 @@ import {
   IconButton,
 } from '@carbon/react';
 import { Checkmark, Close } from '@carbon/react/icons';
-import { CardHeader, PatientChartPagination } from '@openmrs/esm-patient-common-lib';
+import { CardHeader, PatientChartPagination, type OBSERVATION_INTERPRETATION } from '@openmrs/esm-patient-common-lib';
 import { useObs } from '../resources/useObs';
 import styles from './obs-table-horizontal.scss';
 import { useTranslation } from 'react-i18next';
@@ -60,7 +60,28 @@ interface CellData {
   obsUuid: string;
   dataType: string;
   display?: string;
+  interpretation?: OBSERVATION_INTERPRETATION;
 }
+
+// HL7 v3 ObservationInterpretation codes, as set by the FHIR module for numeric obs with reference ranges
+const interpretationByCode: Record<string, OBSERVATION_INTERPRETATION> = {
+  N: 'NORMAL',
+  H: 'HIGH',
+  HH: 'CRITICALLY_HIGH',
+  '>': 'OFF_SCALE_HIGH',
+  L: 'LOW',
+  LL: 'CRITICALLY_LOW',
+  '<': 'OFF_SCALE_LOW',
+};
+
+const interpretationClassNames: Partial<Record<OBSERVATION_INTERPRETATION, string>> = {
+  HIGH: styles.high,
+  CRITICALLY_HIGH: styles.criticallyHigh,
+  OFF_SCALE_HIGH: styles.offScaleHigh,
+  LOW: styles.low,
+  CRITICALLY_LOW: styles.criticallyLow,
+  OFF_SCALE_LOW: styles.offScaleLow,
+};
 
 /**
  * This component displays a table of observations, where each column represents an encounter.
@@ -209,6 +230,7 @@ const ObsTableHorizontal: React.FC<ObsTableHorizontalProps> = ({ patientUuid }) 
               value: value,
               obsUuid: obs.id,
               dataType: 'Numeric',
+              interpretation: interpretationByCode[obs.interpretation?.[0]?.coding?.[0]?.code],
             };
 
             break;
@@ -554,7 +576,9 @@ const Cell: React.FC<{
       className={classNames(editable ? styles.editableCell : undefined)}
     >
       <div className={styles.cellContent}>
-        <div className={styles.cellValue}>{cellData?.display ?? cellData?.value ?? '--'}</div>
+        <div className={classNames(styles.cellValue, interpretationClassNames[cellData?.interpretation])}>
+          {cellData?.display ?? cellData?.value ?? '--'}
+        </div>
         {editable && (
           <IconButton
             kind="ghost"

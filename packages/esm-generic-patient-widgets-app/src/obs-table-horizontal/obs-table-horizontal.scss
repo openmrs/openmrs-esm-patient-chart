@@ -50,6 +50,39 @@
   flex: 1;
 }
 
+.high,
+.criticallyHigh,
+.offScaleHigh,
+.low,
+.criticallyLow,
+.offScaleLow {
+  @include type.type-style('heading-compact-01');
+}
+
+.high::after {
+  content: ' ↑';
+}
+
+.criticallyHigh::after {
+  content: ' ↑↑';
+}
+
+.offScaleHigh::after {
+  content: ' ↑↑↑';
+}
+
+.low::after {
+  content: ' ↓';
+}
+
+.criticallyLow::after {
+  content: ' ↓↓';
+}
+
+.offScaleLow::after {
+  content: ' ↓↓↓';
+}
+
 .editButton {
   opacity: 0;
   transition: opacity 0.2s ease-in-out;
