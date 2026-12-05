@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import classNames from 'classnames';
 import { Button, Tag, TagSkeleton, Tooltip } from '@carbon/react';
-import { AddIcon, getCoreTranslation, launchWorkspace2, translateFrom } from '@openmrs/esm-framework';
+import { AddIcon, getCoreTranslation, launchWorkspace2, translateFrom, UserHasAccess } from '@openmrs/esm-framework';
 import { useAllergies } from './allergy-intolerance.resource';
 import { getPatientChartWindowProps } from '@openmrs/esm-patient-common-lib';
 import { patientAllergiesFormWorkspace } from '../constants';
@@ -65,6 +65,24 @@ const AllergyList: React.FC<AllergyListProps> = ({ patientUuid, launchAllergyFor
             </Tag>
           </Tooltip>
         ))}
+        <UserHasAccess privilege="Add Allergies">
+          <Button
+            hasIconOnly
+            kind="ghost"
+            iconDescription={translateFrom(moduleName, 'recordNewAllergy', 'Record a new allergy')}
+            onClick={launchAllergiesForm}
+            renderIcon={(props) => <AddIcon size={16} {...props} />}
+            size="sm"
+          />
+        </UserHasAccess>
+      </div>
+    );
+  }
+
+  return (
+    <div className={classNames(styles.label, styles.container)}>
+      {translateFrom(moduleName, 'allergies', 'Allergies')}: {getCoreTranslation('unknown')}
+      <UserHasAccess privilege="Add Allergies">
         <Button
           hasIconOnly
           kind="ghost"
@@ -73,21 +91,7 @@ const AllergyList: React.FC<AllergyListProps> = ({ patientUuid, launchAllergyFor
           renderIcon={(props) => <AddIcon size={16} {...props} />}
           size="sm"
         />
-      </div>
-    );
-  }
-
-  return (
-    <div className={classNames(styles.label, styles.container)}>
-      {translateFrom(moduleName, 'allergies', 'Allergies')}: {getCoreTranslation('unknown')}
-      <Button
-        hasIconOnly
-        kind="ghost"
-        iconDescription={translateFrom(moduleName, 'recordNewAllergy', 'Record a new allergy')}
-        onClick={launchAllergiesForm}
-        renderIcon={(props) => <AddIcon size={16} {...props} />}
-        size="sm"
-      />
+      </UserHasAccess>
     </div>
   );
 };

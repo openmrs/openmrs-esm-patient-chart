@@ -1,5 +1,5 @@
 import React from 'react';
-import { describe, it, expect, type Mock } from 'vitest';
+import { describe, it, expect, vi, type Mock } from 'vitest';
 import { screen } from '@testing-library/react';
 import { useFhirFetchAll } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
@@ -9,6 +9,16 @@ import AllergiesDetailedSummary from './allergies-detailed-summary.component';
 
 const mockUseFhirFetchAll = useFhirFetchAll as Mock;
 const mockAllergyResources = mockFhirAllergyIntoleranceResponse.entry.map((entry) => entry.resource);
+
+const access = vi.hoisted(() => ({ canEditAllergies: false }));
+
+// The framework mock renders UserHasAccess children unconditionally, so stand in
+// for the real session check to exercise the guard in this component.
+vi.mock('@openmrs/esm-framework', async () => ({
+  ...((await vi.importActual('@openmrs/esm-framework')) as object),
+  UserHasAccess: ({ privilege, children }: { privilege: string; children: React.ReactNode }) =>
+    privilege === 'Edit Allergies' && !access.canEditAllergies ? null : children,
+}));
 
 describe('AllergiesDetailedSummary', () => {
   it('renders an empty state view if allergy data is unavailable', async () => {
@@ -72,5 +82,23 @@ describe('AllergiesDetailedSummary', () => {
 
     const expectedNonCodedAllergy = /non-coded allergen severe non-coded allergic reaction non coded allergic note/i;
     expect(screen.getByRole('row', { name: new RegExp(expectedNonCodedAllergy) })).toBeInTheDocument();
+  });
+
+  it('does not render edit or delete actions when the user cannot edit allergies', async () => {
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+    renderWithSwr(<AllergiesDetailedSummary patient={mockPatient} />);
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('heading', { name: /allergies/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit or delete allergy/i })).not.toBeInTheDocument();
+  });
+
+  it('renders edit or delete actions when the user can edit allergies', async () => {
+    access.canEditAllergies = true;
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+    renderWithSwr(<AllergiesDetailedSummary patient={mockPatient} />);
+    await waitForLoadingToFinish();
+
+    expect(screen.getAllByRole('button', { name: /edit or delete allergy/i }).length).toBeGreaterThan(0);
   });
 });
