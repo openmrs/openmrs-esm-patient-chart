@@ -31,7 +31,11 @@ interface PrintableReportProps {
 
 const PrintableReport: React.FC<PrintableReportProps> = ({ order, index, onLoadError }) => {
   const { t } = useTranslation();
-  const { concept, isLoading: isLoadingTestConcepts } = useOrderConceptByUuid(order?.concept?.uuid);
+  const {
+    concept,
+    isLoading: isLoadingTestConcepts,
+    error: conceptError,
+  } = useOrderConceptByUuid(order?.concept?.uuid);
   const { encounter, isLoading: isLoadingResult, error } = useLabEncounter(order?.encounter?.uuid);
   const patientUuid = encounter?.patient?.uuid;
   const conceptUuids = useMemo(() => getConceptUuids(concept), [concept]);
@@ -113,15 +117,22 @@ const PrintableReport: React.FC<PrintableReportProps> = ({ order, index, onLoadE
   }, [concept, encounter, isLoadingResult, testResultObs, referenceRanges]);
 
   useEffect(() => {
-    onLoadError?.(order.uuid, Boolean(error));
-  }, [error, onLoadError, order.uuid]);
+    onLoadError?.(order.uuid, Boolean(error || conceptError));
+  }, [error, conceptError, onLoadError, order.uuid]);
 
   if (isLoadingTestConcepts || isLoadingResult || isLoadingRanges) {
     return <DataTableSkeleton role="progressbar" zebra />;
   }
 
-  if (error) {
-    return <div className={styles.error}>{t('labResultError', 'Error loading lab results')}</div>;
+  if (error || conceptError) {
+    return (
+      <>
+        <p className={styles.testDoneHeader}>
+          {index + 1}. {order.concept.display} &mdash; {order.orderNumber}
+        </p>
+        <div className={styles.error}>{t('labResultError', 'Error loading lab results')}</div>
+      </>
+    );
   }
 
   if (!concept) {
