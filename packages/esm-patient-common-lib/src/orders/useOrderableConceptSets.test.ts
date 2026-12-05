@@ -1,3 +1,5 @@
+import React from 'react';
+import { SWRConfig } from 'swr';
 import { renderHook, waitFor } from '@testing-library/react';
 import { vi, describe, it, expect, test, type Mock } from 'vitest';
 import { getDefaultsFromConfigSchema, openmrsFetch, restBaseUrl, useConfig } from '@openmrs/esm-framework';
@@ -37,9 +39,12 @@ mockOpenrsFetch.mockImplementation((url: string) => {
   }
 });
 
+const wrapper = ({ children }: { children: React.ReactNode }) =>
+  React.createElement(SWRConfig, { value: { provider: () => new Map(), dedupingInterval: 0 } }, children);
+
 describe('useOrderableConceptSets is configurable', () => {
   it('should fetch orderable concept sets if passed', async () => {
-    const { result } = renderHook(() => useOrderableConceptSets('', ['concept-set-uuid']));
+    const { result } = renderHook(() => useOrderableConceptSets('', ['concept-set-uuid']), { wrapper });
     expect(openmrsFetch).toHaveBeenCalledWith(
       `${restBaseUrl}/concept/concept-set-uuid?v=custom:(display,names:(display),uuid,setMembers:(display,uuid,names:(display),setMembers:(display,uuid,names:(display))))`,
     );
@@ -51,8 +56,8 @@ describe('useOrderableConceptSets is configurable', () => {
     expect(result.current.error).toBeFalsy();
   });
 
-  it.skip('should filter through fetched concepts sets based on the search term', async () => {
-    const { result } = renderHook(() => useOrderableConceptSets('another', ['concept-set-uuid']));
+  it('should filter through fetched concepts sets based on the search term', async () => {
+    const { result } = renderHook(() => useOrderableConceptSets('another', ['concept-set-uuid']), { wrapper });
     expect(openmrsFetch).toHaveBeenCalledWith(
       `${restBaseUrl}/concept/concept-set-uuid?v=custom:(display,names:(display),uuid,setMembers:(display,uuid,names:(display),setMembers:(display,uuid,names:(display))))`,
     );
