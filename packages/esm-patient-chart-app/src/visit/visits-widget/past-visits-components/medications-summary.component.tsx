@@ -1,20 +1,23 @@
-import React from 'react';
+import React, { useMemo } from 'react';
 import { capitalize } from 'lodash-es';
 import { Tag, Tooltip } from '@carbon/react';
 import { useTranslation } from 'react-i18next';
-import { formatDate, useConfig } from '@openmrs/esm-framework';
+import { formatDate, useConfig, type Visit } from '@openmrs/esm-framework';
 import { EmptyState } from '@openmrs/esm-patient-common-lib';
-import { type OrderItem } from '../visit.resource';
+import { extractVisitMedications, type OrderItem } from '../visit.resource';
 import { type ChartConfig } from '../../../config-schema';
 import styles from '../visit-detail-overview.scss';
 
 interface MedicationSummaryProps {
-  medications: Array<OrderItem>;
+  medications?: Array<OrderItem>;
+  visit?: Visit;
 }
 
-const MedicationSummary: React.FC<MedicationSummaryProps> = ({ medications }) => {
+const MedicationSummary: React.FC<MedicationSummaryProps> = ({ medications, visit }) => {
   const { t } = useTranslation();
   const { drugOrderTypeUUID } = useConfig<ChartConfig>();
+
+  const resolvedMedications = useMemo(() => medications ?? extractVisitMedications(visit), [medications, visit]);
 
   const isDiscontinued = (order: OrderItem['order']) => {
     if (!order?.dateStopped) {
@@ -24,7 +27,7 @@ const MedicationSummary: React.FC<MedicationSummaryProps> = ({ medications }) =>
     return new Date(order.dateStopped) < new Date();
   };
 
-  const drugOrders = medications?.filter((medication) => {
+  const drugOrders = resolvedMedications?.filter((medication) => {
     return medication?.order?.orderType?.uuid === drugOrderTypeUUID;
   });
 

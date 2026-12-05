@@ -1,5 +1,7 @@
 import {
+  formatTime,
   openmrsFetch,
+  parseDate,
   restBaseUrl,
   type OpenmrsResource,
   type Visit,
@@ -141,4 +143,57 @@ export interface Diagnosis {
       display: string;
     };
   };
+}
+
+/**
+ * Extracts clinical notes from a visit's encounters matching the configured note concept UUIDs.
+ */
+export function extractVisitNotes(visit: Visit | undefined, notesConceptUuids: Array<string> = []): Array<Note> {
+  const notes: Array<Note> = [];
+
+  visit?.encounters?.forEach((enc) => {
+    enc.obs?.forEach((obs) => {
+      if (obs.concept?.uuid && notesConceptUuids.includes(obs.concept.uuid)) {
+        const primaryProvider = enc.encounterProviders?.[0];
+        notes.push({
+          note: obs.value as string,
+          provider: {
+            name: primaryProvider?.provider?.person?.display ?? '',
+            role: primaryProvider?.encounterRole?.display ?? '',
+          },
+          time: enc.encounterDatetime ? formatTime(parseDate(enc.encounterDatetime)) : '',
+          concept: obs.concept as OpenmrsResource,
+        });
+      }
+    });
+  });
+
+  return notes;
+}
+
+/**
+ * Extracts orders from a visit's encounters sorted newest-first by activation date.
+ */
+export function extractVisitMedications(visit: Visit | undefined): Array<OrderItem> {
+  const medications: Array<OrderItem> = [];
+
+  visit?.encounters?.forEach((enc) => {
+    if (enc.orders) {
+      const primaryProvider = enc.encounterProviders?.[0];
+      medications.push(
+        ...enc.orders.map((order: Order) => ({
+          order,
+          provider: {
+            name: primaryProvider?.provider?.person?.display ?? '',
+            role: primaryProvider?.encounterRole?.display ?? '',
+          },
+        })),
+      );
+    }
+  });
+
+  // Sort medications by dateActivated DESC (newest first) to align with backend ordering
+  medications.sort((a, b) => new Date(b.order.dateActivated).getTime() - new Date(a.order.dateActivated).getTime());
+
+  return medications;
 }

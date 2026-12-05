@@ -160,6 +160,61 @@
       "offline": true
     },
     {
+      "name": "visit-summary-timeline-panel",
+      "slot": "visit-summary-panels",
+      "component": "visitSummaryTimelinePanel",
+      "order": 0,
+      "meta": {
+        "title": "timeline"
+      },
+      "online": true,
+      "offline": true
+    },
+    {
+      "name": "visit-summary-notes-panel",
+      "slot": "visit-summary-panels",
+      "component": "visitSummaryNotesPanel",
+      "order": 1,
+      "meta": {
+        "title": "notes"
+      },
+      "online": true,
+      "offline": true
+    },
+    {
+      "name": "visit-summary-tests-panel",
+      "slot": "visit-summary-panels",
+      "component": "visitSummaryTestsPanel",
+      "order": 2,
+      "meta": {
+        "title": "tests"
+      },
+      "online": true,
+      "offline": true
+    },
+    {
+      "name": "visit-summary-medications-panel",
+      "slot": "visit-summary-panels",
+      "component": "visitSummaryMedicationsPanel",
+      "order": 3,
+      "meta": {
+        "title": "medications"
+      },
+      "online": true,
+      "offline": true
+    },
+    {
+      "name": "visit-summary-completed-forms-panel",
+      "slot": "visit-summary-panels",
+      "component": "visitSummaryCompletedFormsPanel",
+      "order": 4,
+      "meta": {
+        "title": "completedForms"
+      },
+      "online": true,
+      "offline": true
+    },
+    {
       "name": "edit-visit-action-button",
       "slot": "visit-detail-overview-actions",
       "component": "editVisitDetailsActionButton",
