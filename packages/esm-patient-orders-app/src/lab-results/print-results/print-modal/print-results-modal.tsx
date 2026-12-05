@@ -4,7 +4,7 @@ import { capitalize } from 'lodash-es';
 import { Button, ModalBody, ModalFooter, Checkbox } from '@carbon/react';
 import { useReactToPrint } from 'react-to-print';
 import { useTranslation } from 'react-i18next';
-import { useSession, formatDatetime, parseDate } from '@openmrs/esm-framework';
+import { useSession, formatDatetime, parseDate, getCoreTranslation } from '@openmrs/esm-framework';
 import { type Order } from '@openmrs/esm-patient-common-lib';
 import PrintableReport from '../print-preview/print-preview.component';
 import styles from './print-results-modal.scss';
@@ -55,6 +55,18 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
     `,
   });
   const firstOrder = filteredOrders[0];
+  const getGenderLabel = (gender?: string) => {
+    switch (gender) {
+      case 'M':
+        return getCoreTranslation('male', 'Male');
+      case 'F':
+        return getCoreTranslation('female', 'Female');
+      case 'O':
+        return getCoreTranslation('other', 'Other');
+      default:
+        return getCoreTranslation('unknown', 'Unknown');
+    }
+  };
   return (
     <>
       <ModalBody className={classNames(styles.modalBody, styles.modalContentWrapper)}>
@@ -96,8 +108,7 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
                         {capitalize(t('age', 'Age'))}: {firstOrder?.patient?.person?.age}
                       </p>
                       <p className={styles.itemLabel}>
-                        {capitalize(t('gender', 'Gender'))}:{' '}
-                        {capitalize(firstOrder?.patient?.person?.gender === 'M' ? 'Male' : 'Female')}
+                        {capitalize(t('gender', 'Gender'))}: {getGenderLabel(firstOrder?.patient?.person?.gender)}
                       </p>
                     </div>
 

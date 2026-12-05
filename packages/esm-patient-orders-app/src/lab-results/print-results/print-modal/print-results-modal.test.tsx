@@ -62,4 +62,20 @@ describe('PrintResultsModal', () => {
 
     expect(screen.getByRole('button', { name: /print/i })).toBeDisabled();
   });
+
+  it.each([
+    ['M', 'Male'],
+    ['F', 'Female'],
+    ['O', 'Other'],
+    ['U', 'Unknown'],
+  ])('prints gender %s as %s', (gender, label) => {
+    const order = {
+      ...makeOrder('order-1', 'ORD-1', 'Serum chloride'),
+      patient: { person: { display: 'John Wilson', age: 52, gender } },
+    } as unknown as Order;
+
+    render(<PrintResultsModal orders={[order]} closeModal={vi.fn()} />);
+
+    expect(screen.getByText(new RegExp(`gender: ${label}`, 'i'))).toBeInTheDocument();
+  });
 });
