@@ -9,7 +9,18 @@ import { capturePrintJobs } from 'tools';
 import PrintResultsModal from './print-results-modal';
 
 vi.mock('../print-preview/print-preview.component', () => ({
-  default: ({ order }: { order: Order }) => <p>Report for {order.orderNumber}</p>,
+  default: function MockPrintPreview({
+    order,
+    onLoadError,
+  }: {
+    order: Order;
+    onLoadError: (orderUuid: string, hasError: boolean) => void;
+  }) {
+    React.useEffect(() => {
+      onLoadError?.(order.uuid, order.orderNumber === 'ORD-FAIL');
+    }, [order, onLoadError]);
+    return <p>Report for {order.orderNumber}</p>;
+  },
 }));
 
 vi.mocked(useSession).mockReturnValue(mockSessionDataResponse.data);
@@ -61,5 +72,34 @@ describe('PrintResultsModal', () => {
     await user.click(screen.getByRole('checkbox', { name: /haemoglobin/i }));
 
     expect(screen.getByRole('button', { name: /print/i })).toBeDisabled();
+  });
+
+  it('keeps printing disabled while a selected test fails to load, until that test is unticked', async () => {
+    const user = userEvent.setup();
+    const failingOrder = makeOrder('order-3', 'ORD-FAIL', 'Urea');
+
+    render(<PrintResultsModal orders={[orders[0], failingOrder]} closeModal={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeDisabled());
+
+    await user.click(screen.getByRole('checkbox', { name: /urea/i }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
+  });
+
+  it.each([
+    ['M', 'Male'],
+    ['F', 'Female'],
+    ['O', 'Other'],
+    ['U', 'Unknown'],
+  ])('prints gender %s as %s', (gender, label) => {
+    const order = {
+      ...makeOrder('order-1', 'ORD-1', 'Serum chloride'),
+      patient: { person: { display: 'John Wilson', age: 52, gender } },
+    } as unknown as Order;
+
+    render(<PrintResultsModal orders={[order]} closeModal={vi.fn()} />);
+
+    expect(screen.getByText(new RegExp(`gender: ${label}`, 'i'))).toBeInTheDocument();
   });
 });
