@@ -1,16 +1,22 @@
 import React from 'react';
-import { describe, it, expect, type Mock } from 'vitest';
+import { describe, it, expect, beforeEach, vi, type Mock } from 'vitest';
 import { screen } from '@testing-library/react';
-import { useFhirFetchAll } from '@openmrs/esm-framework';
+import { useFhirFetchAll, userHasAccess, useSession } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
-import { mockFhirAllergyIntoleranceResponse } from '__mocks__';
+import { mockFhirAllergyIntoleranceResponse, mockSessionDataResponse } from '__mocks__';
 import { mockPatient, patientChartBasePath, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import AllergiesOverview from './allergies-overview.component';
 
 const mockUseFhirFetchAll = useFhirFetchAll as Mock;
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 const mockAllergyResources = mockFhirAllergyIntoleranceResponse.entry.map((entry) => entry.resource);
 
 describe('AllergiesOverview', () => {
+  beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+    mockUserHasAccess.mockReturnValue(true);
+  });
   it('renders an empty state view if allergy data is unavailable', async () => {
     // What useFhirFetchAll returns for a FHIR bundle with no results (no `entry` field).
     mockUseFhirFetchAll.mockReturnValueOnce({ data: [undefined] });
@@ -79,4 +85,33 @@ describe('AllergiesOverview', () => {
     expect(screen.getByRole('button', { name: /previous page/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /next page/i })).toBeInTheDocument();
   });
+
+  it('hides the Add button and empty-state link for users without Add or Edit Allergies privileges', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+
+    renderWithSwr(<AllergiesOverview patient={mockPatient} basePath={patientChartBasePath} />);
+    await waitForLoadingToFinish();
+
+    expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
+
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: [undefined] });
+    renderWithSwr(<AllergiesOverview patient={mockPatient} basePath={patientChartBasePath} />);
+    await waitForLoadingToFinish();
+
+    expect(screen.queryByText(/Record allergy intolerances/i)).not.toBeInTheDocument();
+  });
+
+  it.each(['Add Allergies', 'Edit Allergies'])(
+    'shows the Add button for users with only the %s privilege',
+    async (allowedPrivilege) => {
+      mockUserHasAccess.mockImplementation((privilege) => privilege === allowedPrivilege);
+      mockUseFhirFetchAll.mockReturnValueOnce({ data: mockAllergyResources });
+
+      renderWithSwr(<AllergiesOverview patient={mockPatient} basePath={patientChartBasePath} />);
+      await waitForLoadingToFinish();
+
+      expect(screen.getByRole('button', { name: /add/i })).toBeInTheDocument();
+    },
+  );
 });
