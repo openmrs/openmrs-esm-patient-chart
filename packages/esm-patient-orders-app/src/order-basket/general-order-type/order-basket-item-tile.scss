@@ -42,10 +42,6 @@
   color: white;
 }
 
-.orderActionFailedLabel {
-  @extend .orderActionIncompleteLabel;
-}
-
 .orderActionRenewLabel {
   @extend .orderActionNewLabel;
 }
@@ -61,10 +57,8 @@
 
 .orderErrorText {
   color: $danger;
-
-  svg {
-    vertical-align: text-bottom;
-  }
+  display: flex;
+  align-items: center;
 }
 
 .name {
