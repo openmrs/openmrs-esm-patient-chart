@@ -95,7 +95,11 @@ describe('ActiveMedications', () => {
 
     expect(within(table).getAllByRole('row')).toHaveLength(expectedTableRows.length + 1);
     expectedTableRows.forEach((row) => expect(within(table).getByRole('row', { name: row })).toBeInTheDocument());
-    
+  });
+});
+
+test('clicking the Record active medications link opens the order basket form', async () => {
+  const user = userEvent.setup();
   mockOpenmrsFetch.mockReturnValueOnce({ data: { results: [] } });
 
   renderWithSwr(<ActiveMedications patient={mockPatient} />);
