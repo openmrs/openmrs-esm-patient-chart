@@ -405,7 +405,7 @@ async function clickDeleteEncounter(rowName: RegExp) {
   const user = userEvent.setup();
   const row = screen.getByRole('row', { name: rowName });
   await user.click(within(row).getByRole('button', { name: /expand current row/i }));
-  await user.click(screen.getByRole('button', { name: /danger\s*Delete this encounter/i }));
+  await user.click(screen.getByRole('button', { name: /delete this encounter/i }));
 }
 
 function confirmDeletion() {
