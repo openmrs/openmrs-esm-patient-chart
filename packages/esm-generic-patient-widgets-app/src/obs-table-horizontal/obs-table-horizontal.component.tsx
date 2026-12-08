@@ -14,6 +14,8 @@ import {
   userHasAccess,
   type Privilege,
   getCoreTranslation,
+  NumericObservation,
+  type OBSERVATION_INTERPRETATION,
 } from '@openmrs/esm-framework';
 import {
   Button,
@@ -32,7 +34,7 @@ import {
   IconButton,
 } from '@carbon/react';
 import { Checkmark, Close } from '@carbon/react/icons';
-import { CardHeader, PatientChartPagination, type OBSERVATION_INTERPRETATION } from '@openmrs/esm-patient-common-lib';
+import { CardHeader, PatientChartPagination } from '@openmrs/esm-patient-common-lib';
 import { useObs } from '../resources/useObs';
 import styles from './obs-table-horizontal.scss';
 import { useTranslation } from 'react-i18next';
@@ -72,15 +74,6 @@ const interpretationByCode: Record<string, OBSERVATION_INTERPRETATION> = {
   L: 'LOW',
   LL: 'CRITICALLY_LOW',
   '<': 'OFF_SCALE_LOW',
-};
-
-const interpretationClassNames: Partial<Record<OBSERVATION_INTERPRETATION, string>> = {
-  HIGH: styles.high,
-  CRITICALLY_HIGH: styles.criticallyHigh,
-  OFF_SCALE_HIGH: styles.offScaleHigh,
-  LOW: styles.low,
-  CRITICALLY_LOW: styles.criticallyLow,
-  OFF_SCALE_LOW: styles.offScaleLow,
 };
 
 /**
@@ -573,12 +566,23 @@ const Cell: React.FC<{
     <TableCell
       key={cellKey}
       onClick={() => isTablet && editable && handleEditClick()}
-      className={classNames(editable ? styles.editableCell : undefined)}
+      className={classNames(editable ? styles.editableCell : undefined, {
+        [styles.numericObsCell]: cellData?.dataType === 'Numeric' && cellData.value != null,
+      })}
     >
       <div className={styles.cellContent}>
-        <div className={classNames(styles.cellValue, interpretationClassNames[cellData?.interpretation])}>
-          {cellData?.display ?? cellData?.value ?? '--'}
-        </div>
+        {cellData?.dataType === 'Numeric' && cellData.value != null ? (
+          <div className={styles.cellValue}>
+            <NumericObservation
+              value={cellData.value}
+              interpretation={cellData.interpretation}
+              variant="cell"
+              patientUuid={patientUuid}
+            />
+          </div>
+        ) : (
+          <div className={styles.cellValue}>{cellData?.display ?? cellData?.value ?? '--'}</div>
+        )}
         {editable && (
           <IconButton
             kind="ghost"

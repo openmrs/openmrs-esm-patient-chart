@@ -10,6 +10,7 @@ import {
   isDesktop,
   useSession,
   userHasAccess,
+  NumericObservation,
 } from '@openmrs/esm-framework';
 import ObsTableHorizontal from './obs-table-horizontal.component';
 import { useObs, type ObsResult } from '../resources/useObs';
@@ -42,6 +43,7 @@ const mockIsDesktop = vi.mocked(isDesktop);
 const mockUseSession = vi.mocked(useSession);
 const mockUseEncounterTypes = vi.mocked(useEncounterTypes);
 const mockUserHasAccess = vi.mocked(userHasAccess);
+const mockNumericObservation = vi.mocked(NumericObservation);
 
 const mockObsData = [
   {
@@ -230,22 +232,22 @@ describe('ObsTableHorizontal', () => {
     };
 
     it.each([
-      ['H', 'high'],
-      ['HH', 'criticallyHigh'],
-      ['>', 'offScaleHigh'],
-      ['L', 'low'],
-      ['LL', 'criticallyLow'],
-      ['<', 'offScaleLow'],
-    ])('flags a value with interpretation code %s', (code, className) => {
+      ['H', 'HIGH'],
+      ['HH', 'CRITICALLY_HIGH'],
+      ['>', 'OFF_SCALE_HIGH'],
+      ['L', 'LOW'],
+      ['LL', 'CRITICALLY_LOW'],
+      ['<', 'OFF_SCALE_LOW'],
+      ['N', 'NORMAL'],
+      ['unknown-code', undefined],
+      [undefined, undefined],
+    ])('passes the interpretation for code %s to NumericObservation', (code, interpretation) => {
       renderWithInterpretationCode(code);
 
-      expect(screen.getByText('182')).toHaveClass(className);
-    });
-
-    it.each([['N'], ['unknown-code'], [undefined]])('does not flag a value with interpretation code %s', (code) => {
-      renderWithInterpretationCode(code);
-
-      expect(screen.getByText('182')).toHaveClass('cellValue', { exact: true });
+      expect(mockNumericObservation).toHaveBeenCalledWith(
+        expect.objectContaining({ value: 182, interpretation, variant: 'cell' }),
+        expect.anything(),
+      );
     });
   });
 });

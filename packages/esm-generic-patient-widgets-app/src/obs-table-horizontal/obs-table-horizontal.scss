@@ -50,37 +50,8 @@
   flex: 1;
 }
 
-.high,
-.criticallyHigh,
-.offScaleHigh,
-.low,
-.criticallyLow,
-.offScaleLow {
-  @include type.type-style('heading-compact-01');
-}
-
-.high::after {
-  content: ' ↑';
-}
-
-.criticallyHigh::after {
-  content: ' ↑↑';
-}
-
-.offScaleHigh::after {
-  content: ' ↑↑↑';
-}
-
-.low::after {
-  content: ' ↓';
-}
-
-.criticallyLow::after {
-  content: ' ↓↓';
-}
-
-.offScaleLow::after {
-  content: ' ↓↓↓';
+.numericObsCell {
+  padding: 0 !important;
 }
 
 .editButton {
