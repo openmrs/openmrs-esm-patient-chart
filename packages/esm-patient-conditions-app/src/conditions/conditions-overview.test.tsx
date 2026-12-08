@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, describe, it, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   type FetchResponse,
@@ -88,6 +88,54 @@ describe('ConditionsOverview', () => {
     await user.click(nextPageButton);
 
     expect(screen.getAllByRole('row').length).toEqual(3);
+  });
+
+  it('does not render row expand buttons when no conditions have notes', async () => {
+    mockOpenmrsFetch.mockResolvedValueOnce({ data: mockFhirConditionsResponse } as FetchResponse);
+
+    renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.queryByRole('button', { name: /expand current row/i })).not.toBeInTheDocument();
+  });
+
+  it('expands conditions with saved notes and renders conditions without notes cleanly', async () => {
+    const user = userEvent.setup();
+    const responseWithNotes = {
+      ...mockFhirConditionsResponse,
+      total: 2,
+      entry: [
+        {
+          ...mockFhirConditionsResponse.entry[7],
+          resource: {
+            ...mockFhirConditionsResponse.entry[7].resource,
+            note: [{ text: 'Patient tolerating ART well' }],
+          },
+        },
+        mockFhirConditionsResponse.entry[6],
+      ],
+    };
+
+    mockOpenmrsFetch.mockResolvedValueOnce({ data: responseWithNotes } as FetchResponse);
+
+    renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+
+    const expandButtons = screen.getAllByRole('button', { name: /expand current row/i });
+    expect(expandButtons).toHaveLength(1);
+
+    const rowWithoutNote = screen.getByRole('row', { name: /malaria, confirmed/i });
+    expect(within(rowWithoutNote).queryByRole('button', { name: /expand current row/i })).not.toBeInTheDocument();
+
+    expect(screen.queryByText('Patient tolerating ART well')).not.toBeInTheDocument();
+
+    await user.click(expandButtons[0]);
+    expect(screen.getByText('Patient tolerating ART well')).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /collapse current row/i }));
+    expect(screen.queryByText('Patient tolerating ART well')).not.toBeInTheDocument();
   });
 
   it('sorts conditions in the direction shown by the header sort arrow', async () => {

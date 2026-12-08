@@ -1,7 +1,7 @@
 import React from 'react';
 import { vi, it, expect, type Mock } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import { launchWorkspace2, openmrsFetch } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { mockFhirConditionsResponse } from '__mocks__';
@@ -110,4 +110,40 @@ it('clicking the Add button or Record Conditions link launches the conditions fo
 
   expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1);
   expect(mockLaunchWorkspace).toHaveBeenCalledWith('conditions-form-workspace', { formContext: 'creating' });
+});
+
+it('expands conditions with notes in detailed summary and omits expand controls for conditions without notes', async () => {
+  const user = userEvent.setup();
+  const responseWithNotes = {
+    ...mockFhirConditionsResponse,
+    total: 2,
+    entry: [
+      {
+        ...mockFhirConditionsResponse.entry[7],
+        resource: {
+          ...mockFhirConditionsResponse.entry[7].resource,
+          note: [{ text: 'Detailed follow-up required' }],
+        },
+      },
+      mockFhirConditionsResponse.entry[6],
+    ],
+  };
+
+  mockOpenmrsFetch.mockResolvedValueOnce({ data: responseWithNotes });
+
+  renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
+
+  await waitForLoadingToFinish();
+
+  const expandButtons = screen.getAllByRole('button', { name: /expand current row/i });
+  expect(expandButtons).toHaveLength(1);
+
+  const rowWithoutNote = screen.getByRole('row', { name: /malaria, confirmed/i });
+  expect(within(rowWithoutNote).queryByRole('button', { name: /expand current row/i })).not.toBeInTheDocument();
+
+  await user.click(expandButtons[0]);
+  expect(screen.getByText('Detailed follow-up required')).toBeInTheDocument();
+
+  await user.click(screen.getByRole('button', { name: /collapse current row/i }));
+  expect(screen.queryByText('Detailed follow-up required')).not.toBeInTheDocument();
 });

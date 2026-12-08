@@ -127,6 +127,7 @@ describe('Conditions form', () => {
     expect(screen.getByLabelText(/^active/i)).toBeChecked();
     expect(screen.getByLabelText(/inactive/i)).toBeInTheDocument();
     expect(screen.getByLabelText(/inactive/i)).not.toBeChecked();
+    expect(screen.getByRole('textbox', { name: /note/i })).toBeInTheDocument();
 
     const cancelButton = screen.getByRole('button', { name: /Cancel/i });
     const submitButton = screen.getByRole('button', { name: /Save & close/i });
@@ -468,6 +469,142 @@ describe('Conditions form', () => {
 
     await user.click(inactiveStatusInput);
     await user.click(submitButton);
+  });
+
+  it('submits a new condition with a clinical note when provided', async () => {
+    const user = userEvent.setup();
+
+    mockCreateCondition.mockClear();
+    mockUseConditionsSearch.mockReturnValue({
+      searchResults: searchedCondition,
+      error: null,
+      isSearching: false,
+    });
+
+    renderConditionsForm();
+
+    await user.type(screen.getByRole('searchbox', { name: /enter condition/i }), 'Headache');
+    await user.click(screen.getByRole('button', { name: /headache/i }));
+
+    const noteField = screen.getByRole('textbox', { name: /note/i });
+    await user.type(noteField, 'Triggered by bright lights');
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => {
+      expect(mockCreateCondition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          clinicalStatus: 'active',
+          conceptId: searchedCondition[0].uuid,
+          display: searchedCondition[0].display,
+          note: 'Triggered by bright lights',
+        }),
+      );
+    });
+  });
+
+  it('submits a new condition cleanly when the optional note is left blank', async () => {
+    const user = userEvent.setup();
+
+    mockCreateCondition.mockClear();
+    mockUseConditionsSearch.mockReturnValue({
+      searchResults: searchedCondition,
+      error: null,
+      isSearching: false,
+    });
+
+    renderConditionsForm();
+
+    await user.type(screen.getByRole('searchbox', { name: /enter condition/i }), 'Headache');
+    await user.click(screen.getByRole('button', { name: /headache/i }));
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => {
+      expect(mockCreateCondition).toHaveBeenCalledWith(
+        expect.objectContaining({
+          conceptId: searchedCondition[0].uuid,
+          note: '',
+        }),
+      );
+    });
+  });
+
+  it('prepopulates existing note when editing a condition and submits updated note', async () => {
+    const user = userEvent.setup();
+
+    mockUpdateCondition.mockClear();
+    mockUpdateCondition.mockResolvedValue({ status: 200 } as unknown as FetchResponse);
+
+    renderConditionsForm({
+      condition: {
+        ...conditionToEdit,
+        note: 'Initial clinical observation',
+      },
+      formContext: 'editing',
+    });
+
+    const noteField = screen.getByRole('textbox', { name: /note/i });
+    expect(noteField).toHaveValue('Initial clinical observation');
+
+    await user.clear(noteField);
+    await user.type(noteField, 'Updated clinical observation');
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateCondition).toHaveBeenCalledWith(
+        conditionToEdit.id,
+        expect.objectContaining({
+          conceptId: conditionToEdit.conceptId,
+          display: conditionToEdit.display,
+          note: 'Updated clinical observation',
+        }),
+      );
+    });
+  });
+
+  it('allows clearing an existing note when editing a condition', async () => {
+    const user = userEvent.setup();
+    const mockMutate = vi.fn().mockResolvedValue(undefined);
+
+    mockUseConditions.mockReturnValue({
+      conditions: [
+        {
+          ...conditionToEdit,
+          note: 'Note to be removed',
+        },
+      ],
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: mockMutate,
+    });
+    mockUpdateCondition.mockClear();
+    mockUpdateCondition.mockResolvedValue({ status: 200 } as unknown as FetchResponse);
+
+    renderConditionsForm({
+      condition: {
+        ...conditionToEdit,
+        note: 'Note to be removed',
+      },
+      formContext: 'editing',
+    });
+
+    const noteField = screen.getByRole('textbox', { name: /note/i });
+    expect(noteField).toHaveValue('Note to be removed');
+
+    await user.clear(noteField);
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateCondition).toHaveBeenCalledWith(
+        conditionToEdit.id,
+        expect.objectContaining({
+          conceptId: conditionToEdit.conceptId,
+          display: conditionToEdit.display,
+          note: '',
+        }),
+      );
+      expect(mockMutate).toHaveBeenCalled();
+    });
   });
 });
 

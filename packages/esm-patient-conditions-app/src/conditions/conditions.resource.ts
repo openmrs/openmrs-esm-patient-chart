@@ -16,6 +16,11 @@ export interface FHIRConditionResponse {
   type: string;
 }
 
+export interface Annotation {
+  text?: string;
+  time?: string;
+}
+
 export interface FHIRCondition {
   clinicalStatus: {
     coding: Array<CodingData>;
@@ -25,6 +30,7 @@ export interface FHIRCondition {
     coding: Array<CodingData>;
   };
   id: string;
+  note?: Array<Annotation>;
   onsetDateTime: string;
   recordedDate: string;
   recorder: {
@@ -65,6 +71,7 @@ export type Condition = {
   recordedDate: string;
   id: string;
   abatementDateTime?: string;
+  note?: string;
 };
 
 export interface ConditionDataTableRow {
@@ -110,6 +117,7 @@ type CreatePayload = {
     reference: string;
   };
   abatementDateTime?: string;
+  note?: Array<Annotation>;
 };
 
 type EditPayload = CreatePayload & {
@@ -124,6 +132,7 @@ export type FormFields = {
   onsetDateTime: string;
   patientId: string;
   userId: string;
+  note?: string;
 };
 
 export function useConditions(patientUuid: string) {
@@ -170,6 +179,11 @@ export function useConditionsSearch(conditionToLookup: string) {
 
 function mapConditionProperties(condition: FHIRCondition): Condition {
   const status = condition?.clinicalStatus?.coding[0]?.code;
+  const note = condition?.note
+    ?.map((entry) => entry?.text)
+    .filter((text): text is string => Boolean(text?.trim()))
+    .join('\n');
+
   return {
     clinicalStatus: status ? status.charAt(0).toUpperCase() + status.slice(1).toLowerCase() : '',
     conceptId: condition?.code?.coding[0]?.code,
@@ -178,6 +192,46 @@ function mapConditionProperties(condition: FHIRCondition): Condition {
     onsetDateTime: condition?.onsetDateTime,
     recordedDate: condition?.recordedDate,
     id: condition?.id,
+    ...(note ? { note } : {}),
+  };
+}
+
+function buildConditionPayload(payload: FormFields, isUpdating = false): CreatePayload {
+  const trimmedNote = payload.note?.trim();
+  const recordedDate = new Date().toISOString();
+  // OpenMRS FHIR2 ConditionTranslatorImpl only updates additionalDetail when condition.hasNote() is true,
+  // and HAPI FHIR treats an Annotation with empty/blank text alone as empty. Including `time` makes
+  // hasNote() true while leaving getText() null so clearing a saved note persists as additionalDetail = null.
+  const note = trimmedNote ? [{ text: trimmedNote }] : isUpdating ? [{ time: recordedDate }] : undefined;
+
+  return {
+    clinicalStatus: {
+      coding: [
+        {
+          system: 'http://terminology.hl7.org/CodeSystem/condition-clinical',
+          code: payload.clinicalStatus,
+        },
+      ],
+    },
+    code: {
+      coding: [
+        {
+          code: payload.conceptId,
+          display: payload.display,
+        },
+      ],
+    },
+    abatementDateTime: payload.abatementDateTime,
+    onsetDateTime: payload.onsetDateTime,
+    recorder: {
+      reference: `Practitioner/${payload.userId}`,
+    },
+    recordedDate,
+    resourceType: 'Condition',
+    subject: {
+      reference: `Patient/${payload.patientId}`,
+    },
+    ...(note ? { note } : {}),
   };
 }
 
@@ -185,79 +239,25 @@ export async function createCondition(payload: FormFields) {
   const controller = new AbortController();
   const url = `${fhirBaseUrl}/Condition`;
 
-  const completePayload: CreatePayload = {
-    clinicalStatus: {
-      coding: [
-        {
-          system: 'http://terminology.hl7.org/CodeSystem/condition-clinical',
-          code: payload.clinicalStatus,
-        },
-      ],
-    },
-    code: {
-      coding: [
-        {
-          code: payload.conceptId,
-          display: payload.display,
-        },
-      ],
-    },
-    abatementDateTime: payload.abatementDateTime,
-    onsetDateTime: payload.onsetDateTime,
-    recorder: {
-      reference: `Practitioner/${payload.userId}`,
-    },
-    recordedDate: new Date().toISOString(),
-    resourceType: 'Condition',
-    subject: {
-      reference: `Patient/${payload.patientId}`,
-    },
-  };
-
   const res = await openmrsFetch(url, {
     headers: {
       'Content-Type': 'application/json',
     },
     method: 'POST',
-    body: completePayload,
+    body: buildConditionPayload(payload),
     signal: controller.signal,
   });
 
   return res;
 }
 
-export async function updateCondition(conditionId, payload: FormFields) {
+export async function updateCondition(conditionId: string, payload: FormFields) {
   const controller = new AbortController();
   const url = `${fhirBaseUrl}/Condition/${conditionId}`;
 
   const completePayload: EditPayload = {
-    clinicalStatus: {
-      coding: [
-        {
-          system: 'http://terminology.hl7.org/CodeSystem/condition-clinical',
-          code: payload.clinicalStatus,
-        },
-      ],
-    },
-    code: {
-      coding: [
-        {
-          code: payload.conceptId,
-          display: payload.display,
-        },
-      ],
-    },
-    abatementDateTime: payload.abatementDateTime,
+    ...buildConditionPayload(payload, true),
     id: conditionId,
-    onsetDateTime: payload.onsetDateTime,
-    recorder: {
-      reference: `Practitioner/${payload.userId}`,
-    },
-    recordedDate: new Date().toISOString(),
-    resourceType: 'Condition',
-    subject: {
-      reference: `Patient/${payload.patientId}`,
-    },
   };
 
   const res = await openmrsFetch(url, {
@@ -289,6 +289,7 @@ export interface ConditionTableRow extends Condition {
   condition: string;
   abatementDateTime: string;
   onsetDateTimeRender: string;
+  status: string;
 }
 
 export type ConditionSortValue = string | number | null | undefined;
