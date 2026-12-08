@@ -62,7 +62,7 @@ const PaginatedBiometrics: React.FC<PaginatedBiometricsProps> = ({
       >
         {({ getHeaderProps, getTableProps, headers, rows }) => (
           <TableContainer className={styles.tableContainer}>
-            <Table aria-label="biometrics" className={styles.table} {...getTableProps()}>
+            <Table aria-label={t('biometrics', 'Biometrics')} className={styles.table} {...getTableProps()}>
               <TableHead>
                 <TableRow>
                   {headers.map((header) => (
