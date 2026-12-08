@@ -23,8 +23,8 @@ export const DoseInput: React.FC<{
   const handleChange = useCallback(
     (event, { value }) => {
       const parsedValue =
-        value === '' || value === null || (typeof value === 'string' && !value.trim()) ? undefined : Number(value);
-      field.onChange(isNaN(parsedValue) ? undefined : parsedValue);
+        value === '' || value === null || (typeof value === 'string' && !value.trim()) ? null : Number(value);
+      field.onChange(isNaN(parsedValue) ? null : parsedValue);
     },
     [field],
   );
@@ -59,7 +59,7 @@ export const DoseInput: React.FC<{
           min={1}
           onChange={handleChange}
           required
-          value={field.value}
+          value={field.value ?? ''}
         />
       )}
     </div>
