@@ -84,12 +84,34 @@ describe('useStartVisitIfNeeded', () => {
 
     await act(async () => {
       result.current.store.setActiveVisit(visit);
-      onVisitStarted();
+      onVisitStarted(visit);
     });
     expect(settlement.settled).toBe(false);
 
     await act(async () => setPatientChartWorkspaceGroupVisitUuid(visit.uuid));
     expect(settlement).toEqual({ settled: true, value: true });
+  });
+
+  it('resolves false without waiting for the workspace group when the started visit is in the past', async () => {
+    const result = setUpStartVisitIfNeeded();
+
+    let promise: Promise<boolean>;
+    act(() => {
+      promise = result.current.startVisitIfNeeded();
+    });
+    const settlement = trackSettlement(promise);
+    const { onVisitStarted } = getModalProps('start-visit-dialog');
+
+    // A past visit never becomes the active visit, so the store is not updated
+    await act(async () => onVisitStarted({ ...visit, stopDatetime: '2020-01-01T10:00:00.000+0000' }));
+    expect(settlement).toEqual({ settled: true, value: false });
+
+    // A later active visit must not resolve the already settled prompt (or any stale resolver) again
+    await act(async () => {
+      result.current.store.setActiveVisit(visit);
+      setPatientChartWorkspaceGroupVisitUuid(visit.uuid);
+    });
+    expect(settlement).toEqual({ settled: true, value: false });
   });
 
   it('resolves false and closes the dialog when starting a visit is cancelled', async () => {
@@ -124,7 +146,7 @@ describe('useStartVisitIfNeeded', () => {
 
     await act(async () => {
       result.current.store.setActiveVisit(visit);
-      dialogs.forEach(({ onVisitStarted }) => onVisitStarted());
+      dialogs.forEach(({ onVisitStarted }) => onVisitStarted(visit));
     });
     await act(async () => setPatientChartWorkspaceGroupVisitUuid(visit.uuid));
 
@@ -331,7 +353,7 @@ describe('useLaunchWorkspaceRequiringVisit', () => {
     // The visit is started, and the chart relaunches its workspace group with it
     await act(async () => {
       result.current.store.setActiveVisit(visit);
-      onVisitStarted();
+      onVisitStarted(visit);
     });
     expect(mockLaunchWorkspace2).not.toHaveBeenCalled();
     const groupPropsWithVisit = {

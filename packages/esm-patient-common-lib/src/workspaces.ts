@@ -264,7 +264,12 @@ export function useStartVisitIfNeeded(patientUuid: string) {
       return true;
     } else {
       return new Promise<boolean>((resolve) => {
-        const resolveOnceWorkspaceGroupHasVisit = () => {
+        const resolveOnceWorkspaceGroupHasVisit = (visit: Visit) => {
+          // A visit created in the past never becomes the active visit, so there's nothing to wait for
+          if (visit.stopDatetime) {
+            resolve(false);
+            return;
+          }
           pendingPromptResolvers.current.push(() => resolve(true));
         };
 
