@@ -17,24 +17,17 @@ import {
   TableExpandedRow,
 } from '@carbon/react';
 import { orderBy } from 'lodash-es';
-import {
-  AddIcon,
-  formatDate,
-  parseDate,
-  useConfig,
-  useLayoutType,
-  usePagination,
-  launchWorkspace2,
-} from '@openmrs/esm-framework';
+import { AddIcon, formatDate, parseDate, useConfig, useLayoutType, usePagination } from '@openmrs/esm-framework';
 import {
   CardHeader,
   EmptyState,
   ErrorState,
   PatientChartPagination,
-  usePatientChartStore,
+  useLaunchWorkspaceRequiringVisit,
 } from '@openmrs/esm-patient-common-lib';
 import { type ImmunizationConfigObject } from '../config-schema';
 import { type ImmunizationFormState } from '../types';
+import { type ImmunizationsFormProps } from './immunizations-form.workspace';
 import { latestFirst, linkConfiguredSequences } from './utils';
 import { useImmunizations } from '../hooks/useImmunizations';
 import SequenceTable from './components/immunizations-sequence-table.component';
@@ -42,18 +35,13 @@ import styles from './immunizations-detailed-summary.scss';
 
 interface ImmunizationsDetailedSummaryProps {
   patientUuid: string;
-  launchStartVisitPrompt: () => void;
 }
 
-const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> = ({
-  patientUuid,
-  launchStartVisitPrompt,
-}) => {
+const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> = ({ patientUuid }) => {
   const { t } = useTranslation();
   const { sequenceDefinitions } = useConfig<ImmunizationConfigObject>();
   const displayText = t('immunizations__lower', 'immunizations');
   const headerTitle = t('immunizations', 'Immunizations');
-  const { activeVisit } = usePatientChartStore(patientUuid);
   const isTablet = useLayoutType() === 'tablet';
 
   const { data: existingImmunizations, isLoading, error, isValidating } = useImmunizations(patientUuid);
@@ -62,19 +50,20 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
     return linkConfiguredSequences(existingImmunizations, sequenceDefinitions);
   }, [existingImmunizations, sequenceDefinitions]);
 
+  const launchImmunizationsFormWorkspace = useLaunchWorkspaceRequiringVisit<ImmunizationsFormProps>(
+    patientUuid,
+    'immunization-form-workspace',
+  );
+
   const launchImmunizationsForm = useCallback(
     (initialImmunization?: ImmunizationFormState) => {
-      if (!activeVisit) {
-        launchStartVisitPrompt();
-        return;
-      }
       if (initialImmunization) {
-        launchWorkspace2('immunization-form-workspace', { initialImmunization });
+        launchImmunizationsFormWorkspace({ initialImmunization });
       } else {
-        launchWorkspace2('immunization-form-workspace');
+        launchImmunizationsFormWorkspace();
       }
     },
-    [activeVisit, launchStartVisitPrompt],
+    [launchImmunizationsFormWorkspace],
   );
 
   const sortedImmunizations = useMemo(() => {

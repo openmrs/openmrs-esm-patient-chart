@@ -1,40 +1,54 @@
 import React from 'react';
-import { vi, describe, it, expect, beforeEach, type Mock } from 'vitest';
+import { vi, describe, it, expect, beforeEach, afterEach, type Mock } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { screen, within } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor, within } from '@testing-library/react';
 import {
   getDefaultsFromConfigSchema,
   launchWorkspace2,
+  showModal,
   useConfig,
+  useSession,
   useVisit,
   type VisitReturnType,
 } from '@openmrs/esm-framework';
 import { configSchema, type ImmunizationConfigObject } from '../config-schema';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
-import { mockCurrentVisit } from '__mocks__';
-import { ErrorState, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
+import { mockCurrentVisit, mockSessionDataResponse } from '__mocks__';
+import {
+  ErrorState,
+  setPatientChartWorkspaceGroupVisitUuid,
+  usePatientChartStore,
+} from '@openmrs/esm-patient-common-lib';
 import { useImmunizations } from '../hooks/useImmunizations';
 import ImmunizationsDetailedSummary from './immunizations-detailed-summary.component';
+import ImmunizationsForm, { type ImmunizationsFormProps } from './immunizations-form.workspace';
 
 vi.mock('../hooks/useImmunizations', () => ({
   useImmunizations: vi.fn(),
 }));
 
-vi.mock('@openmrs/esm-patient-common-lib', async () => ({
-  ...((await vi.importActual('@openmrs/esm-patient-common-lib')) as object),
-  usePatientChartStore: vi.fn(),
-}));
-
-vi.mock('@openmrs/esm-patient-common-lib', async () => ({
-  ...((await vi.importActual('@openmrs/esm-patient-common-lib')) as object),
-  usePatientChartStore: vi.fn(),
+vi.mock('../hooks/useImmunizationsConceptSet', () => ({
+  useImmunizationsConceptSet: vi.fn(() => ({
+    immunizationsConceptSet: {
+      uuid: '984AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      display: 'Immunizations',
+      answers: [
+        {
+          uuid: 'polio-uuid',
+          display: 'Polio',
+        },
+      ],
+    },
+    isLoading: false,
+  })),
 }));
 
 const mockUseImmunizations = vi.mocked(useImmunizations);
 const mockLaunchWorkspace = launchWorkspace2 as Mock;
+const mockShowModal = vi.mocked(showModal);
 const mockUseVisit = vi.mocked(useVisit);
 const mockUseConfig = vi.mocked(useConfig<ImmunizationConfigObject>);
-const mockUsePatientChartStore = vi.mocked(usePatientChartStore);
+const mockUseSession = vi.mocked(useSession);
 
 const mockConfig: ImmunizationConfigObject = {
   ...(getDefaultsFromConfigSchema(configSchema) as ImmunizationConfigObject),
@@ -77,22 +91,45 @@ const mockImmunizationData = [
   },
 ];
 
+function setChartPatientState(patientUuid: string, activeVisit: typeof mockCurrentVisit | null) {
+  const patient = { ...mockPatient, id: patientUuid };
+  const { result } = renderHook(() => usePatientChartStore(patientUuid));
+  act(() => {
+    result.current.setPatient(patient);
+  });
+  act(() => {
+    result.current.setActiveVisit(activeVisit);
+    setPatientChartWorkspaceGroupVisitUuid(
+      activeVisit?.uuid ?? null,
+      activeVisit ? { patientUuid, patient, activeVisit, showPatientBanner: 'tabletOnly' } : null,
+    );
+  });
+}
+
 describe('ImmunizationsDetailedSummary', () => {
   beforeEach(() => {
     mockLaunchWorkspace.mockClear();
+    mockShowModal.mockReset();
+    mockShowModal.mockReturnValue(vi.fn());
     mockUseConfig.mockReturnValue(mockConfig);
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data);
     mockUseVisit.mockReturnValue({ currentVisit: null } as VisitReturnType);
-    mockUsePatientChartStore.mockReturnValue({
-      patientUuid: 'patient-123',
-      patient: null,
-      activeVisit: null,
-      setPatient: vi.fn(),
-      setActiveVisit: vi.fn(),
+    mockUseImmunizations.mockReturnValue({
+      data: [],
+      isLoading: false,
+      error: null,
+      isValidating: false,
+      mutate: vi.fn(),
     });
+    setChartPatientState('patient-123', null);
+  });
+
+  afterEach(() => {
+    setChartPatientState('patient-123', null);
   });
 
   it('shows empty state when no immunizations are recorded', async () => {
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: [],
       isLoading: false,
       error: null,
@@ -100,7 +137,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
@@ -128,7 +165,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
@@ -137,7 +174,7 @@ describe('ImmunizationsDetailedSummary', () => {
   });
 
   it('displays immunization records in a table when data is available', async () => {
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: mockImmunizationData,
       isLoading: false,
       error: null,
@@ -145,7 +182,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
     expect(screen.getByRole('heading', { name: /immunizations/i })).toBeInTheDocument();
@@ -157,7 +194,7 @@ describe('ImmunizationsDetailedSummary', () => {
   });
 
   it('shows loading indicator when data is loading', async () => {
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: null,
       isLoading: true,
       error: null,
@@ -165,7 +202,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     expect(screen.getByRole('progressbar')).toBeInTheDocument();
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
@@ -173,16 +210,9 @@ describe('ImmunizationsDetailedSummary', () => {
   });
 
   it('opens immunization form when add button is clicked during an active visit', async () => {
-    mockUsePatientChartStore.mockReturnValue({
-      patientUuid: 'patient-123',
-      patient: null,
-      activeVisit: mockCurrentVisit,
-      setPatient: vi.fn(),
-      setActiveVisit: vi.fn(),
-    });
+    setChartPatientState(mockPatient.id, mockCurrentVisit);
 
     const user = userEvent.setup();
-    const mockLaunchStartVisitPrompt = vi.fn();
     mockUseVisit.mockReturnValue({ currentVisit: { uuid: 'visit-uuid' } } as VisitReturnType);
     mockUseImmunizations.mockReturnValue({
       data: mockImmunizationData,
@@ -192,30 +222,31 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(
-      <ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={mockLaunchStartVisitPrompt} />,
-    );
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
     const addButton = screen.getByTestId('add-immunizations-button');
     await user.click(addButton);
 
-    expect(mockLaunchWorkspace).toHaveBeenCalledWith('immunization-form-workspace');
-    expect(mockLaunchStartVisitPrompt).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+        'immunization-form-workspace',
+        undefined,
+        expect.objectContaining({
+          patientUuid: mockPatient.id,
+          visitContext: mockCurrentVisit,
+        }),
+        undefined,
+      ),
+    );
+    expect(mockShowModal).not.toHaveBeenCalled();
   });
 
   it('prompts to start visit when add button is clicked without an active visit', async () => {
     const user = userEvent.setup();
-    const mockLaunchStartVisitPrompt = vi.fn();
-    mockUsePatientChartStore.mockReturnValue({
-      patientUuid: mockPatient.id,
-      patient: mockPatient,
-      activeVisit: null,
-      setPatient: vi.fn(),
-      setActiveVisit: vi.fn(),
-    });
-    mockUseImmunizations.mockReturnValueOnce({
+    setChartPatientState(mockPatient.id, null);
+    mockUseImmunizations.mockReturnValue({
       data: mockImmunizationData,
       isLoading: false,
       error: null,
@@ -223,16 +254,19 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(
-      <ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={mockLaunchStartVisitPrompt} />,
-    );
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
     const addButton = screen.getByTestId('add-immunizations-button');
     await user.click(addButton);
 
-    expect(mockLaunchStartVisitPrompt).toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockShowModal).toHaveBeenCalledWith(
+        'start-visit-dialog',
+        expect.objectContaining({ patientUuid: mockPatient.id }),
+      ),
+    );
     expect(mockLaunchWorkspace).not.toHaveBeenCalled();
   });
 
@@ -274,7 +308,7 @@ describe('ImmunizationsDetailedSummary', () => {
       },
     ];
 
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: immunizationsWithDifferentDates,
       isLoading: false,
       error: null,
@@ -282,7 +316,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
@@ -310,7 +344,7 @@ describe('ImmunizationsDetailedSummary', () => {
       ],
     }));
 
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: largeImmunizationDataset,
       isLoading: false,
       error: null,
@@ -318,7 +352,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
@@ -349,7 +383,7 @@ describe('ImmunizationsDetailedSummary', () => {
       },
     ];
 
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: immunizationWithSequence,
       isLoading: false,
       error: null,
@@ -357,7 +391,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
@@ -386,7 +420,7 @@ describe('ImmunizationsDetailedSummary', () => {
       },
     ];
 
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: immunizationWithSpecificDate,
       isLoading: false,
       error: null,
@@ -394,7 +428,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
@@ -410,7 +444,7 @@ describe('ImmunizationsDetailedSummary', () => {
       },
     ];
 
-    mockUseImmunizations.mockReturnValueOnce({
+    mockUseImmunizations.mockReturnValue({
       data: immunizationWithoutDoses,
       isLoading: false,
       error: null,
@@ -418,7 +452,7 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={vi.fn()} />);
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
 
     await waitForLoadingToFinish();
 
@@ -429,14 +463,7 @@ describe('ImmunizationsDetailedSummary', () => {
 
   it('passes initialImmunization to launchWorkspace2 when clicking + or Edit with an active visit', async () => {
     const user = userEvent.setup();
-    const mockLaunchStartVisitPrompt = vi.fn();
-    mockUsePatientChartStore.mockReturnValue({
-      patientUuid: mockPatient.id,
-      patient: mockPatient,
-      activeVisit: mockCurrentVisit,
-      setPatient: vi.fn(),
-      setActiveVisit: vi.fn(),
-    });
+    setChartPatientState(mockPatient.id, mockCurrentVisit);
     mockUseImmunizations.mockReturnValue({
       data: mockImmunizationData,
       isLoading: false,
@@ -445,28 +472,36 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    renderWithSwr(
-      <ImmunizationsDetailedSummary patientUuid={mockPatient.id} launchStartVisitPrompt={mockLaunchStartVisitPrompt} />,
-    );
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
     await waitForLoadingToFinish();
 
     const row = screen.getByRole('row', { name: /Polio/i });
     const plusButton = within(row).getAllByRole('button').at(-1);
     await user.click(plusButton);
 
-    expect(mockLaunchWorkspace).toHaveBeenCalledWith('immunization-form-workspace', {
-      initialImmunization: {
-        vaccineUuid: 'polio-uuid',
-        immunizationId: null,
-        vaccinationDate: null,
-        doseNumber: 0,
-        nextDoseDate: null,
-        note: '',
-        expirationDate: null,
-        lotNumber: null,
-        manufacturer: null,
-      },
-    });
+    await waitFor(() =>
+      expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+        'immunization-form-workspace',
+        {
+          initialImmunization: {
+            vaccineUuid: 'polio-uuid',
+            immunizationId: null,
+            vaccinationDate: null,
+            doseNumber: 0,
+            nextDoseDate: null,
+            note: '',
+            expirationDate: null,
+            lotNumber: null,
+            manufacturer: null,
+          },
+        },
+        expect.objectContaining({
+          patientUuid: mockPatient.id,
+          visitContext: mockCurrentVisit,
+        }),
+        undefined,
+      ),
+    );
 
     mockLaunchWorkspace.mockClear();
 
@@ -476,33 +511,36 @@ describe('ImmunizationsDetailedSummary', () => {
     const editButton = await screen.findByRole('button', { name: /edit/i });
     await user.click(editButton);
 
-    expect(mockLaunchWorkspace).toHaveBeenCalledWith('immunization-form-workspace', {
-      initialImmunization: {
-        vaccineUuid: 'polio-uuid',
-        immunizationId: '1',
-        vaccinationDate: '2018-11-20T00:00:00.000Z',
-        doseNumber: 1,
-        nextDoseDate: '2019-11-20T00:00:00.000Z',
-        note: undefined,
-        expirationDate: '2025-11-20T00:00:00.000Z',
-        lotNumber: 'LOT123',
-        manufacturer: 'Test Manufacturer',
-        visitId: 'visit-uuid',
-      },
-    });
-    expect(mockLaunchStartVisitPrompt).not.toHaveBeenCalled();
+    await waitFor(() =>
+      expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+        'immunization-form-workspace',
+        {
+          initialImmunization: {
+            vaccineUuid: 'polio-uuid',
+            immunizationId: '1',
+            vaccinationDate: '2018-11-20T00:00:00.000Z',
+            doseNumber: 1,
+            nextDoseDate: '2019-11-20T00:00:00.000Z',
+            note: undefined,
+            expirationDate: '2025-11-20T00:00:00.000Z',
+            lotNumber: 'LOT123',
+            manufacturer: 'Test Manufacturer',
+            visitId: 'visit-uuid',
+          },
+        },
+        expect.objectContaining({
+          patientUuid: mockPatient.id,
+          visitContext: mockCurrentVisit,
+        }),
+        undefined,
+      ),
+    );
+    expect(mockShowModal).not.toHaveBeenCalled();
   });
 
-  it('does not leak immunization state across patients when start-visit prompt is triggered and cancelled', async () => {
+  it('opens the form after starting a new visit from Edit or + when there is no active visit', async () => {
     const user = userEvent.setup();
-    const mockLaunchStartVisitPromptA = vi.fn();
-    mockUsePatientChartStore.mockImplementation((patientUuid) => ({
-      patientUuid,
-      patient: mockPatient,
-      activeVisit: patientUuid === 'patient-b-uuid' ? mockCurrentVisit : null,
-      setPatient: vi.fn(),
-      setActiveVisit: vi.fn(),
-    }));
+    setChartPatientState(mockPatient.id, null);
     mockUseImmunizations.mockReturnValue({
       data: mockImmunizationData,
       isLoading: false,
@@ -511,35 +549,139 @@ describe('ImmunizationsDetailedSummary', () => {
       mutate: vi.fn(),
     });
 
-    const { rerender } = renderWithSwr(
-      <ImmunizationsDetailedSummary
-        patientUuid="patient-a-uuid"
-        launchStartVisitPrompt={mockLaunchStartVisitPromptA}
-      />,
-    );
+    renderWithSwr(<ImmunizationsDetailedSummary patientUuid={mockPatient.id} />);
     await waitForLoadingToFinish();
 
-    // Patient A has no active visit: clicking + prompts for a visit and does not launch or store form state
+    // 1) Click Edit without an active visit -> start-visit-dialog opens
     const row = screen.getByRole('row', { name: /Polio/i });
-    await user.click(within(row).getAllByRole('button').at(-1));
+    await user.click(within(row).getByRole('button', { name: /expand current row/i }));
+    await user.click(await screen.findByRole('button', { name: /edit/i }));
 
-    expect(mockLaunchStartVisitPromptA).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mockShowModal).toHaveBeenCalledWith('start-visit-dialog', expect.any(Object)));
     expect(mockLaunchWorkspace).not.toHaveBeenCalled();
 
-    // Switching to Patient B (who has an active visit) and clicking Add opens a blank form with no initialImmunization
-    const mockLaunchStartVisitPromptB = vi.fn();
-    rerender(
-      <ImmunizationsDetailedSummary
-        patientUuid="patient-b-uuid"
-        launchStartVisitPrompt={mockLaunchStartVisitPromptB}
-      />,
+    // Simulate user starting a new visit from the prompt -> Edit form opens automatically
+    const editModalProps = mockShowModal.mock.calls[0][1] as { onVisitStarted: () => void };
+    act(() => {
+      editModalProps.onVisitStarted();
+    });
+    setChartPatientState(mockPatient.id, mockCurrentVisit);
+
+    await waitFor(() => expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1));
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+      'immunization-form-workspace',
+      {
+        initialImmunization: expect.objectContaining({
+          immunizationId: '1',
+          visitId: 'visit-uuid',
+          vaccineUuid: 'polio-uuid',
+        }),
+      },
+      expect.objectContaining({
+        patientUuid: mockPatient.id,
+        visitContext: mockCurrentVisit,
+      }),
+      undefined,
     );
+
+    // 2) Same flow for row + button when there is no active visit
+    mockShowModal.mockClear();
+    mockLaunchWorkspace.mockClear();
+    setChartPatientState(mockPatient.id, null);
+
+    await user.click(within(row).getAllByRole('button').at(-1));
+
+    await waitFor(() => expect(mockShowModal).toHaveBeenCalledWith('start-visit-dialog', expect.any(Object)));
+    expect(mockLaunchWorkspace).not.toHaveBeenCalled();
+
+    const plusModalProps = mockShowModal.mock.calls[0][1] as { onVisitStarted: () => void };
+    act(() => {
+      plusModalProps.onVisitStarted();
+    });
+    setChartPatientState(mockPatient.id, mockCurrentVisit);
+
+    await waitFor(() => expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1));
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+      'immunization-form-workspace',
+      {
+        initialImmunization: expect.objectContaining({
+          vaccineUuid: 'polio-uuid',
+          immunizationId: null,
+        }),
+      },
+      expect.objectContaining({
+        patientUuid: mockPatient.id,
+        visitContext: mockCurrentVisit,
+      }),
+      undefined,
+    );
+  });
+
+  it('opens a blank form for the second patient after a cancelled Edit on a patient without an active visit', async () => {
+    const user = userEvent.setup();
+    setChartPatientState('patient-a-uuid', null);
+    mockUseImmunizations.mockReturnValue({
+      data: mockImmunizationData,
+      isLoading: false,
+      error: null,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+
+    const { rerender } = renderWithSwr(<ImmunizationsDetailedSummary patientUuid="patient-a-uuid" />);
+    await waitForLoadingToFinish();
+
+    // Expand Patient A's row and click Edit without an active visit, then cancel the prompt
+    const row = screen.getByRole('row', { name: /Polio/i });
+    await user.click(within(row).getByRole('button', { name: /expand current row/i }));
+    await user.click(await screen.findByRole('button', { name: /edit/i }));
+
+    await waitFor(() => expect(mockShowModal).toHaveBeenCalledWith('start-visit-dialog', expect.any(Object)));
+    const modalProps = mockShowModal.mock.calls[0][1] as { onCancel: () => void };
+    act(() => {
+      modalProps.onCancel();
+    });
+    expect(mockLaunchWorkspace).not.toHaveBeenCalled();
+
+    // Switch to Patient B (who has an active visit) and click Add
+    setChartPatientState('patient-b-uuid', mockCurrentVisit);
+    rerender(<ImmunizationsDetailedSummary patientUuid="patient-b-uuid" />);
     await waitForLoadingToFinish();
 
     await user.click(screen.getByTestId('add-immunizations-button'));
 
-    expect(mockLaunchStartVisitPromptB).not.toHaveBeenCalled();
-    expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1);
-    expect(mockLaunchWorkspace).toHaveBeenCalledWith('immunization-form-workspace');
+    await waitFor(() => expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1));
+    const [, launchedWorkspaceProps] = mockLaunchWorkspace.mock.calls[0];
+    expect(launchedWorkspaceProps).toBeUndefined();
+
+    // Render the launched ImmunizationsForm for Patient B and verify fields are empty (not Patient A's Edit data)
+    const patientB = { ...mockPatient, id: 'patient-b-uuid' };
+    renderWithSwr(
+      <ImmunizationsForm
+        closeWorkspace={vi.fn()}
+        workspaceName="immunization-form-workspace"
+        launchChildWorkspace={vi.fn()}
+        workspaceProps={(launchedWorkspaceProps ?? {}) as ImmunizationsFormProps}
+        windowProps={{}}
+        windowName="immunization-form-window"
+        isRootWorkspace
+        showActionMenu
+        groupProps={{
+          patientUuid: 'patient-b-uuid',
+          patient: patientB,
+          activeVisit: mockCurrentVisit,
+          showPatientBanner: 'tabletOnly',
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('heading', { name: 'Immunization' })).toBeInTheDocument();
+    expect(screen.queryByText('Edit immunization')).not.toBeInTheDocument();
+    const vaccineCombobox = screen.getByRole('combobox', { name: /Immunization/i });
+    expect(vaccineCombobox).toBeEnabled();
+    expect(vaccineCombobox).toHaveTextContent(/Select immunization/i);
+    expect(screen.getByRole('textbox', { name: /Lot number/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /Manufacturer/i })).toHaveValue('');
+    expect(screen.getByRole('textbox', { name: /note/i })).toHaveValue('');
   });
 });
