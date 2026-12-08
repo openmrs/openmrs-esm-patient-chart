@@ -312,7 +312,7 @@ const MedicationsDetailsTable: React.FC<MedicationsDetailsTableProps> = ({
         >
           {({ rows, headers, getTableProps, getHeaderProps, getRowProps }) => (
             <TableContainer>
-              <Table aria-label="medications" className={styles.table} {...getTableProps()}>
+              <Table aria-label={t('Medications', 'Medications')} className={styles.table} {...getTableProps()}>
                 <TableHead>
                   <TableRow>
                     {headers.map((header) => (
