@@ -37,6 +37,7 @@ const createSchema = (formContext: 'creating' | 'editing', t: TFunction) => {
     clinicalStatus: clinicalStatusValidation,
     conditionName: z.string(),
     conditionUuid: conditionUuidValidation,
+    note: z.string().optional(),
     onsetDateTime: z
       .date()
       .nullable()
@@ -64,6 +65,7 @@ const ConditionsForm: React.FC<PatientWorkspace2DefinitionProps<ConditionFormPro
   const isEditing = formContext === 'editing';
 
   const matchingCondition = conditions?.find((c) => c?.id === condition?.id);
+  const existingCondition = matchingCondition ?? condition;
 
   const getErrorSubtitle = (error: unknown) =>
     extractErrorMessage(
@@ -78,11 +80,12 @@ const ConditionsForm: React.FC<PatientWorkspace2DefinitionProps<ConditionFormPro
 
   const defaultValues = {
     abatementDateTime:
-      isEditing && matchingCondition?.abatementDateTime ? new Date(matchingCondition?.abatementDateTime) : null,
+      isEditing && existingCondition?.abatementDateTime ? new Date(existingCondition.abatementDateTime) : null,
     conditionName: '',
     conditionUuid: '',
-    clinicalStatus: isEditing ? matchingCondition?.clinicalStatus?.toLowerCase() ?? '' : 'active',
-    onsetDateTime: isEditing && matchingCondition?.onsetDateTime ? new Date(matchingCondition?.onsetDateTime) : null,
+    clinicalStatus: isEditing ? existingCondition?.clinicalStatus?.toLowerCase() ?? '' : 'active',
+    note: isEditing ? existingCondition?.note ?? '' : '',
+    onsetDateTime: isEditing && existingCondition?.onsetDateTime ? new Date(existingCondition.onsetDateTime) : null,
   };
 
   const methods = useForm<ConditionsFormSchema>({

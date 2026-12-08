@@ -14,6 +14,7 @@ import {
   RadioButtonGroup,
   Search,
   Stack,
+  TextArea,
   Tile,
 } from '@carbon/react';
 import { WarningFilled } from '@carbon/react/icons';
@@ -132,6 +133,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
       conceptId: selectedCondition?.uuid,
       display: selectedCondition?.display,
       abatementDateTime: getValues('abatementDateTime') ? dayjs(getValues('abatementDateTime')).format() : null,
+      note: getValues('note'),
       onsetDateTime: getValues('onsetDateTime') ? dayjs(getValues('onsetDateTime')).format() : null,
       patientId: patientUuid,
       userId: session?.user?.uuid,
@@ -168,13 +170,14 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
   const handleUpdate = useCallback(async () => {
     const payload: FormFields = {
       clinicalStatus: isEditing ? getValues('clinicalStatus') : editableClinicalStatus,
-      conceptId: matchingCondition?.conceptId,
+      conceptId: matchingCondition?.conceptId ?? conditionToEdit?.conceptId,
       display: displayName,
       abatementDateTime: isEditing
         ? getValues('abatementDateTime')
           ? dayjs(getValues('abatementDateTime')).format()
           : editableAbatementDateTime
         : null,
+      note: getValues('note'),
       onsetDateTime: getValues('onsetDateTime') ? dayjs(getValues('onsetDateTime')).format() : null,
       patientId: patientUuid,
       userId: session?.user?.uuid,
@@ -204,6 +207,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
     isEditing,
     getValues,
     matchingCondition?.conceptId,
+    conditionToEdit?.conceptId,
     mutate,
     patientUuid,
     session?.user?.uuid,
@@ -418,6 +422,25 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
             />
           </FormGroup>
         )}
+        <FormGroup legendText="">
+          <Controller
+            name="note"
+            control={control}
+            render={({ field: { onBlur, onChange, value } }) => (
+              <ResponsiveWrapper>
+                <TextArea
+                  id="note"
+                  labelText={t('note', 'Note')}
+                  onBlur={onBlur}
+                  onChange={onChange}
+                  placeholder={t('enterConditionNote', 'Type any additional notes here')}
+                  rows={3}
+                  value={value ?? ''}
+                />
+              </ResponsiveWrapper>
+            )}
+          />
+        </FormGroup>
       </Stack>
     </div>
   );
