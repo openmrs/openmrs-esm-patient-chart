@@ -16,7 +16,15 @@ import {
   TableRow,
   Tile,
 } from '@carbon/react';
-import { AddIcon, formatDate, launchWorkspace2, parseDate, useLayoutType } from '@openmrs/esm-framework';
+import {
+  AddIcon,
+  formatDate,
+  launchWorkspace2,
+  parseDate,
+  useLayoutType,
+  userHasAccess,
+  useSession,
+} from '@openmrs/esm-framework';
 import { CardHeader, EmptyState, ErrorState } from '@openmrs/esm-patient-common-lib';
 import { ConditionsActionMenu } from './conditions-action-menu.component';
 import {
@@ -30,6 +38,8 @@ import {
 import styles from './conditions-detailed-summary.scss';
 
 function ConditionsDetailedSummary({ patient }) {
+  const session = useSession();
+  const canEditConditions = !!session?.user && userHasAccess('Edit Conditions', session.user);
   const { t } = useTranslation();
   const displayText = t('conditions_lower', 'conditions');
   const headerTitle = t('conditions', 'Conditions');
@@ -134,15 +144,19 @@ function ConditionsDetailedSummary({ patient }) {
                 size={isTablet ? 'lg' : 'sm'}
               />
             </div>
-            <div className={styles.divider}>|</div>
-            <Button
-              kind="ghost"
-              renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
-              iconDescription="Add conditions"
-              onClick={launchConditionsForm}
-            >
-              {t('add', 'Add')}
-            </Button>
+            {canEditConditions && (
+              <>
+                <div className={styles.divider}>|</div>
+                <Button
+                  kind="ghost"
+                  renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
+                  iconDescription="Add conditions"
+                  onClick={launchConditionsForm}
+                >
+                  {t('add', 'Add')}
+                </Button>
+              </>
+            )}
           </div>
         </CardHeader>
         <DataTable
@@ -212,7 +226,13 @@ function ConditionsDetailedSummary({ patient }) {
       </div>
     );
   }
-  return <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchConditionsForm} />;
+  return (
+    <EmptyState
+      displayText={displayText}
+      headerTitle={headerTitle}
+      launchForm={canEditConditions ? launchConditionsForm : undefined}
+    />
+  );
 }
 
 export default ConditionsDetailedSummary;
