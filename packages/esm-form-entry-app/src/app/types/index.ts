@@ -153,6 +153,15 @@ export interface FormSchema {
    * Added by the o3forms module, so it is not present on every schema.
    */
   conceptReferences?: Record<string, { uuid?: string | null; display?: string | null }>;
+  /**
+   * Concepts (UUIDs or references such as `CIEL:856`) whose latest observation should always be
+   * fetched into the `recentObs` data source, even when no question in the form captures them.
+   *
+   * Use this to let `hide` / `disable` / `calculate` expressions depend on a prior observation
+   * without having to add a hidden helper question just to trigger the fetch. The values land in
+   * the `rawPrevObs` data source (`{ obs: [{ concept: { uuid }, value }] }`) on form load.
+   */
+  dependentObsConcepts?: Array<string>;
 }
 
 export interface FormMetadataObject {

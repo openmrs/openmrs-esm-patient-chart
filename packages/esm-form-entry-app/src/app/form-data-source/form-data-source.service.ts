@@ -9,6 +9,7 @@ import { ProviderResourceService } from '../openmrs-api/provider-resource.servic
 import { LocationResourceService } from '../openmrs-api/location-resource.service';
 import { ConceptResourceService } from '../openmrs-api/concept-resource.service';
 import { LocalStorageService } from '../local-storage/local-storage.service';
+import { resolveConceptUuid } from '../form-schema/concept-reference-ranges';
 import type {
   Concept,
   ConceptMapping,
@@ -123,7 +124,17 @@ export class FormDataSourceService {
 
   private getMostRecentObsDataSource(formSchema: FormSchema) {
     const conceptIdentifiers: Set<string> = new Set();
-    for (const page of formSchema.pages) {
+
+    // Form-level dependent concepts: fetched even when no question captures them, so expressions
+    // can depend on a prior observation that is not part of the form.
+    for (const concept of formSchema.dependentObsConcepts ?? []) {
+      const uuid = resolveConceptUuid(formSchema, concept);
+      if (uuid) {
+        conceptIdentifiers.add(uuid);
+      }
+    }
+
+    for (const page of formSchema.pages ?? []) {
       for (const section of page.sections) {
         this.extractMostRecentObsConceptIds(section.questions, conceptIdentifiers);
       }
