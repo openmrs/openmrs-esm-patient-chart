@@ -116,6 +116,21 @@ describe('flags list', () => {
     expect(screen.queryByRole('button', { name: /edit flags/i })).not.toBeInTheDocument();
   });
 
+  it('hides the Edit button when no flag matches filterByTags', () => {
+    mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(configSchema));
+    mockUsePatientFlags.mockReturnValue({
+      error: null,
+      flags: mockPatientFlags.map((flag) => ({ ...flag, voided: true })) as FlagWithPriority[],
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+
+    render(<FlagsList patientUuid={mockPatient.id} filterByTags={['flag type - Lab']} />);
+
+    expect(screen.queryByRole('button', { name: /edit flags/i })).not.toBeInTheDocument();
+  });
+
   it('filters flags by tag display name when filterByTags is provided', () => {
     mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(configSchema));
     mockUsePatientFlags.mockReturnValue({

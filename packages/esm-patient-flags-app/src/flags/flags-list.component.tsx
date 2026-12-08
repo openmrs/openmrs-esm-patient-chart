@@ -21,7 +21,7 @@ const FlagsList: React.FC<FlagsListProps> = ({ patientUuid, filterByTags = [] })
     if (filterByTags.length === 0) {
       return flags;
     }
-    // Check if flag has at least one of the specified tags (by uuid or display name)
+    // Check if flag has at least one of the specified tags (by display name)
     return flags.filter((flag) => flag.tags?.some((tag) => filterByTags.includes(tag.display)));
   }, [flags, filterByTags]);
 
