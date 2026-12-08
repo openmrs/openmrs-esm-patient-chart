@@ -52,7 +52,7 @@ describe('conditions.resource', () => {
     }
   });
 
-  it('sends FHIR note annotation array when updating a condition with a note and omits it when cleared', async () => {
+  it('sends FHIR note annotation array when updating a condition and sends a clearing annotation when emptied', async () => {
     mockOpenmrsFetch.mockResolvedValue({ status: 200 } as FetchResponse);
 
     await updateCondition('condition-1', {
@@ -77,8 +77,69 @@ describe('conditions.resource', () => {
       note: '',
     });
 
-    const secondCallBody = mockOpenmrsFetch.mock.calls[1][1].body;
-    expect(secondCallBody).not.toHaveProperty('note');
+    const secondCallBody = mockOpenmrsFetch.mock.calls[1][1].body as { note?: Array<{ text?: string; time?: string }> };
+    expect(secondCallBody.note).toEqual([{ time: expect.any(String) }]);
+    expect(secondCallBody.note[0]).not.toHaveProperty('text');
+
+    await updateCondition('condition-1', {
+      ...baseFormFields,
+      note: '   ',
+    });
+
+    const thirdCallBody = mockOpenmrsFetch.mock.calls[2][1].body as { note?: Array<{ text?: string; time?: string }> };
+    expect(thirdCallBody.note).toEqual([{ time: expect.any(String) }]);
+    expect(thirdCallBody.note[0]).not.toHaveProperty('text');
+  });
+
+  it('persists cleared note as undefined when reloading conditions after an update', async () => {
+    let storedCondition: (typeof mockFhirConditionsResponse.entry)[number]['resource'] & {
+      note?: Array<{ text?: string; time?: string }>;
+    } = {
+      ...mockFhirConditionsResponse.entry[0].resource,
+      note: [{ text: 'Note to be cleared' }],
+    };
+
+    mockOpenmrsFetch.mockImplementation((_url, options) => {
+      if (options?.method === 'PUT') {
+        const body = options.body as { note?: Array<{ text?: string; time?: string }> };
+        const hasClearingNote = body.note?.length && !body.note[0]?.text;
+        storedCondition = {
+          ...storedCondition,
+          ...(hasClearingNote ? { note: undefined } : { note: body.note }),
+        };
+        return Promise.resolve({ status: 200, data: storedCondition } as FetchResponse);
+      }
+
+      return Promise.resolve({
+        data: {
+          ...mockFhirConditionsResponse,
+          total: 1,
+          entry: [{ resource: storedCondition }],
+        },
+      } as FetchResponse);
+    });
+
+    await updateCondition(storedCondition.id, {
+      ...baseFormFields,
+      note: '',
+    });
+
+    let hookResult: ReturnType<typeof useConditions>;
+    renderWithSwr(
+      (() => {
+        const TestComponent = () => {
+          hookResult = useConditions(mockPatient.id);
+          return null;
+        };
+        return <TestComponent />;
+      })(),
+    );
+
+    await waitFor(() => {
+      expect(hookResult.conditions).toHaveLength(1);
+    });
+
+    expect(hookResult.conditions[0].note).toBeUndefined();
   });
 
   it('maps FHIR Condition.note annotations onto formatted Condition objects', async () => {

@@ -18,6 +18,7 @@ export interface FHIRConditionResponse {
 
 export interface Annotation {
   text?: string;
+  time?: string;
 }
 
 export interface FHIRCondition {
@@ -116,9 +117,7 @@ type CreatePayload = {
     reference: string;
   };
   abatementDateTime?: string;
-  note?: Array<{
-    text: string;
-  }>;
+  note?: Array<Annotation>;
 };
 
 type EditPayload = CreatePayload & {
@@ -197,8 +196,13 @@ function mapConditionProperties(condition: FHIRCondition): Condition {
   };
 }
 
-function buildConditionPayload(payload: FormFields): CreatePayload {
+function buildConditionPayload(payload: FormFields, isUpdating = false): CreatePayload {
   const trimmedNote = payload.note?.trim();
+  const recordedDate = new Date().toISOString();
+  // OpenMRS FHIR2 ConditionTranslatorImpl only updates additionalDetail when condition.hasNote() is true,
+  // and HAPI FHIR treats an Annotation with empty/blank text alone as empty. Including `time` makes
+  // hasNote() true while leaving getText() null so clearing a saved note persists as additionalDetail = null.
+  const note = trimmedNote ? [{ text: trimmedNote }] : isUpdating ? [{ time: recordedDate }] : undefined;
 
   return {
     clinicalStatus: {
@@ -222,12 +226,12 @@ function buildConditionPayload(payload: FormFields): CreatePayload {
     recorder: {
       reference: `Practitioner/${payload.userId}`,
     },
-    recordedDate: new Date().toISOString(),
+    recordedDate,
     resourceType: 'Condition',
     subject: {
       reference: `Patient/${payload.patientId}`,
     },
-    ...(trimmedNote ? { note: [{ text: trimmedNote }] } : {}),
+    ...(note ? { note } : {}),
   };
 }
 
@@ -252,7 +256,7 @@ export async function updateCondition(conditionId: string, payload: FormFields) 
   const url = `${fhirBaseUrl}/Condition/${conditionId}`;
 
   const completePayload: EditPayload = {
-    ...buildConditionPayload(payload),
+    ...buildConditionPayload(payload, true),
     id: conditionId,
   };
 

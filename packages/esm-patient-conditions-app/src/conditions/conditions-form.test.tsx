@@ -563,7 +563,20 @@ describe('Conditions form', () => {
 
   it('allows clearing an existing note when editing a condition', async () => {
     const user = userEvent.setup();
+    const mockMutate = vi.fn().mockResolvedValue(undefined);
 
+    mockUseConditions.mockReturnValue({
+      conditions: [
+        {
+          ...conditionToEdit,
+          note: 'Note to be removed',
+        },
+      ],
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: mockMutate,
+    });
     mockUpdateCondition.mockClear();
     mockUpdateCondition.mockResolvedValue({ status: 200 } as unknown as FetchResponse);
 
@@ -585,9 +598,12 @@ describe('Conditions form', () => {
       expect(mockUpdateCondition).toHaveBeenCalledWith(
         conditionToEdit.id,
         expect.objectContaining({
+          conceptId: conditionToEdit.conceptId,
+          display: conditionToEdit.display,
           note: '',
         }),
       );
+      expect(mockMutate).toHaveBeenCalled();
     });
   });
 });
