@@ -5520,6 +5520,7 @@ __metadata:
     "@openmrs/ngx-file-uploader": "npm:next"
     "@openmrs/ngx-formentry": "npm:next"
     "@schematics/angular": "npm:^20.3.26"
+    "@types/fhir": "npm:^0.0.31"
     "@types/jasmine": "npm:^5.1.8"
     "@types/node": "npm:^22.15.30"
     "@types/webpack-env": "npm:^1.18.8"
