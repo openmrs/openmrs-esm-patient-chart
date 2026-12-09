@@ -13,7 +13,6 @@ import pastVisitsOverviewComponent from './visit/visits-widget/visit-detail-over
 import patientChartPageComponent from './root.component';
 import patientDetailsTileComponent from './patient-details-tile/patient-details-tile.component';
 import startVisitActionButtonComponent from './actions-buttons/start-visit.component';
-import startVisitActionButtonOnPatientSearch from './visit/start-visit-button.component';
 import stopVisitActionButtonComponent from './actions-buttons/stop-visit.component';
 import visitAttributeTagsComponent from './patient-banner-tags/visit-attribute-tags.extension';
 
@@ -63,11 +62,6 @@ export const stopVisitActionButton = getSyncLifecycle(stopVisitActionButtonCompo
 
 export const deleteVisitActionMenuButton = getSyncLifecycle(deleteVisitActionButtonComponent, {
   featureName: 'patient-action-delete-visit',
-  moduleName,
-});
-
-export const startVisitPatientSearchActionButton = getSyncLifecycle(startVisitActionButtonOnPatientSearch, {
-  featureName: 'patient-search-action-start-visit',
   moduleName,
 });
 
