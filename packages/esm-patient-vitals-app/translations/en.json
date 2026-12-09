@@ -64,6 +64,8 @@
   "temperatureAbbreviated": "Temp",
   "unknown": "Unknown",
   "validationInputError": "Value must be between {{min}} and {{max}}",
+  "validationInputErrorMax": "Value must be at most {{max}}",
+  "validationInputErrorMin": "Value must be at least {{min}}",
   "viewNormalRanges": "View normal ranges",
   "vitals": "Vitals",
   "Vitals & Biometrics": "Vitals & Biometrics",
