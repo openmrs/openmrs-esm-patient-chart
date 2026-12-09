@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import useSWR, { useSWRConfig } from 'swr';
 import {
@@ -33,7 +33,8 @@ export interface FormEntryProps {
   visitContext;
   additionalProps?: Record<string, any>;
   closeWorkspace: Workspace2DefinitionProps['closeWorkspace'];
-  handlePostResponse?: (encounter: Encounter) => void;
+  /** Called after the form is saved. The encounter is not known for legacy HTML forms */
+  handlePostResponse?: (encounter?: Encounter) => void;
   showBackButton?: boolean;
   hideControls?: boolean;
   hidePatientBanner?: boolean;
@@ -151,6 +152,14 @@ const FormEntry: React.FC<FormEntryProps> = ({
     ],
   ) satisfies FormRendererProps;
 
+  // The form engine calls `handlePostResponse` itself after saving, but legacy HTML forms only tell us to close
+  // the workspace, so it is called here for them. Not part of `state`, or it would run twice for the other forms.
+  const { closeWorkspaceWithSavedChanges } = state;
+  const onHtmlFormSaved = useCallback(() => {
+    handlePostResponse?.();
+    return closeWorkspaceWithSavedChanges();
+  }, [handlePostResponse, closeWorkspaceWithSavedChanges]);
+
   const htmlFormEntryUrl = useMemo(() => {
     if (!htmlForm) {
       return null;
@@ -191,10 +200,7 @@ const FormEntry: React.FC<FormEntryProps> = ({
         )}
         {showFormAndLoadedData &&
           (isHtmlForm ? (
-            <HtmlFormEntryWrapper
-              src={htmlFormEntryUrl}
-              closeWorkspaceWithSavedChanges={state.closeWorkspaceWithSavedChanges}
-            />
+            <HtmlFormEntryWrapper src={htmlFormEntryUrl} closeWorkspaceWithSavedChanges={onHtmlFormSaved} />
           ) : (
             <ExtensionSlot key={state.formUuid} name="form-widget-slot" state={state} />
           ))}

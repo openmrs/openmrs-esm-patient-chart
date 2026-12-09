@@ -27,9 +27,14 @@ const VisitContextInfo: React.FC<VisitContextInfoProps> = ({ visit }) => {
               toDate: formatDate(parseDate(visit.stopDatetime), { time: false }),
             })}
       </span>
-      <span className={styles.separator}>&middot;</span>
-      <Building />
-      <span className={styles.visitLocation}>{visit.location.display}</span>
+      {/* A visit can be saved without a location */}
+      {visit.location?.display && (
+        <>
+          <span className={styles.separator}>&middot;</span>
+          <Building />
+          <span className={styles.visitLocation}>{visit.location.display}</span>
+        </>
+      )}
     </div>
   );
 };

@@ -12,6 +12,7 @@ const EncounterVitals: React.FC<EncounterWorkspaceSlotState> = ({
   encounterType,
   onEncounterSaved,
   windowProps,
+  groupProps,
   onWindowChanged,
 }) => {
   const { vitals } = useConfig<ConfigObject>();
@@ -33,6 +34,7 @@ const EncounterVitals: React.FC<EncounterWorkspaceSlotState> = ({
         onEncounterSaved,
       }}
       windowProps={windowProps}
+      groupProps={groupProps}
       onWindowChanged={onWindowChanged}
     />
   );

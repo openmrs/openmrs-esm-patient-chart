@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import {
   type Encounter,
   ExtensionSlot,
@@ -10,6 +11,7 @@ import {
 import {
   encounterWorkspaceSlotName,
   type EncounterWorkspaceSlotState,
+  type PatientBannerGroupProps,
   type PatientWorkspaceWindowProps,
 } from '@openmrs/esm-patient-common-lib';
 import VisitContextHeader from '../visit/visits-widget/visit-context/visit-context-header.extension';
@@ -27,8 +29,15 @@ interface WindowProps extends PatientWorkspaceWindowProps {
  * Workspace to create or edit an encounter. The actual content is contributed by the apps that own
  * each kind of encounter, through extensions in the encounter workspace slot.
  */
-const EncounterWorkspace: React.FC<Workspace2DefinitionProps<{}, WindowProps, {}>> = ({
-  windowProps: {
+const EncounterWorkspace: React.FC<Workspace2DefinitionProps<{}, WindowProps, PatientBannerGroupProps>> = ({
+  windowProps,
+  groupProps,
+  closeWorkspace,
+}) => {
+  const { t } = useTranslation();
+  // Launching the workspace without window props, such as from its action button while no encounter is
+  // open, leaves them null
+  const {
     patient,
     patientUuid,
     visitContext,
@@ -36,9 +45,7 @@ const EncounterWorkspace: React.FC<Workspace2DefinitionProps<{}, WindowProps, {}
     encounterType: windowEncounterType,
     onEncounterSaved,
     additionalProps,
-  },
-  closeWorkspace,
-}) => {
+  }: Partial<WindowProps> = windowProps ?? {};
   const { workspaceMeta } = useWorkspace2Context();
   const workspaceType = workspaceMeta?.type as string | undefined;
 
@@ -57,6 +64,10 @@ const EncounterWorkspace: React.FC<Workspace2DefinitionProps<{}, WindowProps, {}
     [patient, patientUuid, visitContext],
   );
 
+  // Only the patient banner setting is handed down, since the hosted workspaces take everything else from the window props
+  const showPatientBanner = groupProps?.showPatientBanner;
+  const hostedGroupProps: PatientBannerGroupProps = useMemo(() => ({ showPatientBanner }), [showPatientBanner]);
+
   const encounterType = encounter?.encounterType ?? windowEncounterType;
 
   const slotState: EncounterWorkspaceSlotState = useMemo(
@@ -67,10 +78,21 @@ const EncounterWorkspace: React.FC<Workspace2DefinitionProps<{}, WindowProps, {}
       additionalProps,
       onEncounterSaved,
       windowProps: hostedWindowProps,
+      groupProps: hostedGroupProps,
       onWindowChanged: setExportedWorkspaceWindowInfo,
     }),
-    [workspaceType, encounter, encounterType, additionalProps, onEncounterSaved, hostedWindowProps],
+    [workspaceType, encounter, encounterType, additionalProps, onEncounterSaved, hostedWindowProps, hostedGroupProps],
   );
+
+  if (!patient || !patientUuid) {
+    return (
+      <Workspace2 title={t('encounter', 'Encounter')}>
+        <div className={styles.content}>
+          <p>{t('noEncounterOpen', 'No encounter is open')}</p>
+        </div>
+      </Workspace2>
+    );
+  }
 
   const isEditing = !!encounter;
 

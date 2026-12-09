@@ -42,6 +42,13 @@ describe('VisitContextHeader', () => {
     expect(screen.getByText(/Adding to/i)).toBeInTheDocument();
   });
 
+  it('should show a visit that has no location', () => {
+    render(<VisitContextHeader visitContext={{ ...mockCurrentVisit, location: null }} mode={'edit'} />);
+    expect(screen.getByText(/Editing/i)).toBeInTheDocument();
+    expect(screen.getByText(mockCurrentVisit.visitType.display)).toBeInTheDocument();
+    expect(screen.queryByText(mockCurrentVisit.location.display)).not.toBeInTheDocument();
+  });
+
   it('should indicate that an encounter is being edited in the visit it belongs to', () => {
     render(<VisitContextHeader visitContext={mockCurrentVisit} mode={'edit'} />);
     expect(screen.getByText(/Editing/i)).toBeInTheDocument();

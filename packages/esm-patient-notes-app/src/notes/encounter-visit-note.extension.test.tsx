@@ -86,4 +86,12 @@ describe('EncounterVisitNote', () => {
 
     expect(mockExportedWorkspace).not.toHaveBeenCalled();
   });
+
+  it('passes the group props on to the hosted workspace', () => {
+    const groupProps = { showPatientBanner: 'tabletOnly' as const };
+
+    renderExtension({ workspaceType: 'visit-note', groupProps });
+
+    expect(mockExportedWorkspace).toHaveBeenCalledWith(expect.objectContaining({ groupProps }), expect.anything());
+  });
 });

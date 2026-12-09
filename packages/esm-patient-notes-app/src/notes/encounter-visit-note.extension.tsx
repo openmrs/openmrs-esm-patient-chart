@@ -12,6 +12,7 @@ const EncounterVisitNote: React.FC<EncounterWorkspaceSlotState> = ({
   encounterType,
   onEncounterSaved,
   windowProps,
+  groupProps,
   onWindowChanged,
 }) => {
   const { visitNoteConfig } = useConfig<ConfigObject>();
@@ -33,6 +34,7 @@ const EncounterVisitNote: React.FC<EncounterWorkspaceSlotState> = ({
         onEncounterSaved,
       }}
       windowProps={windowProps}
+      groupProps={groupProps}
       onWindowChanged={onWindowChanged}
     />
   );

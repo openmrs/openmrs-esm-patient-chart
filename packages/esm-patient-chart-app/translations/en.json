@@ -118,6 +118,7 @@
   "noActiveVisitMessage": "active visit",
   "noActiveVisitNoRDEText": "You can't add data to the patient chart without an active visit. Would you like to start a new visit?",
   "noDiagnosesFound": "No diagnoses found",
+  "noEncounterOpen": "No encounter is open",
   "noEncountersToDisplay": "No encounters to display",
   "noMatchingCodedCausesOfDeath": "No matching coded causes of death",
   "nonCodedCauseOfDeath": "Non-coded cause of death",

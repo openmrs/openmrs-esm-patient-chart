@@ -26,7 +26,7 @@ function mockWorkspaceContext(workspaceMeta: Record<string, unknown>) {
   return { workspaceMeta } as unknown as ReturnType<typeof useWorkspace2Context>;
 }
 
-function renderEncounterWorkspace(windowProps: Record<string, unknown> = {}) {
+function renderEncounterWorkspace(windowProps: Record<string, unknown> = {}, groupProps: Record<string, unknown> = {}) {
   const props: any = {
     windowProps: {
       patient: mockPatient,
@@ -35,7 +35,7 @@ function renderEncounterWorkspace(windowProps: Record<string, unknown> = {}) {
       ...windowProps,
     },
     workspaceProps: {},
-    groupProps: {},
+    groupProps,
     closeWorkspace,
   };
   return render(<EncounterWorkspace {...props} />);
@@ -48,6 +48,7 @@ function getSlotState(): EncounterWorkspaceSlotState {
 describe('EncounterWorkspace', () => {
   beforeEach(() => {
     closeWorkspace.mockClear();
+    mockExtensionSlot.mockClear();
     mockUseWorkspace2Context.mockReturnValue(mockWorkspaceContext({}));
   });
 
@@ -91,6 +92,39 @@ describe('EncounterWorkspace', () => {
     renderEncounterWorkspace({ encounterType });
 
     expect(getSlotState().encounterType).toEqual(encounterType);
+  });
+
+  it("hands the group's patient banner setting to the hosted workspaces as group props", () => {
+    renderEncounterWorkspace({ encounter }, { showPatientBanner: 'tabletOnly', unrelated: 'ignored' });
+
+    expect(getSlotState().groupProps).toEqual({ showPatientBanner: 'tabletOnly' });
+  });
+
+  it('keeps the group props it hands to the hosted workspaces referentially stable across renders', () => {
+    const { rerender } = renderEncounterWorkspace({ encounter }, { showPatientBanner: 'tabletOnly' });
+    const firstGroupProps = getSlotState().groupProps;
+
+    rerender(
+      <EncounterWorkspace
+        {...({
+          windowProps: { patient: mockPatient, patientUuid: mockPatient.id, visitContext: mockCurrentVisit, encounter },
+          workspaceProps: {},
+          groupProps: { showPatientBanner: 'tabletOnly' },
+          closeWorkspace,
+        } as any)}
+      />,
+    );
+
+    expect(getSlotState().groupProps).toBe(firstGroupProps);
+  });
+
+  it('shows a message instead of failing when launched without window props', () => {
+    render(
+      <EncounterWorkspace {...({ windowProps: null, workspaceProps: {}, groupProps: {}, closeWorkspace } as any)} />,
+    );
+
+    expect(screen.getByText(/no encounter is open/i)).toBeInTheDocument();
+    expect(mockExtensionSlot).not.toHaveBeenCalled();
   });
 
   it('passes the workspace type from the workspace meta to the slot', () => {

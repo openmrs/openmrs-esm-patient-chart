@@ -63,4 +63,12 @@ describe('EncounterClinicalForm', () => {
 
     expect(mockExportedWorkspace).not.toHaveBeenCalled();
   });
+
+  it('passes the group props on to the hosted workspace', () => {
+    const groupProps = { showPatientBanner: 'tabletOnly' as const };
+
+    renderExtension({ encounter, workspaceType: 'clinical-form', groupProps });
+
+    expect(mockExportedWorkspace).toHaveBeenCalledWith(expect.objectContaining({ groupProps }), expect.anything());
+  });
 });

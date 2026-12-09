@@ -174,6 +174,12 @@ export type EncounterWorkspaceSlotState = {
   onEncounterSaved?: (encounter?: Encounter) => void;
   /** The patient and the visit of the encounter. Must be referentially stable, since `ExportedWorkspace` re-seeds when it changes */
   windowProps: PatientWorkspaceWindowProps;
+  /**
+   * The patient banner setting of the group the encounter workspace belongs to. Hosted workspaces decide
+   * whether to render their own patient banner from it, so it must reach them or the host's banner is duplicated.
+   * Must be referentially stable, like `windowProps`.
+   */
+  groupProps?: PatientBannerGroupProps;
   onWindowChanged: (windowInfo: ExportedWorkspaceWindowInfo) => void;
 };
 

@@ -11,6 +11,7 @@ const EncounterClinicalForm: React.FC<EncounterWorkspaceSlotState> = ({
   additionalProps,
   onEncounterSaved,
   windowProps,
+  groupProps,
   onWindowChanged,
 }) => {
   const matches = workspaceType ? workspaceType === 'clinical-form' : Boolean(encounter?.form);
@@ -29,6 +30,7 @@ const EncounterClinicalForm: React.FC<EncounterWorkspaceSlotState> = ({
         handlePostResponse: onEncounterSaved,
       }}
       windowProps={windowProps}
+      groupProps={groupProps}
       onWindowChanged={onWindowChanged}
     />
   );
