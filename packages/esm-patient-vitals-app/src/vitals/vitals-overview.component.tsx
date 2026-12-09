@@ -20,7 +20,6 @@ import {
   parseDate,
   useConfig,
   useLayoutType,
-  UserHasAccess,
   useSession,
   userHasAccess,
 } from '@openmrs/esm-framework';
@@ -37,7 +36,7 @@ const VitalsChart = lazy(loadVitalsChart);
 
 // A failed prefetch is ignored. Opening the chart view retries the import through React.lazy.
 const prefetchVitalsChart = () => {
-  loadVitalsChart().catch(() => { });
+  loadVitalsChart().catch(() => {});
 };
 
 interface VitalsOverviewProps {
@@ -64,8 +63,7 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
   const { conceptUnits } = useConceptUnits();
   const showPrintButton = config.vitals.showPrintButton && !chartView;
   const session = useSession();
-  const canRecordVitals =
-    userHasAccess('Add Encounters', session?.user) && userHasAccess('Add Observations', session?.user);
+  const canRecordVitals = userHasAccess(['Add Encounters', 'Add Observations'], session?.user);
 
   const patientDetails = useMemo(() => {
     const getGender = (gender: string): string => {
@@ -102,15 +100,14 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
       key: 'dateRender',
       header: t('dateAndTime', 'Date and time'),
       isSortable: true,
-      sortFunc: (valueA, valueB) => new Date(valueA.date).getTime() - new Date(valueB.date).getTime(),
+      sortValues: (row) => [new Date(row.date).getTime()],
     },
     {
       key: 'temperatureRender',
       conceptUuid: config.concepts.temperatureUuid,
       header: withUnit(t('temperatureAbbreviated', 'Temp'), conceptUnits.get(config.concepts.temperatureUuid) ?? ''),
       isSortable: true,
-      sortFunc: (valueA, valueB) =>
-        valueA.temperature && valueB.temperature ? valueA.temperature - valueB.temperature : 0,
+      sortValues: (row) => [row.temperature],
     },
     {
       key: 'bloodPressureRender',
@@ -119,19 +116,14 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
         conceptUnits.get(config.concepts.systolicBloodPressureUuid) ?? '',
       ),
       isSortable: true,
-      sortFunc: (valueA, valueB) =>
-        valueA.systolic && valueB.systolic && valueA.diastolic && valueB.diastolic
-          ? valueA.systolic !== valueB.systolic
-            ? valueA.systolic - valueB.systolic
-            : valueA.diastolic - valueB.diastolic
-          : 0,
+      sortValues: (row) => [row.systolic, row.diastolic],
     },
     {
       key: 'pulseRender',
       conceptUuid: config.concepts.pulseUuid,
       header: withUnit(t('pulse', 'Pulse'), conceptUnits.get(config.concepts.pulseUuid) ?? ''),
       isSortable: true,
-      sortFunc: (valueA, valueB) => (valueA.pulse && valueB.pulse ? valueA.pulse - valueB.pulse : 0),
+      sortValues: (row) => [row.pulse],
     },
     {
       key: 'respiratoryRateRender',
@@ -141,15 +133,14 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
         conceptUnits.get(config.concepts.respiratoryRateUuid) ?? '',
       ),
       isSortable: true,
-      sortFunc: (valueA, valueB) =>
-        valueA.respiratoryRate && valueB.respiratoryRate ? valueA.respiratoryRate - valueB.respiratoryRate : 0,
+      sortValues: (row) => [row.respiratoryRate],
     },
     {
       key: 'spo2Render',
       conceptUuid: config.concepts.oxygenSaturationUuid,
       header: withUnit(t('spo2', 'SpO2'), conceptUnits.get(config.concepts.oxygenSaturationUuid) ?? ''),
       isSortable: true,
-      sortFunc: (valueA, valueB) => (valueA.spo2 && valueB.spo2 ? valueA.spo2 - valueB.spo2 : 0),
+      sortValues: (row) => [row.spo2],
     },
   ];
 
@@ -183,10 +174,10 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
   }, [isPrinting]);
 
   const handlePrint = useReactToPrint({
-    content: () => contentToPrintRef.current,
+    contentRef: contentToPrintRef,
     documentTitle: `OpenMRS - ${patientDetails.name} - ${headerTitle}`,
-    onBeforeGetContent: () =>
-      new Promise((resolve) => {
+    onBeforePrint: () =>
+      new Promise<void>((resolve) => {
         if (patient && headerTitle) {
           onBeforeGetContentResolve.current = resolve;
           setIsPrinting(true);
@@ -202,7 +193,7 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
     <>
       {(() => {
         if (isLoading) {
-          return <DataTableSkeleton role="progressbar" compact={!isTablet} zebra />;
+          return <DataTableSkeleton role="progressbar" zebra />;
         }
 
         if (error) {
@@ -235,24 +226,23 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
                   </ContentSwitcher>
                   <>
                     {(showPrintButton || canRecordVitals) && <span className={styles.divider}>|</span>}
-
                     {showPrintButton && (
                       <Button
                         kind="ghost"
                         renderIcon={PrinterIcon}
-                        iconDescription="Add vitals"
+                        iconDescription={t('addVitals', 'Add vitals')}
                         className={styles.printButton}
+                        disabled={isPrinting}
                         onClick={handlePrint}
                       >
                         {t('print', 'Print')}
                       </Button>
                     )}
-
                     {canRecordVitals && (
                       <Button
                         kind="ghost"
                         renderIcon={AddIcon}
-                        iconDescription="Add vitals"
+                        iconDescription={t('addVitals', 'Add vitals')}
                         onClick={launchVitalsBiometricsForm}
                       >
                         {t('add', 'Add')}
@@ -292,7 +282,11 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
           );
         }
         return (
-          <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchVitalsBiometricsForm} />
+          <EmptyState
+            displayText={displayText}
+            headerTitle={headerTitle}
+            launchForm={canRecordVitals ? launchVitalsBiometricsForm : undefined}
+          />
         );
       })()}
     </>
