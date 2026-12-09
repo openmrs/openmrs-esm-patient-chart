@@ -36,7 +36,7 @@ const VitalsChart = lazy(loadVitalsChart);
 
 // A failed prefetch is ignored. Opening the chart view retries the import through React.lazy.
 const prefetchVitalsChart = () => {
-  loadVitalsChart().catch(() => {});
+  loadVitalsChart().catch(() => { });
 };
 
 interface VitalsOverviewProps {

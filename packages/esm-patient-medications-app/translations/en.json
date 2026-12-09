@@ -7,6 +7,7 @@
   "activeMedicationsTableTitle": "Active Medications",
   "add": "Add",
   "addDrugOrderWorkspaceTitle": "Add drug order",
+  "addMedication": "Add medication",
   "applyCalculatedQuantity": "Apply calculated quantity ({{quantity}})",
   "backToOrderBasket": "Back to order basket",
   "browse": "Browse",
@@ -32,8 +33,10 @@
   "drugRequiredErrorMessage": "Drug is required",
   "drugs": "Drugs",
   "duration": "Duration",
+  "durationRequiredErrorMessage": "Duration is required",
   "durationUnit": "Duration unit",
   "durationUnitPlaceholder": "Duration Unit",
+  "durationUnitRequiredErrorMessage": "Duration unit is required",
   "editDispensingUnit": "Quantity unit",
   "editDosageUnitsPlaceholder": "Unit",
   "editDosageUnitsTitle": "Dose unit",
@@ -130,5 +133,6 @@
   "tryTo": "Try to",
   "unknown": "Unknown",
   "updated": "Updated",
-  "usingADifferentTerm": "using a different term"
+  "usingADifferentTerm": "using a different term",
+  "view": "View"
 }
