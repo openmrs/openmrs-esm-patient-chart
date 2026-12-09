@@ -2,6 +2,7 @@ import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layer, OverflowMenu, OverflowMenuItem } from '@carbon/react';
 import { launchWorkspace2, showModal, useLayoutType } from '@openmrs/esm-framework';
+import { useProgramPrivileges } from './programs.resource';
 import styles from './programs-action-menu.scss';
 
 interface ProgramActionsProps {
@@ -12,6 +13,7 @@ interface ProgramActionsProps {
 export const ProgramsActionMenu = ({ patientUuid, programEnrollmentId }: ProgramActionsProps) => {
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
+  const { canEditPrograms, canDeletePrograms } = useProgramPrivileges();
 
   const launchEditProgramsForm = useCallback(
     () =>
@@ -31,6 +33,10 @@ export const ProgramsActionMenu = ({ patientUuid, programEnrollmentId }: Program
     });
   }, [programEnrollmentId, patientUuid]);
 
+  if (!canEditPrograms && !canDeletePrograms) {
+    return null;
+  }
+
   return (
     <Layer className={styles.layer}>
       <OverflowMenu
@@ -40,20 +46,24 @@ export const ProgramsActionMenu = ({ patientUuid, programEnrollmentId }: Program
         flipped
         size={isTablet ? 'lg' : 'sm'}
       >
-        <OverflowMenuItem
-          className={styles.menuItem}
-          id="editProgram"
-          itemText={t('edit', 'Edit')}
-          onClick={launchEditProgramsForm}
-        />
-        <OverflowMenuItem
-          className={styles.menuItem}
-          id="deleteProgam"
-          hasDivider
-          isDelete
-          itemText={t('delete', 'Delete')}
-          onClick={launchDeleteProgramDialog}
-        />
+        {canEditPrograms && (
+          <OverflowMenuItem
+            className={styles.menuItem}
+            id="editProgram"
+            itemText={t('edit', 'Edit')}
+            onClick={launchEditProgramsForm}
+          />
+        )}
+        {canDeletePrograms && (
+          <OverflowMenuItem
+            className={styles.menuItem}
+            id="deleteProgam"
+            hasDivider={canEditPrograms}
+            isDelete
+            itemText={t('delete', 'Delete')}
+            onClick={launchDeleteProgramDialog}
+          />
+        )}
       </OverflowMenu>
     </Layer>
   );
