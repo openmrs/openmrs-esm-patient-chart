@@ -1,7 +1,7 @@
 import React, { type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, DataTableSkeleton, InlineLoading } from '@carbon/react';
-import { AddIcon, useLayoutType } from '@openmrs/esm-framework';
+import { AddIcon } from '@openmrs/esm-framework';
 import { CardHeader, EmptyState, ErrorState, useLaunchWorkspaceRequiringVisit } from '@openmrs/esm-patient-common-lib';
 import { useVisitNotes } from './visit-notes.resource';
 import PaginatedNotes from './paginated-notes.component';
@@ -26,13 +26,11 @@ const NotesOverview: React.FC<NotesOverviewProps> = ({ patientUuid, patient, bas
   const displayText = t('visitNotes', 'Visit notes');
   const headerTitle = t('visitNotes', 'Visit notes');
   const { visitNotes, error, isLoading, isValidating } = useVisitNotes(patientUuid);
-  const layout = useLayoutType();
-  const isDesktop = layout === 'large-desktop' || layout === 'small-desktop';
 
   const launchVisitNoteForm = useLaunchWorkspaceRequiringVisit(patientUuid, 'visit-notes-form-workspace');
 
   if (isLoading) {
-    return <DataTableSkeleton role="progressbar" compact={isDesktop} zebra />;
+    return <DataTableSkeleton role="progressbar" zebra />;
   }
   if (error) {
     return <ErrorState error={error} headerTitle={headerTitle} />;

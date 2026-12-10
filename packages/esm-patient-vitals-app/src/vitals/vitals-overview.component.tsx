@@ -189,7 +189,7 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
     <>
       {(() => {
         if (isLoading) {
-          return <DataTableSkeleton role="progressbar" compact={!isTablet} zebra />;
+          return <DataTableSkeleton role="progressbar" zebra />;
         }
 
         if (error) {
@@ -226,7 +226,7 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
                       <Button
                         kind="ghost"
                         renderIcon={PrinterIcon}
-                        iconDescription="Add vitals"
+                        iconDescription={t('addVitals', 'Add vitals')}
                         className={styles.printButton}
                         disabled={isPrinting}
                         onClick={handlePrint}
@@ -237,7 +237,7 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
                     <Button
                       kind="ghost"
                       renderIcon={AddIcon}
-                      iconDescription="Add vitals"
+                      iconDescription={t('addVitals', 'Add vitals')}
                       onClick={launchVitalsBiometricsForm}
                     >
                       {t('add', 'Add')}
