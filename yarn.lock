@@ -5016,8 +5016,8 @@ __metadata:
   linkType: soft
 
 "@openmrs/esm-form-engine-lib@npm:next":
-  version: 5.0.1-pre.2834
-  resolution: "@openmrs/esm-form-engine-lib@npm:5.0.1-pre.2834"
+  version: 5.0.1-pre.2837
+  resolution: "@openmrs/esm-form-engine-lib@npm:5.0.1-pre.2837"
   dependencies:
     classnames: "npm:^2.5.1"
     lodash-es: "npm:^4.17.21"
@@ -5034,7 +5034,7 @@ __metadata:
     react: 18.x || 19.x
     react-i18next: 16.x
     swr: 2.x
-  checksum: 10/27066a2ccf5ab6f2e58c4b83bc9504bfece6593cf3dd768e00baa4d6fbd2fcddec68b9b93fcff90199bfe7b3c1d1c2f805acab42a17918c27b8aaccedbd36d6e
+  checksum: 10/23bb59e92896068138004c0534145ba1e2fc5105e10c924afab45959f5955ce6d5d2a415c307047981cf40e83f5e685d0c3f7293a6bfac9547cc09f21b8a7be1
   languageName: node
   linkType: hard
 
