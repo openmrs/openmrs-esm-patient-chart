@@ -87,6 +87,7 @@
     "@angular/language-service": "^20.3.27",
     "@angular/localize": "^20.3.27",
     "@schematics/angular": "^20.3.26",
+    "@types/fhir": "^0.0.31",
     "@types/jasmine": "^5.1.8",
     "@types/node": "^22.15.30",
     "@types/webpack-env": "^1.18.8",
