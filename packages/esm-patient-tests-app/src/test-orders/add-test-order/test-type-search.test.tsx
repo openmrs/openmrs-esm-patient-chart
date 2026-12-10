@@ -35,10 +35,10 @@ vi.mock('@openmrs/esm-patient-common-lib', async () => ({
   usePatientOrders: vi.fn(),
 }));
 
-function mockActiveOrders(orders: Array<Record<string, unknown>>, isLoading = false) {
+function mockActiveOrders(orders: Array<Record<string, unknown>>, isLoading = false, error: Error = undefined) {
   mockUsePatientOrders.mockReturnValue({
     data: orders,
-    error: undefined,
+    error,
     isLoading,
     isValidating: false,
     mutate: vi.fn(),
@@ -170,5 +170,21 @@ describe('TestTypeSearch', () => {
     const cd4Tile = getTile('CD4 COUNT');
     expect(within(cd4Tile).getByRole('button', { name: /add to basket/i })).toBeDisabled();
     expect(within(cd4Tile).getByRole('button', { name: /order form/i })).toBeDisabled();
+  });
+
+  it('says so when the active orders could not be checked, as no test can be flagged then', () => {
+    mockActiveOrders(null, false, new Error('Internal Server Error'));
+    renderTestTypeSearch();
+
+    expect(screen.getByText('Could not check which tests are already active')).toBeInTheDocument();
+    expect(screen.getByText('A test that is already active is not flagged below')).toBeInTheDocument();
+    expect(within(getTile('CD4 COUNT')).getByRole('button', { name: /add to basket/i })).toBeEnabled();
+  });
+
+  it('shows no such warning when the active orders were checked', () => {
+    mockActiveOrders([activeOrder(xrayConceptUuid)]);
+    renderTestTypeSearch();
+
+    expect(screen.queryByText('Could not check which tests are already active')).not.toBeInTheDocument();
   });
 });

@@ -1,4 +1,5 @@
 {
+  "activeTestOrdersNotFlagged": "A test that is already active is not flagged below",
   "add": "Add",
   "additionalInstructions": "Additional instructions",
   "addOrderableForOrderType": "Add {{orderTypeDisplay}}",
@@ -30,6 +31,7 @@
   "editTestResults": "Edit test results",
   "endDate": "End date",
   "error": "Error",
+  "errorCheckingActiveTestOrders": "Could not check which tests are already active",
   "errorFetchingTestTypes": "Error fetching results for \"{{searchTerm}}\"",
   "errorSavingLabOrder": "Error saving lab order",
   "expandAll": "Expand all",

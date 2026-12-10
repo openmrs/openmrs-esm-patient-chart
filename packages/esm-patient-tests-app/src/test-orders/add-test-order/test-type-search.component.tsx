@@ -1,7 +1,7 @@
 import React, { type ComponentProps, useCallback, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
-import { Button, ButtonSkeleton, Checkbox, Search, SkeletonText, Tag, Tile } from '@carbon/react';
+import { Button, ButtonSkeleton, Checkbox, InlineNotification, Search, SkeletonText, Tag, Tile } from '@carbon/react';
 import { ShoppingCartArrowUp } from '@carbon/react/icons';
 import {
   ArrowRightIcon,
@@ -119,7 +119,11 @@ function TestTypeSearchResults({
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
   const { testTypes, isLoading, error } = useTestTypes(searchTerm, orderableConceptSets);
-  const { activeTestConceptUuids, isLoading: isLoadingActiveOrders } = useActiveTestOrders(patient?.id, orderTypeUuid);
+  const {
+    activeTestConceptUuids,
+    isLoading: isLoadingActiveOrders,
+    error: activeOrdersError,
+  } = useActiveTestOrders(patient?.id, orderTypeUuid);
 
   if (isLoading) {
     return <TestTypeSearchSkeleton />;
@@ -158,6 +162,15 @@ function TestTypeSearchResults({
                 {t('clearSearchResults', 'Clear results')}
               </Button>
             </div>
+          )}
+          {activeOrdersError && (
+            <InlineNotification
+              hideCloseButton
+              kind="warning"
+              lowContrast
+              title={t('errorCheckingActiveTestOrders', 'Could not check which tests are already active')}
+              subtitle={t('activeTestOrdersNotFlagged', 'A test that is already active is not flagged below')}
+            />
           )}
           <div className={styles.resultsContainer}>
             {testTypes.map((testType) => (
