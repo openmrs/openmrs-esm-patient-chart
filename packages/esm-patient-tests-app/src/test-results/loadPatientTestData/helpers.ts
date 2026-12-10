@@ -10,13 +10,8 @@ import {
 import type { FHIRObservationResource } from '../../types';
 import { type ReferenceRanges } from '../grouped-timeline/reference-range-helpers';
 
-const PAGE_SIZE = 300;
-const CHUNK_PREFETCH_COUNT = 1;
-
-const retrieveFromIterator = <T>(iteratorOrIterable: IterableIterator<T>, length: number): Array<T | undefined> => {
-  const iterator = iteratorOrIterable[Symbol.iterator]();
-  return Array.from({ length }, () => iterator.next().value);
-};
+// fhir2 caps a page at 100 results by default, so asking for more would not fetch more per request.
+const PAGE_SIZE = 100;
 
 const PATIENT_DATA_CACHE_SIZE = 5;
 let patientResultsDataCache: Record<string, [PatientData, number, string]> = {};
@@ -40,7 +35,7 @@ export function addUserDataToCache(patientUuid: string, data: PatientData, indic
 }
 
 async function getLatestObsUuid(patientUuid: string): Promise<string | undefined> {
-  const request = fhirObservationRequests({
+  const result = await fetchObservationPage({
     patient: patientUuid,
     category: 'laboratory',
     _sort: '-_date',
@@ -48,7 +43,6 @@ async function getLatestObsUuid(patientUuid: string): Promise<string | undefined
     _format: 'json',
     _count: '1',
   });
-  const result = await request.next().value;
   return result?.entry?.[0]?.resource?.id;
 }
 
@@ -73,10 +67,9 @@ export function getUserDataFromCache(patientUuid: string): [PatientData | undefi
 }
 
 /**
- * Iterator
- * @param queries
+ * Fetches one page of FHIR observations matching the given query, starting at the given offset.
  */
-function* fhirObservationRequests(queries: Record<string, string>) {
+function fetchObservationPage(queries: Record<string, string>, offset = 0) {
   const fhirPathname = `${window.openmrsBase}/ws/fhir2/R4/Observation`;
   const path =
     fhirPathname +
@@ -85,39 +78,39 @@ function* fhirObservationRequests(queries: Record<string, string>) {
       .map(([q, v]) => q + '=' + v)
       .join('&');
 
-  const pathWithPageOffset = (offset) => path + '&_getpagesoffset=' + offset * PAGE_SIZE;
-  let offsetCounter = 0;
-  while (true) {
-    yield fetch(pathWithPageOffset(offsetCounter++)).then((res) => res.json());
-  }
+  return fetch(path + '&_getpagesoffset=' + offset).then((res) => res.json());
 }
 
 /**
- * Load all patient testresult observations in parallel
+ * Load all patient testresult observations, fetching the pages after the first in parallel
  *
  * @param { string } patientUuid
  * @returns { Promise<Array<ObsRecord>> }
  */
 export const loadObsEntries = async (patientUuid: string): Promise<Array<ObsRecord>> => {
-  const requests = fhirObservationRequests({
+  const queries = {
     patient: patientUuid,
     category: 'laboratory',
     _sort: '-_date',
     _summary: 'data',
     _format: 'json',
     _count: '' + PAGE_SIZE,
-  });
+  };
 
-  let responses = await Promise.all(retrieveFromIterator(requests, CHUNK_PREFETCH_COUNT));
+  const firstPage = await fetchObservationPage(queries);
+  const total = firstPage?.total ?? 0;
+  // The server can return fewer results per page than `_count` asks for, so later pages are
+  // offset by the number of results the first page actually held.
+  const pageSize = firstPage?.entry?.length ?? 0;
 
-  const total = responses[0]?.total ?? 0;
-
-  if (total > CHUNK_PREFETCH_COUNT * PAGE_SIZE) {
-    const missingRequestsCount = Math.ceil(total / PAGE_SIZE) - CHUNK_PREFETCH_COUNT;
-    responses = [...responses, ...(await Promise.all(retrieveFromIterator(requests, missingRequestsCount)))];
+  const offsets: Array<number> = [];
+  for (let offset = pageSize; pageSize > 0 && offset < total; offset += pageSize) {
+    offsets.push(offset);
   }
 
-  return responses.slice(0, Math.ceil(total / PAGE_SIZE)).flatMap((res) => res?.entry?.map((e) => e.resource) ?? []);
+  const remainingPages = await Promise.all(offsets.map((offset) => fetchObservationPage(queries, offset)));
+
+  return [firstPage, ...remainingPages].flatMap((res) => res?.entry?.map((e) => e.resource) ?? []);
 };
 
 export const getEntryConceptClassUuid = (entry: ObsRecord | FHIRObservationResource): string =>
