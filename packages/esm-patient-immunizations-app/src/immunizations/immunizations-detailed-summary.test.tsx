@@ -232,7 +232,7 @@ describe('ImmunizationsDetailedSummary', () => {
     await waitFor(() =>
       expect(mockLaunchWorkspace).toHaveBeenCalledWith(
         'immunization-form-workspace',
-        undefined,
+        { initialImmunization: undefined },
         expect.objectContaining({
           patientUuid: mockPatient.id,
           visitContext: mockCurrentVisit,
@@ -652,7 +652,7 @@ describe('ImmunizationsDetailedSummary', () => {
 
     await waitFor(() => expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1));
     const [, launchedWorkspaceProps] = mockLaunchWorkspace.mock.calls[0];
-    expect(launchedWorkspaceProps).toBeUndefined();
+    expect(launchedWorkspaceProps).toEqual({ initialImmunization: undefined });
 
     // Render the launched ImmunizationsForm for Patient B and verify fields are empty (not Patient A's Edit data)
     const patientB = { ...mockPatient, id: 'patient-b-uuid' };

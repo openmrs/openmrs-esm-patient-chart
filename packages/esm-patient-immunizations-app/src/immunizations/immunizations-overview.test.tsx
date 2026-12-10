@@ -109,8 +109,8 @@ describe('ImmunizationOverview', () => {
     await user.click(screen.getByRole('button', { name: /add/i }));
 
     expect(mockLaunchFormCallback).toHaveBeenCalledTimes(1);
-    expect(mockLaunchFormCallback).toHaveBeenCalledWith();
-    expect(mockLaunchWorkspace2).toHaveBeenCalledWith('immunization-form-workspace', undefined, undefined, undefined);
+    expect(mockLaunchFormCallback).toHaveBeenCalledWith({});
+    expect(mockLaunchWorkspace2).toHaveBeenCalledWith('immunization-form-workspace', {}, undefined, undefined);
   });
 
   it('launches blank immunization form from empty state without initialImmunization', async () => {
@@ -123,7 +123,7 @@ describe('ImmunizationOverview', () => {
     await user.click(screen.getByRole('button', { name: /record immunizations/i }));
 
     expect(mockLaunchFormCallback).toHaveBeenCalledTimes(1);
-    expect(mockLaunchFormCallback).toHaveBeenCalledWith();
-    expect(mockLaunchWorkspace2).toHaveBeenCalledWith('immunization-form-workspace', undefined, undefined, undefined);
+    expect(mockLaunchFormCallback).toHaveBeenCalledWith({});
+    expect(mockLaunchWorkspace2).toHaveBeenCalledWith('immunization-form-workspace', {}, undefined, undefined);
   });
 });

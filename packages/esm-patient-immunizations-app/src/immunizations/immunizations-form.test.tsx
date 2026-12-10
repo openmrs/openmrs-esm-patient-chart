@@ -333,6 +333,48 @@ describe('Immunizations Form', () => {
     });
   });
 
+  it('should keep dose number empty when editing a dose-less immunization record', async () => {
+    const user = userEvent.setup();
+    const immunizationToEdit = {
+      vaccineUuid: '886AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      immunizationId: '0a6ca2bb-a317-49d8-bd6b-dabb658840d2',
+      vaccinationDate: new Date('2024-01-03').toISOString(),
+      doseNumber: undefined,
+      note: 'Initial note.',
+      visitId: 'ce589c9c-2f30-42ec-b289-a153f812ea5e',
+    };
+    mockSavePatientImmunization.mockResolvedValue({
+      status: 201,
+      ok: true,
+      data: {
+        id: immunizationToEdit.immunizationId,
+      },
+    });
+
+    render(<ImmunizationsForm {...testProps} workspaceProps={{ initialImmunization: immunizationToEdit }} />);
+    expect(await screen.findByText('Edit immunization')).toBeInTheDocument();
+
+    const doseField = screen.getByRole('spinbutton', { name: /Dose number within series/i });
+    const noteField = screen.getByRole('textbox', { name: /note/i });
+    const saveButton = screen.getByRole('button', { name: /Save/i });
+
+    expect(doseField).toHaveValue(null);
+
+    await user.clear(noteField);
+    await user.type(noteField, 'Updated note.');
+    await user.click(saveButton);
+
+    expect(mockSavePatientImmunization).not.toHaveBeenCalled();
+
+    await user.type(doseField, '3');
+    await user.click(saveButton);
+
+    expect(mockSavePatientImmunization).toHaveBeenCalledTimes(1);
+    const savedResource = mockSavePatientImmunization.mock.calls[0][0];
+    expect(savedResource.note).toEqual([{ text: 'Updated note.' }]);
+    expect(savedResource.protocolApplied).toEqual([{ doseNumberPositiveInt: 3 }]);
+  });
+
   it('should save new immunization with expiration date in correct format', async () => {
     const user = userEvent.setup();
 

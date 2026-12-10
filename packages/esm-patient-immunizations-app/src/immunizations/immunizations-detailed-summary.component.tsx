@@ -56,13 +56,7 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
   );
 
   const launchImmunizationsForm = useCallback(
-    (initialImmunization?: ImmunizationFormState) => {
-      if (initialImmunization) {
-        launchImmunizationsFormWorkspace({ initialImmunization });
-      } else {
-        launchImmunizationsFormWorkspace();
-      }
-    },
+    (initialImmunization?: ImmunizationFormState) => launchImmunizationsFormWorkspace({ initialImmunization }),
     [launchImmunizationsFormWorkspace],
   );
 

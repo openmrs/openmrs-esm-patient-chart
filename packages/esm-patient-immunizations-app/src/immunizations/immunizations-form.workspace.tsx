@@ -64,7 +64,7 @@ const ImmunizationsForm: React.FC<PatientWorkspace2DefinitionProps<Immunizations
       vaccinationDate: initialImmunization?.vaccinationDate
         ? parseDate(initialImmunization.vaccinationDate)
         : dayjs().startOf('day').toDate(),
-      doseNumber: initialImmunization?.doseNumber ?? 1,
+      doseNumber: initialImmunization ? (initialImmunization.doseNumber ?? null) : 1,
       nextDoseDate: initialImmunization?.nextDoseDate ? parseDate(initialImmunization.nextDoseDate) : null,
       note: initialImmunization?.note ?? '',
       expirationDate: initialImmunization?.expirationDate ? parseDate(initialImmunization.expirationDate) : null,
