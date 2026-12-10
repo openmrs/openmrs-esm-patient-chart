@@ -2,6 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, InlineLoading, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
 import { showSnackbar } from '@openmrs/esm-framework';
+import { extractErrorMessage } from '@openmrs/esm-patient-common-lib';
 import { deleteCondition, useConditions } from './conditions.resource';
 import styles from './delete-condition.scss';
 
@@ -39,7 +40,13 @@ const DeleteConditionModal: React.FC<DeleteConditionModalProps> = ({ closeDelete
         isLowContrast: false,
         kind: 'error',
         title: t('errorDeletingCondition', 'Error deleting condition'),
-        subtitle: error?.message,
+        subtitle: extractErrorMessage(
+          error,
+          t(
+            'conditionDeleteErrorDescription',
+            'The condition could not be deleted. Please try again, or contact your system administrator if the problem continues.',
+          ),
+        ),
       });
     } finally {
       setIsDeleting(false);
