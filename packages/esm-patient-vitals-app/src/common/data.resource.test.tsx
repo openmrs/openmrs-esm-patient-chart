@@ -51,29 +51,25 @@ function noteObservation(encounterId: string, text: string) {
 }
 
 const mockMutateNotes = vi.fn().mockResolvedValue(undefined);
+const mockMutateVitals = vi.fn().mockResolvedValue(undefined);
+
+const vitals = encounterIds.map((encounterId, index) => pulseObservation(encounterId, index));
 
 function mockNotes(notes: Array<ReturnType<typeof noteObservation> | undefined> | undefined) {
-  mockUseFhirFetchAll.mockReturnValue({ data: notes, mutate: mockMutateNotes } as unknown as ReturnType<
-    typeof useFhirFetchAll
-  >);
+  mockUseFhirFetchAll.mockImplementation(
+    (url: string | null) =>
+      (url === notesUrl
+        ? { data: notes, mutate: mockMutateNotes }
+        : { data: url ? vitals : undefined, mutate: mockMutateVitals }) as unknown as ReturnType<
+        typeof useFhirFetchAll
+      >,
+  );
 }
-
-const vitalsBundle = {
-  resourceType: 'Bundle',
-  total: encounterIds.length,
-  link: [{ relation: 'self', url: '' }],
-  entry: encounterIds.map((encounterId, index) => ({ resource: pulseObservation(encounterId, index) })),
-};
 
 describe('useVitalsAndBiometrics', () => {
   beforeEach(() => {
     mockUseConfig.mockReturnValue(config);
-    mockOpenmrsFetch.mockImplementation((url: string) => {
-      if (url.includes('conceptreferencerange')) {
-        return Promise.resolve({ data: { results: [] } } as Awaited<ReturnType<typeof openmrsFetch>>);
-      }
-      return Promise.resolve({ data: vitalsBundle } as Awaited<ReturnType<typeof openmrsFetch>>);
-    });
+    mockOpenmrsFetch.mockResolvedValue({ data: { results: [] } } as Awaited<ReturnType<typeof openmrsFetch>>);
   });
 
   it('fetches every page of notes for the patient', () => {
@@ -124,13 +120,13 @@ describe('useVitalsAndBiometrics', () => {
 
     const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id, 'vitals'), { wrapper });
     await waitFor(() => expect(result.current.data).toHaveLength(11));
-    mockOpenmrsFetch.mockClear();
     mockMutateNotes.mockClear();
+    mockMutateVitals.mockClear();
 
     await invalidateCachedVitalsAndBiometrics();
 
     expect(mockMutateNotes).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(mockOpenmrsFetch).toHaveBeenCalledWith(expect.stringContaining('_count=100')));
+    expect(mockMutateVitals).toHaveBeenCalledTimes(1);
   });
 
   it('does not fetch notes without a patient', () => {
