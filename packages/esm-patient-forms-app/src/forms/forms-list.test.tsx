@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, it, expect, test, beforeEach } from 'vitest';
-import { screen, within } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithSwr } from 'tools';
 import FormsList, { type FormsListProps } from './forms-list.component';
@@ -53,6 +53,23 @@ it('renders a list of forms fetched from the server', async () => {
   await user.type(searchbox, 'lab');
 
   expect(screen.getByRole('row', { name: /laboratory tests never/i })).toBeInTheDocument();
+});
+
+it('lists the best search match first', async () => {
+  const user = userEvent.setup();
+
+  renderFormsList({ forms: forms.map((form) => ({ form, associatedEncounters: [] })) });
+
+  await user.type(screen.getByRole('searchbox'), 'test');
+
+  await waitFor(() => {
+    const [, ...dataRows] = within(screen.getByRole('table')).getAllByRole('row');
+    expect(dataRows.map((row) => within(row).getAllByRole('cell')[0].textContent)).toEqual([
+      'Test Form 1',
+      'BirthTest',
+      'Laboratory Tests',
+    ]);
+  });
 });
 
 const forms = [

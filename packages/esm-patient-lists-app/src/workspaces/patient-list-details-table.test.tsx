@@ -53,6 +53,35 @@ it('renders a tabular overview of the patients enrolled in a list', async () => 
   expect(screen.getByRole('link', { name: /rahul ajay jawale/i })).toBeInTheDocument();
 });
 
+it('lists the best search match first', async () => {
+  const user = userEvent.setup();
+
+  renderPatientListDetailsTable({
+    listMembers: [
+      {
+        identifier: '10008MX',
+        membershipUuid: 'a1c7e0d2-5b2f-4c1e-9d55-0f8f0b3d2a11',
+        name: 'Ruth Ahluwalia',
+        sex: 'F',
+        startDate: '16-Nov-2023',
+        patientUuid: 'b2d8f1e3-6c3a-4d2f-8e66-1a9a1c4e3b22',
+      },
+      {
+        identifier: '10006KH',
+        membershipUuid: '04634dbe-ebe9-41b1-81f3-666e3530cc7c',
+        name: 'Rahul Ajay Jawale',
+        sex: 'M',
+        startDate: '16-Nov-2023',
+        patientUuid: '39772438-7097-403e-bfc4-5570817232c6',
+      },
+    ],
+  });
+
+  await user.type(screen.getByRole('searchbox'), 'rahul');
+
+  expect(screen.getAllByRole('link').map((link) => link.textContent)).toEqual(['Rahul Ajay Jawale', 'Ruth Ahluwalia']);
+});
+
 function renderPatientListDetailsTable(props = {}) {
   render(<PatientListDetailsTable {...defaultProps} {...props} />);
 }

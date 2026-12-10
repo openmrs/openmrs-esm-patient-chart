@@ -61,7 +61,6 @@ function PatientListsWorkspace({ launchChildWorkspace }: PatientWorkspace2Defini
       .filter(searchTerm, patientLists, {
         extract: (list) => `${list.name} ${list.type}`,
       })
-      .sort((r1, r2) => r1.score - r2.score)
       .map((result) => result.original);
   }, [searchTerm, patientLists]);
 
