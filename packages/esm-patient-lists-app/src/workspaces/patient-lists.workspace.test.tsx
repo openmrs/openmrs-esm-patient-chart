@@ -2,6 +2,7 @@ import React from 'react';
 import { vi, it, expect } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { usePatientLists } from '../patient-lists.resource';
 import PatientListsWorkspace from './patient-lists.workspace';
 
@@ -28,6 +29,22 @@ it('renders an empty state if patient list data is unavailable', async () => {
 
   expect(screen.getByTitle(/empty data illustration/i)).toBeInTheDocument();
   expect(screen.getByText(/no patient lists to display/i)).toBeInTheDocument();
+});
+
+it('renders an error state instead of the empty state if the patient lists fail to load', () => {
+  const error = new Error('Internal Server Error');
+  mockUsePatientLists.mockReturnValue({
+    isLoading: false,
+    error,
+    patientLists: [],
+    mutate: vi.fn(),
+    isValidating: false,
+  });
+  renderPatientListWorkspace();
+
+  expect(ErrorState).toHaveBeenCalledWith(expect.objectContaining({ error, headerTitle: 'Patient lists' }), {});
+  expect(screen.getByText('Error State')).toBeInTheDocument();
+  expect(screen.queryByText(/no patient lists to display/i)).not.toBeInTheDocument();
 });
 
 it('renders a tabular overview of the available patient lists', async () => {
