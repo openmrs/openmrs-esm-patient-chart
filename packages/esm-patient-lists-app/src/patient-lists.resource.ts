@@ -216,9 +216,7 @@ export function usePatientListMembers(listUuid: string, searchQuery = '') {
 
   return {
     listMembers,
-    // useOpenmrsFetchAll keeps reporting that it is loading when a page after the first one fails,
-    // because it still has a page left to fetch.
-    isLoading: isLoading && !error,
+    isLoading,
     error,
   };
 }

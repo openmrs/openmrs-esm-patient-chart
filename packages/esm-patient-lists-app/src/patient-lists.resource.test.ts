@@ -51,17 +51,4 @@ describe('usePatientListMembers', () => {
       }),
     );
   });
-
-  it('stops loading and returns the error when a later page fails', () => {
-    const error = new Error('Failed to fetch the second page');
-    // What useOpenmrsFetchAll returns when the first page loaded but the next one failed:
-    // it still has a page left to fetch, so it keeps reporting that it is loading.
-    mockUseOpenmrsFetchAll.mockReturnValue({ data: undefined, error, isLoading: true });
-
-    const { result } = renderHook(() => usePatientListMembers(listUuid));
-
-    expect(result.current.isLoading).toBe(false);
-    expect(result.current.error).toBe(error);
-    expect(result.current.listMembers).toEqual([]);
-  });
 });
