@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
-import { usePatient } from '@openmrs/esm-framework';
+import { type Visit, usePatient } from '@openmrs/esm-framework';
 import { getPatientChartWindowProps, launchPatientChartWithWorkspaceOpen } from '@openmrs/esm-patient-common-lib';
 import { launchStartVisitWorkspace } from '../visit-form/launch-start-visit-workspace';
 import styles from './start-visit-dialog.scss';
@@ -11,7 +11,7 @@ interface StartVisitDialogProps {
   closeModal: () => void;
   onCancel?: () => void;
   launchPatientChart?: boolean;
-  onVisitStarted?: () => void;
+  onVisitStarted?: (visit: Visit) => void;
 }
 
 const StartVisitDialog: React.FC<StartVisitDialogProps> = ({

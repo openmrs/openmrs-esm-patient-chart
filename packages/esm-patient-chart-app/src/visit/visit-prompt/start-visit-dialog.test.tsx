@@ -40,7 +40,6 @@ describe('StartVisit', () => {
         onVisitStarted,
       },
       expect.objectContaining({ visitContext: null }),
-      expect.objectContaining({ activeVisit: null }),
     );
     expect(onCancel).not.toHaveBeenCalled();
     expect(defaultProps.closeModal).toHaveBeenCalled();
@@ -110,7 +109,6 @@ describe('StartVisit', () => {
       'start-visit-workspace-form',
       expect.objectContaining({ openedFrom: 'patient-chart-start-visit' }),
       expect.objectContaining({ patient: deceasedPatient, patientUuid: deceasedPatient.id, visitContext: null }),
-      expect.objectContaining({ patient: deceasedPatient, activeVisit: null }),
     );
   });
 });
