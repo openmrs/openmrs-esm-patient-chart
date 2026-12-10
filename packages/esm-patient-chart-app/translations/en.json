@@ -76,6 +76,7 @@
   "errorDeletingVisit": "Error deleting visit",
   "errorDeletingVisitAttribute": "Could not delete {{attributeName}} attribute",
   "errorEndingVisit": "Error ending visit",
+  "errorLaunchingWorkspaceGroup": "Error launching workspace group",
   "errorMarkingPatientAlive": "Error marking patient alive",
   "errorMarkingPatientDeceased": "Error marking patient deceased",
   "errorOccurredDeletingVisit": "An error occurred when deleting visit",
