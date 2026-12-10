@@ -63,7 +63,6 @@ const PatientListDetailsTable: React.FC<PatientListDetailsTableProps> = ({ listM
       .filter(searchTerm, listMembers, {
         extract: (member) => `${member.name} ${member.identifier} ${member.sex}`,
       })
-      .sort((r1, r2) => r1.score - r2.score)
       .map((result) => result.original);
   }, [searchTerm, listMembers]);
 

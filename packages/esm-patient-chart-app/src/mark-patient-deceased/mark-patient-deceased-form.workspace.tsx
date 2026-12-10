@@ -65,7 +65,6 @@ const MarkPatientDeceasedForm: React.FC<PatientWorkspace2DefinitionProps<{}, {}>
           .filter(searchTerm, causesOfDeath, {
             extract: (causeOfDeathConcept) => causeOfDeathConcept.display,
           })
-          .sort((r1, r2) => r1.score - r2.score)
           .map((result) => result.original)
       : causesOfDeath;
   }, [searchTerm, causesOfDeath]);

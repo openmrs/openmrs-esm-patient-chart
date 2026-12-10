@@ -34,7 +34,6 @@ const FormsList: React.FC<FormsListProps> = ({ forms, error, sectionName, handle
 
     return fuzzy
       .filter(searchTerm, forms, { extract: (formInfo) => formInfo.form.display ?? formInfo.form.name })
-      .sort((r1, r2) => r1.score - r2.score)
       .map((result) => result.original);
   }, [forms, searchTerm]);
 

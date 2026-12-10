@@ -117,6 +117,19 @@ describe('MarkPatientDeceasedForm', () => {
     expect(screen.getAllByRole('radio')).toHaveLength(1);
   });
 
+  it('lists the best search match first', async () => {
+    const user = userEvent.setup();
+
+    render(<MarkPatientDeceasedForm {...defaultProps} />);
+
+    await user.type(screen.getByRole('searchbox'), 'in');
+
+    expect(screen.getAllByRole('radio').map((radio) => radio.getAttribute('value'))).toEqual([
+      'b7c1c30f-5b9e-4a3d-b943-7f4b3f740e6c', // Infectious disease
+      '8b64f45e-1d5f-4894-b77c-4e1d840e2c99', // Traumatic injury
+    ]);
+  });
+
   it('selecting "Other" as the cause of death requires the user to enter a non-coded cause of death', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {});
     const user = userEvent.setup();
