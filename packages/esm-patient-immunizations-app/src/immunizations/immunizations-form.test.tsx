@@ -340,6 +340,10 @@ describe('Immunizations Form', () => {
       immunizationId: '0a6ca2bb-a317-49d8-bd6b-dabb658840d2',
       vaccinationDate: new Date('2024-01-03').toISOString(),
       doseNumber: undefined,
+      expirationDate: null,
+      lotNumber: null,
+      nextDoseDate: null,
+      manufacturer: null,
       note: 'Initial note.',
       visitId: 'ce589c9c-2f30-42ec-b289-a153f812ea5e',
     };
