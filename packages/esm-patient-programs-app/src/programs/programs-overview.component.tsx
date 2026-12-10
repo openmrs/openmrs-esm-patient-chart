@@ -105,7 +105,7 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
   }, [paginatedEnrollments, t]);
 
   if (isLoading) {
-    return <DataTableSkeleton role="progressbar" compact={isDesktop} zebra />;
+    return <DataTableSkeleton role="progressbar" zebra />;
   }
 
   if (error) {
@@ -121,7 +121,7 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
             <Button
               kind="ghost"
               renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
-              iconDescription="Add programs"
+              iconDescription={t('addPrograms', 'Add programs')}
               onClick={launchProgramsForm}
               disabled={availablePrograms?.length && eligiblePrograms?.length === 0}
             >
@@ -141,7 +141,7 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
         <DataTable rows={tableRows} headers={tableHeaders} isSortable size={isTablet ? 'lg' : 'sm'} useZebraStyles>
           {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
             <TableContainer>
-              <Table aria-label="programs overview" {...getTableProps()}>
+              <Table aria-label={t('programsOverview', 'Programs overview')} {...getTableProps()}>
                 <TableHead>
                   <TableRow>
                     {headers.map((header) => (
