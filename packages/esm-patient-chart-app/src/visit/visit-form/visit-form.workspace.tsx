@@ -63,6 +63,7 @@ import {
   type VisitFormData,
 } from './visit-form.resource';
 import { type ChartConfig } from '../../config-schema';
+import { isPatientDeceased } from '../../utils';
 import { useVisitAttributeTypes } from '../hooks/useVisitAttributeType';
 import BaseVisitType from './base-visit-type.component';
 import LocationSelector from './location-selector.component';
@@ -139,8 +140,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
     visitContext: visitToEdit,
   } = getPatientAndVisitProps(windowProps, workspaceProps);
   const patient = usePatientForBanner(patientProp, patientUuid);
-  const isDeceased = Boolean(patient?.deceasedBoolean || patient?.deceasedDateTime);
-  const isDeceasedPastVisitOnly = isDeceased && (!visitToEdit || visitToEdit.stopDatetime !== null);
+  const isDeceased = isPatientDeceased(patient);
   const showWorkspacePatientHeader = Boolean(showPatientBanner && hasPatientBannerData(patient) && patientUuid);
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
@@ -186,8 +186,14 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
   const { visitAttributeTypes } = useVisitAttributeTypes();
   const [visitFormCallbacks, setVisitFormCallbacks] = useVisitFormCallbacks();
   const [extraVisitInfo, setExtraVisitInfo] = useState<ExtraVisitInfo | null>(null);
-  const { visitFormSchema, defaultValues, firstEncounterDateTime, lastEncounterDateTime, latestAllowedEndDate } =
-    useVisitFormSchemaAndDefaultValues(visitToEdit, earliestAllowedStartDate, isDeceased, patient?.deceasedDateTime);
+  const {
+    visitFormSchema,
+    defaultValues,
+    firstEncounterDateTime,
+    lastEncounterDateTime,
+    latestAllowedEndDate,
+    isDeceasedPastVisitOnly,
+  } = useVisitFormSchemaAndDefaultValues(visitToEdit, earliestAllowedStartDate, isDeceased, patient?.deceasedDateTime);
 
   const methods = useForm<VisitFormData>({
     mode: 'all',
@@ -352,6 +358,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
         ...(inlineAttributes.length > 0 && { attributes: inlineAttributes }),
       };
 
+      const isAddingPastVisit = !visitToEdit && (isDeceased || visitStatus === 'past');
       const abortController = new AbortController();
       const visitRequest = visitToEdit?.uuid
         ? updateVisit(visitToEdit?.uuid, payload, abortController)
@@ -363,14 +370,20 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
             isLowContrast: true,
             kind: 'success',
             subtitle: !visitToEdit
-              ? t('visitStartedSuccessfully', '{{visit}} started successfully', {
-                  visit: response?.data?.visitType?.display ?? t('visit', 'Visit'),
-                })
+              ? isAddingPastVisit
+                ? t('pastVisitAddedSuccessfully', '{{visit}} added successfully', {
+                    visit: response?.data?.visitType?.display ?? t('pastVisit', 'Past visit'),
+                  })
+                : t('visitStartedSuccessfully', '{{visit}} started successfully', {
+                    visit: response?.data?.visitType?.display ?? t('visit', 'Visit'),
+                  })
               : t('visitDetailsUpdatedSuccessfully', '{{visit}} updated successfully', {
                   visit: response?.data?.visitType?.display ?? t('pastVisit', 'Past visit'),
                 }),
             title: !visitToEdit
-              ? t('visitStarted', 'Visit started')
+              ? isAddingPastVisit
+                ? t('pastVisitAdded', 'Past visit added')
+                : t('visitStarted', 'Visit started')
               : t('visitDetailsUpdated', 'Visit details updated'),
           });
           return response;
@@ -378,7 +391,9 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
         .catch((error) => {
           showSnackbar({
             title: !visitToEdit
-              ? t('startVisitError', 'Error starting visit')
+              ? isAddingPastVisit
+                ? t('errorAddingPastVisit', 'Error adding past visit')
+                : t('startVisitError', 'Error starting visit')
               : t('errorUpdatingVisitDetails', 'Error updating visit details'),
             kind: 'error',
             isLowContrast: false,
@@ -430,6 +445,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
       extraVisitInfo,
       globalMutate,
       handleVisitAttributes,
+      isDeceased,
       onVisitStarted,
       patientUuid,
       t,

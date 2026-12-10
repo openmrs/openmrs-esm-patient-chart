@@ -1,8 +1,9 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
+import { Button, InlineLoading, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
 import { type Visit, usePatient } from '@openmrs/esm-framework';
 import { getPatientChartWindowProps, launchPatientChartWithWorkspaceOpen } from '@openmrs/esm-patient-common-lib';
+import { isPatientDeceased } from '../../utils';
 import { launchStartVisitWorkspace } from '../visit-form/launch-start-visit-workspace';
 import styles from './start-visit-dialog.scss';
 
@@ -24,9 +25,10 @@ const StartVisitDialog: React.FC<StartVisitDialogProps> = ({
   const { t } = useTranslation();
   const handleCancel = onCancel ?? closeModal;
   const { patient: chartPatient } = getPatientChartWindowProps(patientUuid);
-  const { patient: fetchedPatient } = usePatient(chartPatient ? null : patientUuid);
+  const { patient: fetchedPatient, isLoading } = usePatient(chartPatient ? null : patientUuid);
   const patient = chartPatient ?? fetchedPatient;
-  const isDeceased = Boolean(patient?.deceasedBoolean || patient?.deceasedDateTime);
+  const isPatientLoading = !chartPatient && isLoading;
+  const isDeceased = isPatientDeceased(patient);
 
   const handleStartNewVisit = useCallback(() => {
     if (launchPatientChart) {
@@ -65,14 +67,22 @@ const StartVisitDialog: React.FC<StartVisitDialogProps> = ({
         <span className={styles.header}>{modalHeaderText}</span>
       </ModalHeader>
       <ModalBody>
-        <p className={styles.body}>{modalBodyText}</p>
+        {isPatientLoading ? (
+          <InlineLoading description={`${t('loading', 'Loading')}...`} />
+        ) : (
+          <p className={styles.body}>{modalBodyText}</p>
+        )}
       </ModalBody>
       <ModalFooter>
         <Button kind="secondary" onClick={handleCancel}>
           {t('cancel', 'Cancel')}
         </Button>
-        <Button kind="primary" onClick={handleStartNewVisit}>
-          {isDeceased ? t('addPastVisit', 'Add past visit') : t('startNewVisit', 'Start new visit')}
+        <Button kind="primary" disabled={isPatientLoading} onClick={handleStartNewVisit}>
+          {isPatientLoading
+            ? t('loading', 'Loading')
+            : isDeceased
+              ? t('addPastVisit', 'Add past visit')
+              : t('startNewVisit', 'Start new visit')}
         </Button>
       </ModalFooter>
     </div>

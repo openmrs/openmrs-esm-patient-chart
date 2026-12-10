@@ -1689,9 +1689,69 @@ describe('useVisitFormSchemaAndDefaultValues birthdate validation', () => {
 
     expect(result.success).toBe(true);
   });
+
+  it('preserves exact timestamp precision for non-midnight deceasedDateTime and flags time fields on the same day', () => {
+    const deathDateTime = dayjs().subtract(5, 'day').hour(10).minute(30).second(0).millisecond(0);
+    const deathIso = deathDateTime.toISOString();
+    expect(getLatestAllowedVisitDate(deathIso)).toEqual(deathDateTime.toDate());
+
+    const {
+      result: {
+        current: { visitFormSchema, defaultValues },
+      },
+    } = renderHook(() => useVisitFormSchemaAndDefaultValues(null, null, true, deathIso));
+
+    const afterDeathTimeFields = convertToDateTimeFields(deathDateTime.add(1, 'hour'));
+    const { error } = visitFormSchema.safeParse({
+      ...defaultValues,
+      visitStatus: 'past',
+      visitType: 'some-visit-type-uuid',
+      visitStartDate: afterDeathTimeFields.date,
+      visitStartTime: afterDeathTimeFields.time,
+      visitStartTimeFormat: afterDeathTimeFields.timeFormat,
+      visitStopDate: afterDeathTimeFields.date,
+      visitStopTime: afterDeathTimeFields.time,
+      visitStopTimeFormat: afterDeathTimeFields.timeFormat,
+    });
+
+    expect(error?.issues).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          message: "Start time cannot be after the patient's time of death",
+          path: ['visitStartTime'],
+        }),
+        expect.objectContaining({
+          message: "End time cannot be after the patient's time of death",
+          path: ['visitStopTime'],
+        }),
+      ]),
+    );
+
+    const beforeDeathTimeFields = convertToDateTimeFields(deathDateTime.subtract(1, 'hour'));
+    const validResult = visitFormSchema.safeParse({
+      ...defaultValues,
+      visitStatus: 'past',
+      visitType: 'some-visit-type-uuid',
+      visitStartDate: beforeDeathTimeFields.date,
+      visitStartTime: beforeDeathTimeFields.time,
+      visitStartTimeFormat: beforeDeathTimeFields.timeFormat,
+      visitStopDate: beforeDeathTimeFields.date,
+      visitStopTime: beforeDeathTimeFields.time,
+      visitStopTimeFormat: beforeDeathTimeFields.timeFormat,
+    });
+
+    expect(validResult.success).toBe(true);
+  });
 });
 
 describe('Visit form for a deceased patient', () => {
+  const fillAndSubmitPastVisit = async (user: ReturnType<typeof userEvent.setup>) => {
+    await user.click(screen.getByLabelText(/Outpatient visit/i));
+    await user.click(screen.getByRole('combobox', { name: /Select a location/i }));
+    await user.click(screen.getByText('Inpatient Ward'));
+    await user.click(screen.getByRole('button', { name: /Add past visit/i }));
+  };
+
   beforeEach(() => {
     mockUseConfig.mockReturnValue({
       ...getDefaultsFromConfigSchema(esmPatientChartSchema),
@@ -1711,6 +1771,8 @@ describe('Visit form for a deceased patient', () => {
     mockUseLayoutType.mockReturnValue('large-desktop');
     mockUsePatient.mockReturnValue({ patient: null, patientUuid: null, isLoading: false, error: null });
     mockSaveVisit.mockClear();
+    mockUpdateVisit.mockClear();
+    vi.mocked(showSnackbar).mockClear();
   });
 
   it('restricts deceased patients to past visits and allows saving a past visit before date of death', async () => {
@@ -1719,6 +1781,14 @@ describe('Visit form for a deceased patient', () => {
       ...mockPatient,
       deceasedDateTime: dayjs().subtract(5, 'day').format('YYYY-MM-DD'),
     };
+    mockSaveVisit.mockResolvedValueOnce({
+      status: 201,
+      data: {
+        uuid: visitUuid,
+        stopDatetime: dayjs().subtract(5, 'day').toISOString(),
+        visitType: { display: 'Outpatient visit' },
+      },
+    } as unknown as FetchResponse<Visit>);
 
     render(
       <VisitForm
@@ -1735,13 +1805,7 @@ describe('Visit form for a deceased patient', () => {
     expect(screen.queryByRole('tab', { name: /ongoing/i })).not.toBeInTheDocument();
     expect(screen.getByText(/Visit start and end date/i)).toBeInTheDocument();
 
-    await user.click(screen.getByLabelText(/Outpatient visit/i));
-    const locationPicker = screen.getByRole('combobox', { name: /Select a location/i });
-    await user.click(locationPicker);
-    await user.click(screen.getByText('Inpatient Ward'));
-
-    const submitButton = screen.getByRole('button', { name: /Add past visit/i });
-    await user.click(submitButton);
+    await fillAndSubmitPastVisit(user);
 
     await waitFor(() => expect(mockSaveVisit).toHaveBeenCalledTimes(1));
     expect(mockSaveVisit).toHaveBeenCalledWith(
@@ -1752,6 +1816,117 @@ describe('Visit form for a deceased patient', () => {
       }),
       expect.any(Object),
     );
+    expect(showSnackbar).toHaveBeenCalledWith({
+      isLowContrast: true,
+      kind: 'success',
+      subtitle: 'Outpatient visit added successfully',
+      title: 'Past visit added',
+    });
+  });
+
+  it('shows an error toast for adding a past visit when saving fails for a deceased patient', async () => {
+    const user = userEvent.setup();
+    const deceasedPatient = {
+      ...mockPatient,
+      deceasedBoolean: true,
+    };
+    mockSaveVisit.mockRejectedValueOnce(new Error('Failed to save'));
+
+    render(
+      <VisitForm
+        {...defaultProps}
+        windowProps={{
+          ...defaultProps.windowProps,
+          patient: deceasedPatient,
+          patientUuid: deceasedPatient.id,
+        }}
+      />,
+    );
+
+    expect(screen.queryByRole('tab', { name: /new/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /ongoing/i })).not.toBeInTheDocument();
+
+    await fillAndSubmitPastVisit(user);
+
+    await waitFor(() => expect(showSnackbar).toHaveBeenCalledTimes(1));
+    expect(showSnackbar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'error',
+        title: 'Error adding past visit',
+      }),
+    );
+  });
+
+  it('locks deceasedBoolean patients without deceasedDateTime to past visits and saves cleanly', async () => {
+    const user = userEvent.setup();
+    const deceasedPatient = {
+      ...mockPatient,
+      deceasedBoolean: true,
+    };
+    mockSaveVisit.mockResolvedValueOnce({
+      status: 201,
+      data: {
+        uuid: visitUuid,
+        stopDatetime: dayjs().toISOString(),
+        visitType: { display: 'Outpatient visit' },
+      },
+    } as unknown as FetchResponse<Visit>);
+
+    render(
+      <VisitForm
+        {...defaultProps}
+        windowProps={{
+          ...defaultProps.windowProps,
+          patient: deceasedPatient,
+          patientUuid: deceasedPatient.id,
+        }}
+      />,
+    );
+
+    expect(screen.queryByRole('tab', { name: /new/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('tab', { name: /ongoing/i })).not.toBeInTheDocument();
+
+    await fillAndSubmitPastVisit(user);
+
+    await waitFor(() => expect(mockSaveVisit).toHaveBeenCalledTimes(1));
+    expect(showSnackbar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        kind: 'success',
+        title: 'Past visit added',
+      }),
+    );
+  });
+
+  it('keeps Ongoing / Ended switcher visible when editing an ongoing visit on a deceased patient', async () => {
+    const user = userEvent.setup();
+    const deathDate = dayjs().subtract(5, 'day').format('YYYY-MM-DD');
+    const deceasedPatient = {
+      ...mockPatient,
+      deceasedDateTime: deathDate,
+    };
+    const ongoingVisit = {
+      ...mockVisitWithAttributes,
+      startDatetime: dayjs().subtract(6, 'day').toISOString(),
+      stopDatetime: null,
+    } as Visit;
+
+    render(
+      <VisitForm
+        {...defaultProps}
+        windowProps={{
+          ...defaultProps.windowProps,
+          patient: deceasedPatient,
+          patientUuid: deceasedPatient.id,
+          visitContext: ongoingVisit,
+        }}
+      />,
+    );
+
+    expect(screen.getByRole('tab', { name: /ongoing/i })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /ended/i })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('tab', { name: /ended/i }));
+    expect(screen.getByText(/^End date$/i)).toBeInTheDocument();
   });
 });
 

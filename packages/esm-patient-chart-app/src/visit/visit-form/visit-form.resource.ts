@@ -158,7 +158,8 @@ export function deleteVisitAttribute(visitUuid: string, visitAttributeUuid: stri
 }
 
 /**
- * Computes the latest allowed visit datetime (end of day) from a patient's FHIR `deceasedDateTime`.
+ * Computes the latest allowed visit datetime from a patient's FHIR `deceasedDateTime`.
+ * Date-only or midnight timestamps allow up to the end of that day; timestamps with a time preserve exact precision.
  */
 export function getLatestAllowedVisitDate(deceasedDateTime?: string | null): Date | null {
   if (!deceasedDateTime) {
@@ -171,7 +172,7 @@ export function getLatestAllowedVisitDate(deceasedDateTime?: string | null): Dat
   }
 
   const parsed = dayjs(deceasedDateTime);
-  return parsed.isValid() ? parsed.endOf('day').toDate() : null;
+  return parsed.isValid() ? parsed.toDate() : null;
 }
 
 export function useVisitFormSchemaAndDefaultValues(
@@ -280,6 +281,20 @@ export function useVisitFormSchemaAndDefaultValues(
 
         const visitStartDateTime = convertToDate(visitStartDate, visitStartTime, visitStartTimeFormat);
         const visitStopDateTime = convertToDate(visitStopDate, visitStopTime, visitStopTimeFormat);
+        const addAfterDeathIssue = (
+          dateValue: Date | undefined,
+          dateField: 'visitStartDate' | 'visitStopDate',
+          timeField: 'visitStartTime' | 'visitStopTime',
+          dateMessage: string,
+          timeMessage: string,
+        ) => {
+          const isSameDay = dayjs(dateValue).isSame(latestAllowedEndDate, 'day');
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: isSameDay ? timeMessage : dateMessage,
+            path: [isSameDay ? timeField : dateField],
+          });
+        };
 
         if (visitStatus === 'ongoing' || visitStatus === 'past') {
           if (visitStartDateTime === null) {
@@ -301,11 +316,13 @@ export function useVisitFormSchemaAndDefaultValues(
               path: ['visitStartTime'],
             });
           } else if (latestAllowedEndDate && visitStartDateTime > latestAllowedEndDate) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: t('visitStartDateAfterDeathDate', "Start date cannot be after the patient's date of death"),
-              path: ['visitStartDate'],
-            });
+            addAfterDeathIssue(
+              visitStartDate,
+              'visitStartDate',
+              'visitStartTime',
+              t('visitStartDateAfterDeathDate', "Start date cannot be after the patient's date of death"),
+              t('visitStartTimeAfterDeathTime', "Start time cannot be after the patient's time of death"),
+            );
           } else if (visitStartDateTime.getTime() > firstEncounterDateTime) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
@@ -338,11 +355,13 @@ export function useVisitFormSchemaAndDefaultValues(
               path: ['visitStopTime'],
             });
           } else if (latestAllowedEndDate && visitStopDateTime > latestAllowedEndDate) {
-            ctx.addIssue({
-              code: z.ZodIssueCode.custom,
-              message: t('visitEndDateAfterDeathDate', "End date cannot be after the patient's date of death"),
-              path: ['visitStopDate'],
-            });
+            addAfterDeathIssue(
+              visitStopDate,
+              'visitStopDate',
+              'visitStopTime',
+              t('visitEndDateAfterDeathDate', "End date cannot be after the patient's date of death"),
+              t('visitEndTimeAfterDeathTime', "End time cannot be after the patient's time of death"),
+            );
           } else if (visitStartDateTime !== null && visitStopDateTime < visitStartDateTime) {
             // When both fall on the same day it is the time, not the date, that is out of
             // order, so flag the time field. Otherwise the stop date itself is the culprit.
@@ -371,7 +390,14 @@ export function useVisitFormSchemaAndDefaultValues(
         }
       });
 
-    return { visitFormSchema, defaultValues, firstEncounterDateTime, lastEncounterDateTime, latestAllowedEndDate };
+    return {
+      visitFormSchema,
+      defaultValues,
+      firstEncounterDateTime,
+      lastEncounterDateTime,
+      latestAllowedEndDate,
+      isDeceasedPastVisitOnly,
+    };
   }, [
     t,
     visitAttributeTypes,
