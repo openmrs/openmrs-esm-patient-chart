@@ -88,7 +88,6 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
     resultsRef.current = node;
   }, []);
   const clinicalStatus = watch('clinicalStatus');
-  const matchingCondition = conditions?.find((condition) => condition?.id === conditionToEdit?.id);
 
   const displayName = conditionToEdit?.display;
   const editableClinicalStatus = conditionToEdit?.clinicalStatus;
@@ -168,7 +167,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
   const handleUpdate = useCallback(async () => {
     const payload: FormFields = {
       clinicalStatus: isEditing ? getValues('clinicalStatus') : editableClinicalStatus,
-      conceptId: matchingCondition?.conceptId,
+      conceptId: conditionToEdit?.conceptId,
       display: displayName,
       abatementDateTime: isEditing
         ? getValues('abatementDateTime')
@@ -203,7 +202,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
     editableClinicalStatus,
     isEditing,
     getValues,
-    matchingCondition?.conceptId,
+    conditionToEdit?.conceptId,
     mutate,
     patientUuid,
     session?.user?.uuid,
@@ -394,7 +393,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
             </p>
           )}
         </FormGroup>
-        {(clinicalStatus.match(/inactive/i) || matchingCondition?.clinicalStatus?.match(/inactive/i)) && (
+        {(clinicalStatus.match(/inactive/i) || editableClinicalStatus?.match(/inactive/i)) && (
           <FormGroup legendText="">
             <Controller
               name="abatementDateTime"
