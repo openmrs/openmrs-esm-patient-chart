@@ -75,9 +75,9 @@ beforeEach(() => {
   mockUsePatientChartStore.mockReturnValue({
     patientUuid: mockPatientAlice.uuid,
     patient: mockFhirPatient,
-    visitContext: null,
+    activeVisit: null,
     setPatient: vi.fn(),
-    setVisitContext: vi.fn(),
+    setActiveVisit: vi.fn(),
   } as any);
 });
 
@@ -256,7 +256,7 @@ describe('Encounter editability', () => {
     // Check big buttons in expanded row
     await user.click(within(row).getByRole('button', { name: /expand current row/i }));
     expect(screen.getByRole('button', { name: /edit this encounter/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /danger\s*Delete this encounter/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete this encounter/i })).toBeInTheDocument();
   });
 
   it('displays edit and delete encounter buttons only if the encounter is within the editable duration', async () => {
@@ -292,7 +292,7 @@ describe('Encounter editability', () => {
     // Check big buttons in expanded row
     await user.click(within(todayRow).getByRole('button', { name: /expand current row/i }));
     expect(screen.getByRole('button', { name: /edit this encounter/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /danger\s*Delete this encounter/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete this encounter/i })).toBeInTheDocument();
     await user.click(within(todayRow).getByRole('button', { name: /collapse current row/i }));
 
     // Check old encounter -- should not be editable
@@ -302,7 +302,7 @@ describe('Encounter editability', () => {
     expect(within(oldRow).queryByRole('button', { name: /encounter table actions menu/i })).not.toBeInTheDocument();
     await user.click(within(oldRow).getByRole('button', { name: /expand current row/i }));
     expect(screen.queryByRole('button', { name: /edit this encounter/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /danger\s*Delete this encounter/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete this encounter/i })).not.toBeInTheDocument();
   });
 
   it('displays edit and delete buttons if the user has the override privilege, even if the encounter is outside the editable duration', async () => {
@@ -338,7 +338,7 @@ describe('Encounter editability', () => {
     // Check big buttons in expanded row
     await user.click(within(oldRow).getByRole('button', { name: /expand current row/i }));
     expect(screen.getByRole('button', { name: /edit this encounter/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /danger\s*Delete this encounter/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete this encounter/i })).toBeInTheDocument();
   });
 
   it('calls onEditEncounter instead of launching a workspace when the prop is provided', async () => {
@@ -444,7 +444,7 @@ describe('Delete Encounter', () => {
     });
 
     await user.click(within(row).getByRole('button', { name: /expand current row/i }));
-    await user.click(screen.getByRole('button', { name: /danger\s*Delete this encounter/i }));
+    await user.click(screen.getByRole('button', { name: /delete this encounter/i }));
 
     expect(mockShowModal).toHaveBeenCalledTimes(1);
     expect(mockShowModal).toHaveBeenCalledWith(
@@ -467,7 +467,7 @@ describe('Delete Encounter', () => {
       name: /Select row 18-Jan-2022, 04:25 PM Facility Visit Admission POC Consent Form -- Encounter table actions menu/i,
     });
     await user.click(within(row).getByRole('button', { name: /expand current row/i }));
-    await user.click(screen.getByRole('button', { name: /danger\s*Delete this encounter/i }));
+    await user.click(screen.getByRole('button', { name: /delete this encounter/i }));
 
     const [, modalProps] = mockShowModal.mock.calls[0];
     (modalProps as { onConfirmation: () => void }).onConfirmation();

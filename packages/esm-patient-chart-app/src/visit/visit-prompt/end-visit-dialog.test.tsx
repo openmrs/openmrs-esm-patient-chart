@@ -10,10 +10,11 @@ import React from 'react';
 import { vi, describe, expect, test, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen, render } from '@testing-library/react';
+import { useSWRConfig } from 'swr';
 import { showSnackbar, updateVisit, useVisit, type Visit, type FetchResponse } from '@openmrs/esm-framework';
 import { mockCurrentVisit } from '__mocks__';
 import EndVisitDialog from './end-visit-dialog.modal';
-import { usePatientChartStore } from '@openmrs/esm-patient-common-lib';
+import { invalidateVisits, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
 
 const endVisitPayload = {
   stopDatetime: expect.any(Date),
@@ -26,18 +27,26 @@ const mockUseVisit = vi.mocked(useVisit);
 const mockUpdateVisit = vi.mocked(updateVisit);
 
 const mockUsePatientChartStore = vi.mocked(usePatientChartStore);
-const mockSetVisitContext = vi.fn();
+const mockInvalidateVisits = vi.mocked(invalidateVisits);
+const mockSetActiveVisit = vi.fn();
+const mockUseSWRConfig = vi.mocked(useSWRConfig);
+const mockGlobalMutate = vi.fn();
+
+vi.mock('swr', () => ({
+  useSWRConfig: vi.fn(),
+}));
 
 vi.mock('@openmrs/esm-patient-common-lib', () => ({
+  invalidateVisits: vi.fn(),
   usePatientChartStore: vi.fn(),
 }));
 
 mockUsePatientChartStore.mockReturnValue({
   patientUuid: 'patient-123',
   patient: null,
-  visitContext: mockCurrentVisit,
+  activeVisit: mockCurrentVisit,
   setPatient: vi.fn(),
-  setVisitContext: mockSetVisitContext,
+  setActiveVisit: mockSetActiveVisit,
 });
 
 describe('End visit dialog', () => {
@@ -51,6 +60,11 @@ describe('End visit dialog', () => {
       isValidating: false,
       mutate: mockMutate,
     });
+
+    mockUseSWRConfig.mockReturnValue({
+      mutate: mockGlobalMutate,
+      cache: new Map(),
+    } as any);
   });
 
   test('displays a success snackbar when the visit is ended successfully', async () => {
@@ -92,7 +106,9 @@ describe('End visit dialog', () => {
       title: 'Visit ended',
     });
 
-    expect(mockSetVisitContext).toHaveBeenCalledTimes(1);
+    expect(mockSetActiveVisit).toHaveBeenCalledTimes(1);
+    // Refreshes every visit list for the patient, including the visits table, not just the active visit
+    expect(mockInvalidateVisits).toHaveBeenCalledWith(mockGlobalMutate, 'some-patient-uuid');
   });
 
   test('displays an error snackbar if there was a problem ending a visit', async () => {
@@ -126,5 +142,6 @@ describe('End visit dialog', () => {
       title: 'Error ending visit',
       isLowContrast: false,
     });
+    expect(mockInvalidateVisits).not.toHaveBeenCalled();
   });
 });

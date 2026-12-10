@@ -98,7 +98,11 @@ function PatientListsWorkspace({ launchChildWorkspace }: PatientWorkspace2Defini
                     </TableToolbar>
                   </div>
                   {rows.length > 0 ? (
-                    <Table aria-label="patient lists" className={styles.table} {...getTableProps()}>
+                    <Table
+                      aria-label={t('patientLists', 'Patient lists')}
+                      className={styles.table}
+                      {...getTableProps()}
+                    >
                       <TableHead>
                         <TableRow>
                           {headers.map((header) => (

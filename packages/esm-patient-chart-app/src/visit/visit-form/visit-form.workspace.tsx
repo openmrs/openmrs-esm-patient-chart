@@ -21,7 +21,6 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   Extension,
   ExtensionSlot,
-  OpenmrsFetchError,
   saveVisit,
   showSnackbar,
   updateVisit,
@@ -38,10 +37,10 @@ import {
 } from '@openmrs/esm-framework';
 import {
   type DeprecatedPatientWorkspaceProps,
+  extractErrorMessage,
   getPatientAndVisitProps,
   hasPatientBannerData,
   invalidateVisitAndEncounterData,
-  invalidateVisitByUuid,
   type PatientBannerGroupProps,
   type PatientWorkspaceWindowProps,
   useActivePatientEnrollment,
@@ -54,14 +53,12 @@ import {
   convertToDate,
   createVisitAttribute,
   deleteVisitAttribute,
-  extractErrorMessagesFromResponse,
   updateVisitAttribute,
   useAllowOverlappingVisits,
   useEarliestAllowedVisitStartDate,
   useVisitFormCallbacks,
   useVisitFormSchemaAndDefaultValues,
   visitStatuses,
-  type ErrorObject,
   type VisitFormCallbacks,
   type VisitFormData,
 } from './visit-form.resource';
@@ -110,7 +107,7 @@ export type VisitFormProps = {
    */
   openedFrom: string;
   /**
-   * Called after the visit is saved and set as the patient chart's visit context.
+   * Called after the visit is saved and set as the patient chart's active visit.
    */
   onVisitStarted?: (visit: Visit) => void;
 } & DeprecatedPatientWorkspaceProps;
@@ -156,8 +153,8 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
   const { allowOverlappingVisits, isLoading: isLoadingOverlapSetting } = useAllowOverlappingVisits();
 
   const { mutate: globalMutate } = useSWRConfig();
-  // Outside the patient chart, the store has no entry for this patient and `setVisitContext` does nothing
-  const { setVisitContext } = usePatientChartStore(patientUuid);
+  // Outside the patient chart, the store has no entry for this patient and `setActiveVisit` does nothing
+  const { setActiveVisit } = usePatientChartStore(patientUuid);
 
   const onVisitStarted = useCallback(
     (visit: Visit) => {
@@ -165,10 +162,16 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
       // 1. Current visit data (for critical components like visit summary, action buttons)
       // 2. Visit history table (for the paginated visit list)
       mutateActiveVisit();
-      setVisitContext?.(visit);
+      // The chart's store only holds the patient's active visit. Editing a visit (possibly a past one)
+      // or creating an already-ended past visit must not put that visit in the store: it could overwrite
+      // the real active visit, or make `useStartVisitIfNeeded` skip the start-visit prompt, until the
+      // refresh above completes. The refresh keeps the store in sync for those cases.
+      if (!visitToEdit && !visit.stopDatetime) {
+        setActiveVisit?.(visit);
+      }
       onVisitStartedCallback?.(visit);
     },
-    [mutateActiveVisit, onVisitStartedCallback, setVisitContext],
+    [mutateActiveVisit, onVisitStartedCallback, setActiveVisit, visitToEdit],
   );
   const allVisitTypes = useVisitTypes();
   const { earliestAllowedStartDate, isLoading: isLoadingBirthdateCheck } =
@@ -211,18 +214,6 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
     });
   }, [defaultValues, reset]);
 
-  const getErrorDescription = useCallback(
-    (error: unknown) => {
-      if (OpenmrsFetchError && error instanceof OpenmrsFetchError) {
-        return typeof error.responseBody === 'string'
-          ? error.responseBody
-          : extractErrorMessagesFromResponse(error.responseBody as ErrorObject, t);
-      }
-      return (error as Error)?.message;
-    },
-    [t],
-  );
-
   const handleVisitAttributes = useCallback(
     (visitAttributes: { [p: string]: string }, visitUuid: string) => {
       const existingVisitAttributeTypes =
@@ -255,7 +246,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
                     }),
                     kind: 'error',
                     isLowContrast: false,
-                    subtitle: getErrorDescription(error),
+                    subtitle: extractErrorMessage(error),
                   });
                   return Promise.reject(error); // short-circuit promise chain
                 }),
@@ -270,7 +261,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
                     }),
                     kind: 'error',
                     isLowContrast: false,
-                    subtitle: getErrorDescription(error),
+                    subtitle: extractErrorMessage(error),
                   });
                   return Promise.reject(error); // short-circuit promise chain
                 }),
@@ -287,7 +278,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
                   }),
                   kind: 'error',
                   isLowContrast: false,
-                  subtitle: getErrorDescription(error),
+                  subtitle: extractErrorMessage(error),
                 });
                 return Promise.reject(error); // short-circuit promise chain
               }),
@@ -298,7 +289,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
 
       return Promise.all(promises);
     },
-    [getErrorDescription, visitToEdit, t, visitAttributeTypes],
+    [visitToEdit, t, visitAttributeTypes],
   );
 
   const onSubmit = useCallback(
@@ -382,7 +373,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
               : t('errorUpdatingVisitDetails', 'Error updating visit details'),
             kind: 'error',
             isLowContrast: false,
-            subtitle: getErrorDescription(error),
+            subtitle: extractErrorMessage(error),
           });
           return Promise.reject(error); // short-circuit promise chain
         })
@@ -393,7 +384,8 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
           setIsVisitSaved(true);
 
           // Use targeted SWR invalidation instead of global mutateVisit
-          // This will invalidate visit history and encounter tables for this patient
+          // This will invalidate visit history and encounter tables for this patient,
+          // and the current visit, which is the visit in the patient chart store
           invalidateVisitAndEncounterData(globalMutate, patientUuid);
 
           const visitAttributesRequest = visitToEdit
@@ -427,7 +419,6 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
     [
       closeWorkspace,
       extraVisitInfo,
-      getErrorDescription,
       globalMutate,
       handleVisitAttributes,
       onVisitStarted,

@@ -39,7 +39,6 @@ import {
   type OrderBasketItem,
   type OrderType,
   type OrderUrgency,
-  type PatientWorkspaceGroupProps,
   useLaunchWorkspaceRequiringVisit,
   useOrderBasket,
   useOrderTypes,
@@ -285,6 +284,12 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
 
   const { results: paginatedOrders, goTo, currentPage } = usePagination(tableRows, defaultPageSize);
 
+  // The table gets every row and renders only the displayed ones. Passing it just the displayed rows
+  // would print the current page, because Carbon copies new rows into its state in an effect that runs
+  // after react-to-print has cloned the content.
+  const displayedRows = isPrinting ? tableRows : paginatedOrders;
+  const displayedRowIds = useMemo(() => new Set(displayedRows.map((row) => row.id)), [displayedRows]);
+
   const patientDetails = useMemo(() => {
     const getGender = (gender: string): string => {
       switch (gender) {
@@ -324,10 +329,10 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
   }, [isPrinting]);
 
   const handlePrint = useReactToPrint({
-    content: () => contentToPrintRef.current,
+    contentRef: contentToPrintRef,
     documentTitle: `OpenMRS - ${patientDetails.name} - ${title}`,
-    onBeforeGetContent: () =>
-      new Promise((resolve) => {
+    onBeforePrint: () =>
+      new Promise<void>((resolve) => {
         if (patient && title) {
           onBeforeGetContentResolve.current = resolve;
           setIsPrinting(true);
@@ -409,7 +414,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
       </div>
 
       {isLoading ? (
-        <DataTableSkeleton role="progressbar" compact={!isTablet} zebra />
+        <DataTableSkeleton role="progressbar" zebra />
       ) : error ? (
         <ErrorState error={error} headerTitle={title} />
       ) : orderTypes?.length > 0 ? (
@@ -434,6 +439,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                       className={styles.printButton}
                       iconDescription={t('printOrder', 'Print order')}
                       kind="ghost"
+                      disabled={isPrinting}
                       onClick={handlePrint}
                       renderIcon={PrinterIcon}
                     >
@@ -461,7 +467,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                   headers={tableHeaders}
                   isSortable
                   overflowMenuOnHover={!isTablet}
-                  rows={paginatedOrders}
+                  rows={tableRows}
                   size={responsiveSize}
                   useZebraStyles
                 >
@@ -497,7 +503,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                               {headers.map((header) => (
                                 <TableHeader
                                   {...getHeaderProps({ header })}
-                                  isSortable={(header as unknown as OrderHeaderProps).isSortable}
+                                  isSortable={!isPrinting && (header as unknown as OrderHeaderProps).isSortable}
                                 >
                                   {header.header}
                                 </TableHeader>
@@ -507,6 +513,10 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                           </TableHead>
                           <TableBody>
                             {rows.map((row) => {
+                              if (!displayedRowIds.has(row.id)) {
+                                return null;
+                              }
+
                               const matchingOrder = allOrders?.find((order) => order.uuid === row.id);
                               const isExpandable =
                                 matchingOrder?.type === ORDER_TYPES.DRUG_ORDER ||
@@ -552,7 +562,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                                   {isExpandable &&
                                     (row.isExpanded ? (
                                       <TableExpandedRow
-                                        colSpan={headers.length + 2}
+                                        colSpan={headers.length + (isPrinting ? 1 : 2)}
                                         {...getExpandedRowProps({
                                           row,
                                         })}
@@ -564,7 +574,10 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                                         )}
                                       </TableExpandedRow>
                                     ) : (
-                                      <TableExpandedRow className={styles.hiddenRow} colSpan={headers.length + 2} />
+                                      <TableExpandedRow
+                                        className={styles.hiddenRow}
+                                        colSpan={headers.length + (isPrinting ? 1 : 2)}
+                                      />
                                     ))}
                                 </React.Fragment>
                               );
@@ -572,7 +585,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                           </TableBody>
                         </Table>
                       </TableContainer>
-                      {rows.length === 0 ? (
+                      {rows.every((row) => !displayedRowIds.has(row.id)) ? (
                         <div className={styles.tileContainer}>
                           <Tile className={styles.emptyStateTile}>
                             <div className={styles.tileContent}>
@@ -632,16 +645,8 @@ function OrderBasketItemActions({ orderItem, patient }: OrderBasketItemActionsPr
   const { orders, setOrders } = useOrderBasket<OrderBasketItem>(patient, grouping, postDataPrepFn);
   const alreadyInBasket = orders.some((x) => x.uuid === orderItem.uuid);
 
-  const groupProps: PatientWorkspaceGroupProps = useMemo(
-    () => ({
-      showPatientBanner: 'tabletOnly',
-      patient,
-      patientUuid: patient.id,
-      visitContext: orderItem.encounter.visit,
-    }),
-    [patient, orderItem.encounter.visit],
-  );
-  // The workspaces read the patient / visit from their window props, not from the group props
+  // The workspaces read the patient / visit from their window props. No group props are passed: the chart's
+  // workspace group only changes when the patient's active visit does, and this order's visit may be a past one.
   const windowProps = useMemo(
     () => ({ patient, patientUuid: patient.id, visitContext: orderItem.encounter.visit }),
     [patient, orderItem.encounter.visit],
@@ -654,7 +659,7 @@ function OrderBasketItemActions({ orderItem, patient }: OrderBasketItemActionsPr
           const medicationOrder = res.data;
           const discontinueItem = buildMedicationOrder(medicationOrder, 'DISCONTINUE');
           setOrders([...orders, discontinueItem]);
-          launchWorkspace2('order-basket', {}, windowProps, groupProps);
+          launchWorkspace2('order-basket', {}, windowProps);
         })
         .catch((e) => {
           console.error('Error cancelling drug order: ', e);
@@ -662,13 +667,13 @@ function OrderBasketItemActions({ orderItem, patient }: OrderBasketItemActionsPr
     } else if (orderItem.type === ORDER_TYPES.TEST_ORDER) {
       const labItem = buildLabOrder(orderItem, 'DISCONTINUE');
       setOrders([...orders, labItem]);
-      launchWorkspace2('order-basket', {}, windowProps, groupProps);
+      launchWorkspace2('order-basket', {}, windowProps);
     } else {
       const order = buildGeneralOrder(orderItem, 'DISCONTINUE');
       setOrders([...orders, order]);
-      launchWorkspace2('order-basket', {}, windowProps, groupProps);
+      launchWorkspace2('order-basket', {}, windowProps);
     }
-  }, [orderItem, setOrders, orders, windowProps, groupProps]);
+  }, [orderItem, setOrders, orders, windowProps]);
 
   const handleModifyOrder = useCallback(() => {
     if (orderItem.type === ORDER_TYPES.DRUG_ORDER) {
@@ -684,7 +689,6 @@ function OrderBasketItemActions({ orderItem, patient }: OrderBasketItemActionsPr
             'add-drug-order',
             { order: buildMedicationOrder(medicationOrder, 'REVISE'), orderToEditOrdererUuid: orderItem.orderer.uuid },
             windowProps,
-            groupProps,
           );
         })
         .catch((e) => {
@@ -696,7 +700,6 @@ function OrderBasketItemActions({ orderItem, patient }: OrderBasketItemActionsPr
         'add-lab-order',
         { order: labItem, orderTypeUuid: orderItem.orderType.uuid, orderToEditOrdererUuid: orderItem.orderer.uuid },
         windowProps,
-        groupProps,
       );
     } else if (orderItem.type === ORDER_TYPES.GENERAL_ORDER) {
       const generalItem = buildGeneralOrder(orderItem, 'REVISE');
@@ -704,10 +707,9 @@ function OrderBasketItemActions({ orderItem, patient }: OrderBasketItemActionsPr
         'orderable-concept-workspace',
         { order: generalItem, orderTypeUuid: orderItem.orderType.uuid, orderToEditOrdererUuid: orderItem.orderer.uuid },
         windowProps,
-        groupProps,
       );
     }
-  }, [orderItem, windowProps, groupProps]);
+  }, [orderItem, windowProps]);
 
   const handleAddOrEditTestResults = useCallback(() => {
     launchWorkspace2(

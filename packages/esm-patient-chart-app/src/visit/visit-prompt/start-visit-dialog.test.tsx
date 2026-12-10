@@ -38,7 +38,6 @@ describe('StartVisit', () => {
         onVisitStarted,
       },
       expect.objectContaining({ visitContext: null }),
-      expect.objectContaining({ visitContext: null }),
     );
     expect(onCancel).not.toHaveBeenCalled();
     expect(defaultProps.closeModal).toHaveBeenCalled();
