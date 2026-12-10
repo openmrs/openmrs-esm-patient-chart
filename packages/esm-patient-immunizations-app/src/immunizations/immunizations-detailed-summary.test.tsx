@@ -237,7 +237,6 @@ describe('ImmunizationsDetailedSummary', () => {
           patientUuid: mockPatient.id,
           visitContext: mockCurrentVisit,
         }),
-        undefined,
       ),
     );
     expect(mockShowModal).not.toHaveBeenCalled();
@@ -499,7 +498,6 @@ describe('ImmunizationsDetailedSummary', () => {
           patientUuid: mockPatient.id,
           visitContext: mockCurrentVisit,
         }),
-        undefined,
       ),
     );
 
@@ -532,7 +530,6 @@ describe('ImmunizationsDetailedSummary', () => {
           patientUuid: mockPatient.id,
           visitContext: mockCurrentVisit,
         }),
-        undefined,
       ),
     );
     expect(mockShowModal).not.toHaveBeenCalled();
@@ -561,9 +558,9 @@ describe('ImmunizationsDetailedSummary', () => {
     expect(mockLaunchWorkspace).not.toHaveBeenCalled();
 
     // Simulate user starting a new visit from the prompt -> Edit form opens automatically
-    const editModalProps = mockShowModal.mock.calls[0][1] as { onVisitStarted: () => void };
+    const editModalProps = mockShowModal.mock.calls[0][1] as { onVisitStarted: (visit: typeof mockCurrentVisit) => void };
     act(() => {
-      editModalProps.onVisitStarted();
+      editModalProps.onVisitStarted(mockCurrentVisit);
     });
     setChartPatientState(mockPatient.id, mockCurrentVisit);
 
@@ -581,7 +578,6 @@ describe('ImmunizationsDetailedSummary', () => {
         patientUuid: mockPatient.id,
         visitContext: mockCurrentVisit,
       }),
-      undefined,
     );
 
     // 2) Same flow for row + button when there is no active visit
@@ -594,9 +590,9 @@ describe('ImmunizationsDetailedSummary', () => {
     await waitFor(() => expect(mockShowModal).toHaveBeenCalledWith('start-visit-dialog', expect.any(Object)));
     expect(mockLaunchWorkspace).not.toHaveBeenCalled();
 
-    const plusModalProps = mockShowModal.mock.calls[0][1] as { onVisitStarted: () => void };
+    const plusModalProps = mockShowModal.mock.calls[0][1] as { onVisitStarted: (visit: typeof mockCurrentVisit) => void };
     act(() => {
-      plusModalProps.onVisitStarted();
+      plusModalProps.onVisitStarted(mockCurrentVisit);
     });
     setChartPatientState(mockPatient.id, mockCurrentVisit);
 
@@ -613,7 +609,6 @@ describe('ImmunizationsDetailedSummary', () => {
         patientUuid: mockPatient.id,
         visitContext: mockCurrentVisit,
       }),
-      undefined,
     );
   });
 

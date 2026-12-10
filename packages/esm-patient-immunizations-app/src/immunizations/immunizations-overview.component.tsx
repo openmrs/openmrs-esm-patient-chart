@@ -83,7 +83,7 @@ const ImmunizationsOverview: React.FC<ImmunizationsOverviewProps> = ({ patient, 
           <Button
             kind="ghost"
             renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
-            iconDescription="Add immunizations"
+            iconDescription={t('addImmunizations', 'Add immunizations')}
             onClick={() => launchImmunizationsForm({})}
           >
             {t('add', 'Add')}
