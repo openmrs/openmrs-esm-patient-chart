@@ -109,6 +109,20 @@ describe('TaskListView', () => {
     expect(screen.getByText('Patient reported symptoms')).toBeInTheDocument();
   });
 
+  it('names each completion checkbox after its task', () => {
+    mockUseTaskList.mockReturnValue({
+      tasks: baseTasks,
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(<TaskListView patientUuid={patientUuid} />);
+
+    expect(screen.getByRole('checkbox', { name: 'Mark Check vitals as complete' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'Mark Order labs as complete' })).toBeInTheDocument();
+  });
+
   it('shows "No assignment" when task has no assignee', () => {
     mockUseTaskList.mockReturnValue({
       tasks: [baseTasks[1]],
