@@ -140,7 +140,7 @@ const BiometricsBase: React.FC<BiometricsBaseProps> = ({ patientUuid, patient, p
               <Button
                 kind="ghost"
                 renderIcon={(props) => <Add size={16} {...props} />}
-                iconDescription="Add biometrics"
+                iconDescription={t('addBiometrics', 'Add biometrics')}
                 onClick={launchBiometricsForm}
               >
                 {t('add', 'Add')}
