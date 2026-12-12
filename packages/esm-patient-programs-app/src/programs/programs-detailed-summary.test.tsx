@@ -1,10 +1,22 @@
 import React from 'react';
-import { vi, describe, it, expect, type Mock } from 'vitest';
+import { vi, describe, it, expect, beforeEach, type Mock } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen, within } from '@testing-library/react';
-import { getDefaultsFromConfigSchema, launchWorkspace2, openmrsFetch, useConfig } from '@openmrs/esm-framework';
+import {
+  getDefaultsFromConfigSchema,
+  launchWorkspace2,
+  openmrsFetch,
+  useConfig,
+  userHasAccess,
+  useSession,
+} from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
-import { mockCareProgramsResponse, mockEnrolledInAllProgramsResponse, mockEnrolledProgramsResponse } from '__mocks__';
+import {
+  mockCareProgramsResponse,
+  mockEnrolledInAllProgramsResponse,
+  mockEnrolledProgramsResponse,
+  mockSessionDataResponse,
+} from '__mocks__';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import { type ConfigObject, configSchema } from '../config-schema';
 import ProgramsDetailedSummary from './programs-detailed-summary.component';
@@ -12,8 +24,15 @@ import ProgramsDetailedSummary from './programs-detailed-summary.component';
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
 const mockOpenmrsFetch = openmrsFetch as Mock;
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 describe('ProgramsDetailedSummary', () => {
+  beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as unknown as ReturnType<typeof useSession>);
+    mockUserHasAccess.mockReturnValue(true);
+  });
+
   it('renders an empty state view when the patient is not enrolled into any programs', async () => {
     mockOpenmrsFetch.mockReturnValueOnce({ data: { results: [] } });
 
@@ -114,5 +133,30 @@ describe('ProgramsDetailedSummary', () => {
     await waitForLoadingToFinish();
 
     expect(screen.getByRole('columnheader', { name: /program status/i })).toBeInTheDocument();
+  });
+
+  it('hides the Add button and row actions from users without program privileges', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockOpenmrsFetch.mockReturnValueOnce({ data: { results: mockEnrolledProgramsResponse } });
+
+    renderWithSwr(<ProgramsDetailedSummary patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit or delete program/i })).not.toBeInTheDocument();
+  });
+
+  it('hides the record link in the empty state from users without the Add Patient Programs privilege', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockOpenmrsFetch.mockReturnValueOnce({ data: { results: [] } });
+
+    renderWithSwr(<ProgramsDetailedSummary patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.getByText(/There are no program enrollments to display for this patient/i)).toBeInTheDocument();
+    expect(screen.queryByText(/Record program enrollments/i)).not.toBeInTheDocument();
   });
 });

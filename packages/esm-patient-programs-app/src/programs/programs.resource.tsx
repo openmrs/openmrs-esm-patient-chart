@@ -1,9 +1,25 @@
 import useSWR from 'swr';
 import { filter, includes, map, uniqBy } from 'lodash-es';
-import { openmrsFetch, restBaseUrl } from '@openmrs/esm-framework';
+import { openmrsFetch, restBaseUrl, userHasAccess, useSession } from '@openmrs/esm-framework';
 import type { PatientProgram, Program, ProgramWorkflowState, ProgramsFetchResponse } from '../types';
 
 export const customRepresentation = `custom:(uuid,display,program,dateEnrolled,dateCompleted,location:(uuid,display),states:(startDate,endDate,voided,state:(uuid,concept:(display))))`;
+
+// Mirrors the @PreAuthorize rules on ProgramWorkflowService in openmrs-core.
+export const ADD_PATIENT_PROGRAMS_PRIVILEGE = 'Add Patient Programs';
+export const EDIT_PATIENT_PROGRAMS_PRIVILEGE = 'Edit Patient Programs';
+export const DELETE_PATIENT_PROGRAMS_PRIVILEGE = 'Delete Patient Programs';
+
+export function useProgramPrivileges() {
+  const session = useSession();
+  const user = session?.user;
+
+  return {
+    canAddPrograms: !!user && userHasAccess(ADD_PATIENT_PROGRAMS_PRIVILEGE, user),
+    canEditPrograms: !!user && userHasAccess(EDIT_PATIENT_PROGRAMS_PRIVILEGE, user),
+    canDeletePrograms: !!user && userHasAccess(DELETE_PATIENT_PROGRAMS_PRIVILEGE, user),
+  };
+}
 
 export function useEnrollments(patientUuid: string) {
   const enrollmentsUrl = `${restBaseUrl}/programenrollment?patient=${patientUuid}&v=${customRepresentation}`;
