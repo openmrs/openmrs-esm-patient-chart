@@ -93,8 +93,8 @@ export function useForms(
   } else {
     formsToDisplay?.sort(
       (formInfo1, formInfo2) =>
-        (formInfo1.lastCompletedDate ?? MINIMUM_DATE).getDate() -
-        (formInfo2.lastCompletedDate ?? MINIMUM_DATE).getDate(),
+        (formInfo2.lastCompletedDate ?? MINIMUM_DATE).getTime() -
+        (formInfo1.lastCompletedDate ?? MINIMUM_DATE).getTime(),
     );
   }
 
