@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { LineChart } from '@carbon/charts-react';
 import { getDefaultsFromConfigSchema, useConfig } from '@openmrs/esm-framework';
@@ -245,6 +245,56 @@ describe('ObsSwitchable', () => {
     });
     const secondRow2 = screen.getAllByRole('row')[2];
     expect(secondRow2).toHaveTextContent('01 — Jan — 2021');
+  });
+
+  it('keeps rows without a value last when sorting a concept column in either direction', async () => {
+    const weightObs = (encounter: string, date: string, value: number) => ({
+      code: { text: 'Weight' },
+      conceptUuid: '2154AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+      dataType: 'Numeric',
+      effectiveDateTime: date,
+      valueQuantity: { value },
+      encounter: { reference: `Encounter/${encounter}` },
+    });
+    mockUseObs.mockReturnValue({
+      data: {
+        observations: [
+          weightObs('3', '2021-03-01T00:00:00Z', 80),
+          {
+            code: { text: 'Height' },
+            conceptUuid: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+            dataType: 'Numeric',
+            effectiveDateTime: '2021-02-01T00:00:00Z',
+            valueQuantity: { value: 180 },
+            encounter: { reference: 'Encounter/2' },
+          },
+          weightObs('1', '2021-01-01T00:00:00Z', 60),
+        ] as Array<ObsResult>,
+        concepts: mockConceptData,
+        encounters: [],
+      },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaSwitchable) as object),
+      title: 'My Stats',
+      data: [{ concept: '2154AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }, { concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }],
+    });
+
+    render(<ObsSwitchable patientUuid="123" />);
+
+    const user = userEvent.setup();
+    const weightColumn = () =>
+      screen.getAllByRole('row').map((row) => within(row).queryAllByRole('cell')[1]?.textContent);
+
+    await user.click(screen.getByText('Weight'));
+    await waitFor(() => expect(weightColumn()).toEqual([undefined, '60', '80', '--']));
+
+    await user.click(screen.getByText('Weight'));
+    await waitFor(() => expect(weightColumn()).toEqual([undefined, '80', '60', '--']));
   });
 
   it('supports table sorting oldest to newest', async () => {
