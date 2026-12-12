@@ -9,7 +9,7 @@
 import { vi, describe, expect, test, beforeEach } from 'vitest';
 import React from 'react';
 import userEvent from '@testing-library/user-event';
-import { screen, render, within, renderHook, waitFor } from '@testing-library/react';
+import { act, screen, render, within, renderHook, waitFor } from '@testing-library/react';
 import { getByTextWithMarkup, mockPatient } from 'tools';
 import {
   mockDrugSearchResultApiData,
@@ -26,7 +26,14 @@ import {
   useSession,
 } from '@openmrs/esm-framework';
 import { configSchema, type ConfigObject } from '../config-schema';
-import { type PostDataPrepFunction, useOrderBasket } from '@openmrs/esm-patient-common-lib';
+import { buildMedicationOrder } from '../api/api';
+import {
+  type DrugOrderBasketItem,
+  type Order,
+  type OrderBasketItem,
+  type PostDataPrepFunction,
+  useOrderBasket,
+} from '@openmrs/esm-patient-common-lib';
 import { _resetOrderBasketStore } from '@openmrs/esm-patient-common-lib/src/orders/store';
 import AddDrugOrderWorkspace from './add-drug-order.workspace';
 
@@ -39,6 +46,7 @@ const mockExtensionSlot = vi.mocked(ExtensionSlot);
 const mockUserHasAccess = vi.mocked(UserHasAccess);
 const mockUseMedicationOrders = vi.fn();
 const mockUseRequireOutpatientQuantity = vi.fn();
+const mockPostOrder = vi.fn();
 
 mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(configSchema) as ConfigObject);
 mockUseSession.mockReturnValue(mockSessionDataResponse.data);
@@ -49,6 +57,11 @@ vi.mock('./drug-search/drug-search.resource', async () => ({
   ...((await vi.importActual('./drug-search/drug-search.resource')) as object),
   useDrugSearch: vi.fn(),
   useDrugTemplate: vi.fn(),
+}));
+
+vi.mock('@openmrs/esm-patient-common-lib', async () => ({
+  ...((await vi.importActual('@openmrs/esm-patient-common-lib')) as object),
+  postOrder: (...args: Array<unknown>) => mockPostOrder(...args),
 }));
 
 vi.mock('../api', async () => ({
@@ -293,13 +306,42 @@ describe('AddDrugOrderWorkspace drug search', () => {
 
     expect(await screen.findByText(/dose must be greater than 0/i)).toBeInTheDocument();
   });
+
+  test('modifying an active order keeps the other unsigned orders in the order basket', async () => {
+    const user = userEvent.setup();
+    mockPostOrder.mockResolvedValue({ ok: true });
+
+    const activeOrder = mockPatientDrugOrdersApiData[0] as unknown as Order;
+    const labOrder = { action: 'NEW', display: 'Haemoglobin', uuid: 'haemoglobin-uuid' } as OrderBasketItem;
+    // A pending change to the same active order, which the modification replaces
+    const staleItem = buildMedicationOrder(activeOrder, 'DISCONTINUE');
+
+    const identity = ((x) => x) as unknown as PostDataPrepFunction;
+    const { result: labs } = renderHook(() => useOrderBasket(mockPatient, 'testorders', identity));
+    const { result: medications } = renderHook(() => useOrderBasket(mockPatient, 'medications', identity));
+    const { result: basket } = renderHook(() => useOrderBasket(mockPatient));
+    act(() => {
+      labs.current.setOrders([labOrder]);
+      medications.current.setOrders([staleItem]);
+    });
+    expect(basket.current.orders).toHaveLength(2);
+
+    renderAddDrugOrderWorkspace(undefined, buildMedicationOrder(activeOrder, 'REVISE'));
+    await user.click(screen.getByText(/Save order/i));
+
+    await waitFor(() => expect(mockCloseWorkspace).toHaveBeenCalled());
+    expect(mockPostOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'REVISE', previousOrder: activeOrder.uuid }),
+    );
+    expect(basket.current.orders).toEqual([labOrder]);
+  });
 });
 
-function renderAddDrugOrderWorkspace(initialSearchTerm?: string) {
+function renderAddDrugOrderWorkspace(initialSearchTerm?: string, order: DrugOrderBasketItem = null) {
   render(
     <AddDrugOrderWorkspace
       workspaceProps={{
-        order: null,
+        order,
         orderToEditOrdererUuid: null,
         initialSearchTerm,
       }}
