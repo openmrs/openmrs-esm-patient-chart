@@ -60,7 +60,8 @@ const ObsTable: React.FC<ObsTableProps> = ({ patientUuid }) => {
       headers.splice(1, 0, {
         key: 'encounter',
         header: t('encounterType', 'Encounter type'),
-        sortFunc: (rowA: Row, rowB: Row) => (rowA.encounter ?? '').localeCompare(rowB.encounter ?? '') as 1 | -1,
+        // Like the other columns, return the descending order: the table flips it for ascending.
+        sortFunc: (rowA: Row, rowB: Row) => (rowB.encounter ?? '').localeCompare(rowA.encounter ?? ''),
       });
     }
     headers.push(
