@@ -2,6 +2,7 @@ import { defineConfigSchema, getAsyncLifecycle, getSyncLifecycle } from '@openmr
 import { createDashboardLink } from '@openmrs/esm-patient-common-lib';
 import { configSchema } from './config-schema';
 import { dashboardMeta, moduleName } from './dashboard.meta';
+import { withProviderBoundary } from './omnibar-contract';
 import medicationsSummaryComponent from './medications-summary/medications-summary.component';
 import futureMedicationsComponent from './future-medications/future-medications.component';
 import activeMedicationsComponent from './active-medications/active-medications.component';
@@ -48,4 +49,13 @@ export const addDrugOrderWorkspace = getAsyncLifecycle(
 export const exportedAddDrugOrderWorkspace = getAsyncLifecycle(
   () => import('./add-drug-order/add-drug-order.workspace'),
   options,
+);
+
+// Loaded only when the omnibar mounts its providers, and wrapped so a failure stays in its own group
+export const renewOrderOmnibarProvider = getAsyncLifecycle(
+  () =>
+    import('./omnibar/renew-order.extension').then(({ default: Provider }) => ({
+      default: withProviderBoundary(Provider, 'renew-order-omnibar-provider'),
+    })),
+  { featureName: 'renew-order-omnibar-provider', moduleName },
 );
