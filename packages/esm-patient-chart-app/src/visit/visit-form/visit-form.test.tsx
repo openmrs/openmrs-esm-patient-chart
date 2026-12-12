@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React from 'react';
 import { vi, describe, it, expect, test, beforeEach, afterEach } from 'vitest';
 import dayjs from 'dayjs';
 import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
@@ -1811,8 +1811,9 @@ describe('useVisitFormCallbacks and VisitFormExtensionSlot callback registration
       return actualResource.useVisitFormCallbacks();
     });
 
+    const initialCallback = vi.fn().mockResolvedValue(undefined);
     const registeredCallback = vi.fn().mockResolvedValue(undefined);
-    const seenSetters: Array<(callbacks: { onVisitCreatedOrUpdated: (visit: Visit) => Promise<any> }) => void> = [];
+    let capturedSetter: ((callbacks: { onVisitCreatedOrUpdated: (visit: Visit) => Promise<any> }) => void) | undefined;
 
     mockExtensionSlot.mockImplementation(({ name, children }) => {
       if (name === 'visit-form-bottom-slot' && typeof children === 'function') {
@@ -1822,26 +1823,26 @@ describe('useVisitFormCallbacks and VisitFormExtensionSlot callback registration
     });
 
     mockExtension.mockImplementation(({ state }: { state?: Record<string, any> }) => {
-      const setVisitFormCallbacks = state?.setVisitFormCallbacks;
-      useEffect(() => {
-        if (setVisitFormCallbacks) {
-          seenSetters.push(setVisitFormCallbacks);
-          setVisitFormCallbacks({ onVisitCreatedOrUpdated: registeredCallback });
-        }
-      }, [setVisitFormCallbacks]);
+      capturedSetter = state?.setVisitFormCallbacks;
       return <div data-testid="mock-visit-form-extension" />;
     });
 
     renderVisitForm();
 
     expect(screen.getByTestId('mock-visit-form-extension')).toBeInTheDocument();
-    const rendersBeforeRegistrationEffect = hookCallCount;
+    expect(capturedSetter).toBeTypeOf('function');
 
-    await waitFor(() => {
-      expect(seenSetters).toHaveLength(1);
+    const renderCountBeforeRegistration = hookCallCount;
+    act(() => {
+      capturedSetter?.({ onVisitCreatedOrUpdated: initialCallback });
     });
     // Registering via the ref callback must not cause VisitForm to re-render
-    expect(hookCallCount).toBe(rendersBeforeRegistrationEffect);
+    expect(hookCallCount).toBe(renderCountBeforeRegistration);
+
+    act(() => {
+      capturedSetter?.({ onVisitCreatedOrUpdated: registeredCallback });
+    });
+    expect(hookCallCount).toBe(renderCountBeforeRegistration);
 
     await user.click(screen.getByLabelText(/Outpatient visit/i));
     await user.click(screen.getByRole('button', { name: /Start visit/i }));
@@ -1849,6 +1850,7 @@ describe('useVisitFormCallbacks and VisitFormExtensionSlot callback registration
     await waitFor(() => {
       expect(registeredCallback).toHaveBeenCalledTimes(1);
     });
+    expect(initialCallback).not.toHaveBeenCalled();
     expect(registeredCallback).toHaveBeenCalledWith(expect.objectContaining({ uuid: visitUuid }));
     expect(mockCloseWorkspace).toHaveBeenCalled();
   });
