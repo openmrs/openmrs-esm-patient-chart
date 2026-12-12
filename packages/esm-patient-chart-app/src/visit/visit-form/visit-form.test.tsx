@@ -566,7 +566,7 @@ describe('Visit form', () => {
       expect(mockUpdateVisit).toHaveBeenCalled();
       expect(mockSetActiveVisit).not.toHaveBeenCalled();
     });
-    
+
     it('does not set the visit in the chart store when editing the ongoing visit', async () => {
       const user = userEvent.setup();
       const onVisitStarted = vi.fn();
