@@ -182,6 +182,29 @@ describe('VitalsAndBiometricsInput', () => {
     expect(abnormalValueFlag).toBeInTheDocument();
     expect(abnormalValueFlag).toHaveClass('critically-high');
   });
+
+  it.each([
+    { min: 10, max: 100, message: 'Value must be between 10 and 100' },
+    { min: 10, max: null, message: 'Value must be at least 10' },
+    { min: null, max: 100, message: 'Value must be at most 100' },
+  ])('names only the limits the concept has in the error (min $min, max $max)', ({ min, max, message }) => {
+    renderVitalsBiometricsInput({
+      fieldProperties: [
+        {
+          id: 'pulse',
+          name: 'Heart rate',
+          min,
+          max,
+          type: 'number',
+        },
+      ],
+      isValueWithinReferenceRange: false,
+      showErrorMessage: true,
+      label: 'Heart rate',
+    });
+
+    expect(screen.getByText(message)).toBeInTheDocument();
+  });
 });
 
 function renderVitalsBiometricsInput(props = {}) {

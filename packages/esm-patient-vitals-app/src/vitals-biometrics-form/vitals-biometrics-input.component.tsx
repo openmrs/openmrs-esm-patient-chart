@@ -1,5 +1,6 @@
 import React, { Fragment, useId, useState } from 'react';
 import classNames from 'classnames';
+import isNumber from 'lodash/isNumber';
 import { type Control, Controller } from 'react-hook-form';
 import { FormLabel, NumberInput, TextArea } from '@carbon/react';
 import { Warning } from '@carbon/react/icons';
@@ -89,6 +90,21 @@ const VitalsAndBiometricsInput: React.FC<VitalsAndBiometricsInputProps> = ({
   const isInvalidInput = !isValueWithinReferenceRange || invalid;
   const showInvalidInputError = Boolean(showErrorMessage && isInvalidInput);
   const errorMessageClass = showInvalidInputError ? styles.invalidInput : '';
+
+  // A concept can have only one of the limits, so name only the one it has.
+  function getInvalidInputErrorMessage() {
+    const { min, max } = fieldProperties[0];
+
+    if (isNumber(min) && !isNumber(max)) {
+      return t('validationInputErrorMin', 'Value must be at least {{min}}', { min });
+    }
+
+    if (isNumber(max) && !isNumber(min)) {
+      return t('validationInputErrorMax', 'Value must be at most {{max}}', { max });
+    }
+
+    return t('validationInputError', 'Value must be between {{min}} and {{max}}', { min, max });
+  }
 
   const containerClasses = classNames(styles.container, {
     [styles.inputInTabletView]: isTablet,
@@ -204,12 +220,7 @@ const VitalsAndBiometricsInput: React.FC<VitalsAndBiometricsInputProps> = ({
       </div>
 
       {showInvalidInputError && (
-        <FormLabel className={styles.invalidInputError}>
-          {t('validationInputError', `Value must be between {{min}} and {{max}}`, {
-            min: fieldProperties[0].min,
-            max: fieldProperties[0].max,
-          })}
-        </FormLabel>
+        <FormLabel className={styles.invalidInputError}>{getInvalidInputErrorMessage()}</FormLabel>
       )}
     </>
   );
