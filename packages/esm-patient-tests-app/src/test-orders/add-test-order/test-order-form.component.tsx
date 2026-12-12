@@ -1,4 +1,4 @@
-import React, { type ChangeEvent, useCallback, useEffect, useMemo } from 'react';
+import React, { type ChangeEvent, type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import {
   Button,
@@ -18,6 +18,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useTranslation } from 'react-i18next';
 import {
+  type LabOrderFormAdditionalFieldsSlotState,
   type OrderUrgency,
   priorityOptions,
   useOrderBasket,
@@ -28,10 +29,12 @@ import {
   showOrderSuccessToast,
 } from '@openmrs/esm-patient-common-lib';
 import {
+  Extension,
   ExtensionSlot,
   OpenmrsDatePicker,
   showSnackbar,
   useConfig,
+  useAssignedExtensions,
   useLayoutType,
   type Workspace2DefinitionProps,
 } from '@openmrs/esm-framework';
@@ -58,6 +61,8 @@ export interface LabOrderFormProps {
 // Designs:
 //   https://app.zeplin.io/project/60d5947dd636aebbd63dce4c/screen/640b06c440ee3f7af8747620
 //   https://app.zeplin.io/project/60d5947dd636aebbd63dce4c/screen/640b06d286e0aa7b0316db4a
+const additionalFieldsSlotName = 'lab-order-form-additional-fields-slot';
+
 export function LabOrderForm({
   initialOrder,
   orderToEditOrdererUuid,
@@ -148,12 +153,72 @@ export function LabOrderForm({
     return itemDisplay?.includes(inputValue);
   }, []);
 
+  // Fields contributed by extensions in `lab-order-form-additional-fields-slot`. They are not part of
+  // the form schema, so they are kept here and added to the order when it is saved.
+  const [additionalProperties, setAdditionalPropertiesState] = useState<Record<string, unknown>>(
+    () => initialOrder?.additionalProperties ?? {},
+  );
+  const [additionalPropertiesDirty, setAdditionalPropertiesDirty] = useState(false);
+  // Validity reported by each extension, keyed by extension id and then by the extension's own key.
+  // An extension that has not reported yet (e.g. it is still loading) has no entry, and Save stays
+  // blocked until it does, so its required fields cannot be skipped.
+  const [additionalFieldsValidity, setAdditionalFieldsValidity] = useState<Record<string, Record<string, boolean>>>({});
+  const [showAdditionalFieldErrors, setShowAdditionalFieldErrors] = useState(false);
+  const additionalFieldExtensions = useAssignedExtensions(additionalFieldsSlotName);
+
+  const setAdditionalProperties = useCallback<LabOrderFormAdditionalFieldsSlotState['setAdditionalProperties']>(
+    (values, options) => {
+      setAdditionalPropertiesState((previous) => {
+        const changed = Object.entries(values).some(([key, value]) => previous[key] !== value);
+        if (!changed) {
+          return previous;
+        }
+        if (options?.markDirty !== false) {
+          setAdditionalPropertiesDirty(true);
+        }
+        return { ...previous, ...values };
+      });
+    },
+    [],
+  );
+
+  // One stable `reportValidity` per extension, so extensions can safely list it in effect dependencies.
+  const reportValidityByExtension = useRef(new Map<string, LabOrderFormAdditionalFieldsSlotState['reportValidity']>());
+  const getReportValidity = useCallback((extensionId: string) => {
+    let reportValidity = reportValidityByExtension.current.get(extensionId);
+    if (!reportValidity) {
+      reportValidity = (key, isValid) =>
+        setAdditionalFieldsValidity((previous) =>
+          previous[extensionId]?.[key] === isValid
+            ? previous
+            : { ...previous, [extensionId]: { ...previous[extensionId], [key]: isValid } },
+        );
+      reportValidityByExtension.current.set(extensionId, reportValidity);
+    }
+    return reportValidity;
+  }, []);
+
+  const isAwaitingAdditionalFields = additionalFieldExtensions.some(
+    (extension) => !additionalFieldsValidity[extension.id],
+  );
+  const hasInvalidAdditionalFields = additionalFieldExtensions.some((extension) =>
+    Object.values(additionalFieldsValidity[extension.id] ?? {}).some((isValid) => !isValid),
+  );
+
+  const withAdditionalProperties = useCallback(
+    (order: TestOrderBasketItem): TestOrderBasketItem => {
+      const defined = Object.entries(additionalProperties).filter(([, value]) => value !== undefined);
+      return { ...order, additionalProperties: defined.length > 0 ? Object.fromEntries(defined) : undefined };
+    },
+    [additionalProperties],
+  );
+
   const saveLabOrderToBasket = useCallback(
     (data: TestOrderBasketItem) => {
-      const finalizedOrder: TestOrderBasketItem = {
+      const finalizedOrder: TestOrderBasketItem = withAdditionalProperties({
         ...initialOrder,
         ...data,
-      };
+      });
 
       const newOrders = [...orders];
       const existingOrder = orders.find((order) => ordersEqual(order, finalizedOrder));
@@ -172,15 +237,15 @@ export function LabOrderForm({
 
       closeWorkspace({ discardUnsavedChanges: true });
     },
-    [orders, setOrders, closeWorkspace, initialOrder],
+    [orders, setOrders, closeWorkspace, initialOrder, withAdditionalProperties],
   );
 
   const submitLabOrderToServer = useCallback(
     (data: TestOrderBasketItem) => {
-      const finalizedOrder: TestOrderBasketItem = {
+      const finalizedOrder: TestOrderBasketItem = withAdditionalProperties({
         ...initialOrder,
         ...data,
-      };
+      });
       return postOrder(
         prepTestOrderPostData(finalizedOrder, patient.id, finalizedOrder?.encounterUuid, orderToEditOrdererUuid),
       )
@@ -212,7 +277,16 @@ export function LabOrderForm({
           });
         });
     },
-    [clearOrders, closeWorkspace, initialOrder, mutateOrders, patient.id, orderToEditOrdererUuid, t],
+    [
+      clearOrders,
+      closeWorkspace,
+      initialOrder,
+      mutateOrders,
+      patient.id,
+      orderToEditOrdererUuid,
+      t,
+      withAdditionalProperties,
+    ],
   );
 
   const onError = (errors: FieldErrors<TestOrderBasketItem>) => {
@@ -233,20 +307,31 @@ export function LabOrderForm({
   );
 
   useEffect(() => {
-    setHasUnsavedChanges(isDirty);
-  }, [isDirty, setHasUnsavedChanges]);
+    setHasUnsavedChanges(isDirty || additionalPropertiesDirty);
+  }, [isDirty, additionalPropertiesDirty, setHasUnsavedChanges]);
 
   const responsiveSize = isTablet ? 'lg' : 'sm';
 
+  const handleFormSubmit = (event: FormEvent<HTMLFormElement>) => {
+    setShowAdditionalFieldErrors(true);
+    return handleSubmit((data: TestOrderBasketItem) => {
+      if (isAwaitingAdditionalFields || hasInvalidAdditionalFields) {
+        return;
+      }
+      return initialOrder?.action === 'REVISE' ? submitLabOrderToServer(data) : saveLabOrderToBasket(data);
+    }, onError)(event);
+  };
+
+  const additionalFieldsSlotState: Omit<LabOrderFormAdditionalFieldsSlotState, 'reportValidity'> = {
+    order: initialOrder,
+    additionalProperties,
+    setAdditionalProperties,
+    showErrors: showAdditionalFieldErrors,
+    size: responsiveSize,
+  };
+
   return (
-    <Form
-      className={styles.orderForm}
-      onSubmit={handleSubmit(
-        initialOrder?.action === 'REVISE' ? submitLabOrderToServer : saveLabOrderToBasket,
-        onError,
-      )}
-      id="labOrderForm"
-    >
+    <Form className={styles.orderForm} onSubmit={handleFormSubmit} id="labOrderForm">
       <div className={styles.form}>
         <ExtensionSlot name="top-of-lab-order-form-slot" state={{ order: initialOrder }} />
         <Grid className={styles.gridRow}>
@@ -358,6 +443,11 @@ export function LabOrderForm({
             </Column>
           </Grid>
         )}
+        <ExtensionSlot name={additionalFieldsSlotName}>
+          {(extension) => (
+            <Extension state={{ ...additionalFieldsSlotState, reportValidity: getReportValidity(extension.id) }} />
+          )}
+        </ExtensionSlot>
         <Grid className={styles.gridRow}>
           <Column lg={16} md={8} sm={4}>
             <InputWrapper>
@@ -386,7 +476,13 @@ export function LabOrderForm({
         <Button className={styles.button} kind="secondary" onClick={onCancel} size="xl">
           {t('discard', 'Discard')}
         </Button>
-        <Button className={styles.button} kind="primary" size="xl" type="submit" disabled={isSubmitting}>
+        <Button
+          className={styles.button}
+          kind="primary"
+          size="xl"
+          type="submit"
+          disabled={isSubmitting || isAwaitingAdditionalFields}
+        >
           {t('saveOrder', 'Save order')}
         </Button>
       </ButtonSet>

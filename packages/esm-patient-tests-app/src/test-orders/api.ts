@@ -93,6 +93,14 @@ export function useOrderReasons(conceptUuids: Array<string>) {
   return { orderReasons: orderReasons, isLoading };
 }
 
+/**
+ * The additional properties contributed by `lab-order-form-additional-fields-slot` extensions,
+ * without `undefined` values. Spread before the form's own fields, which always take precedence.
+ */
+function additionalPropertiesOf(order: TestOrderBasketItem): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(order.additionalProperties ?? {}).filter(([, v]) => v !== undefined));
+}
+
 export const prepTestOrderPostData: PostDataPrepFunction = (
   order: TestOrderBasketItem,
   patientUuid,
@@ -101,6 +109,7 @@ export const prepTestOrderPostData: PostDataPrepFunction = (
 ): TestOrderPost => {
   if (order.action === 'NEW' || order.action === 'RENEW') {
     return {
+      ...additionalPropertiesOf(order),
       action: 'NEW',
       type: 'testorder',
       patient: patientUuid,
@@ -116,6 +125,7 @@ export const prepTestOrderPostData: PostDataPrepFunction = (
     };
   } else if (order.action === 'REVISE') {
     return {
+      ...additionalPropertiesOf(order),
       action: 'REVISE',
       type: 'testorder',
       patient: patientUuid,
