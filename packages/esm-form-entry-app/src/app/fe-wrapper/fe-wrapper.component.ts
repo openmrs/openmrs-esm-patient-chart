@@ -110,6 +110,7 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
           this.referenceRangesSubscription = this.conceptReferenceRangeFormService.connect(
             form,
             this.singleSpaPropsService.getPropOrThrow('patientUuid'),
+            () => this.changeDetectorRef?.markForCheck(),
           );
           if (Boolean(form.schema?.conceptReferences)) {
             this.labelMap = Object.entries(
