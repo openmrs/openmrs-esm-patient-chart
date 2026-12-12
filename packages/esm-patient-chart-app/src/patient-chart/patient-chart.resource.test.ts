@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { launchWorkspaceGroup2, usePatient, useVisit, type Visit } from '@openmrs/esm-framework';
 import { setPatientChartWorkspaceGroupVisitUuid, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
 import { mockFhirPatient } from '__mocks__';
-import { usePatientChartPatientAndVisit } from './patient-chart.resources';
+import { usePatientChartPatientAndVisit } from './patient-chart.resource';
 
 // TODO: remove once openmrs-esm-core ships launchWorkspaceGroup2 in the framework mock
 vi.mock('@openmrs/esm-framework', async () => {

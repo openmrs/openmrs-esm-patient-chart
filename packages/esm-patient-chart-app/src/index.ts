@@ -181,7 +181,7 @@ export const deleteVisitActionButton = getAsyncLifecycle(
 );
 
 export const activeVisitActionsComponent = getAsyncLifecycle(
-  () => import('./visit/visits-widget/active-visit-buttons/active-visit-buttons'),
+  () => import('./visit/visits-widget/active-visit-buttons/active-visit-buttons.component'),
   { featureName: 'active-visit-actions', moduleName },
 );
 
