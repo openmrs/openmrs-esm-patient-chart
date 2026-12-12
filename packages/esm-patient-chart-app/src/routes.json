@@ -131,13 +131,6 @@
       "offline": true
     },
     {
-      "name": "start-visit-button-patient-search",
-      "slot": "start-visit-button-slot",
-      "component": "startVisitPatientSearchActionButton",
-      "online": true,
-      "offline": true
-    },
-    {
       "name": "visit-attribute-tags",
       "slot": "patient-banner-tags-slot",
       "component": "visitAttributeTags",

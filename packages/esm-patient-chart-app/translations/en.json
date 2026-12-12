@@ -73,8 +73,6 @@
   "errorMarkingPatientAlive": "Error marking patient alive",
   "errorMarkingPatientDeceased": "Error marking patient deceased",
   "errorOccurredDeletingVisit": "An error occurred when deleting visit",
-  "errorStartingVisit": "Error starting visit",
-  "errorStartingVisitDescription": "An error occurred while starting the visit",
   "errorUpdatingVisitAttribute": "Could not update {{attributeName}} attribute",
   "errorUpdatingVisitDetails": "Error updating visit details",
   "errorWhenRestoringVisit": "Error occurred when restoring {{visit}}",
