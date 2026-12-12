@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import dayjs from 'dayjs';
 import useSWRImmutable from 'swr/immutable';
@@ -132,7 +132,15 @@ export interface VisitFormCallbacks {
 }
 
 export function useVisitFormCallbacks() {
-  return useState<Map<string, VisitFormCallbacks>>(new Map());
+  const callbacksRef = useRef<Map<string, VisitFormCallbacks>>(new Map());
+  const registerVisitFormCallback = useCallback((extensionId: string, callbacks: VisitFormCallbacks) => {
+    callbacksRef.current.set(extensionId, callbacks);
+  }, []);
+
+  return {
+    visitFormCallbacks: callbacksRef,
+    registerVisitFormCallback,
+  };
 }
 
 export function createVisitAttribute(visitUuid: string, attributeType: string, value: string) {

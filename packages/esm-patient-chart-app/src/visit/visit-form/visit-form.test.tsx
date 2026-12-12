@@ -1,10 +1,12 @@
-import React from 'react';
+import React, { useEffect } from 'react';
 import { vi, describe, it, expect, test, beforeEach, afterEach } from 'vitest';
 import dayjs from 'dayjs';
-import { fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
+  type AssignedExtension,
   type FetchResponse,
+  Extension,
   ExtensionSlot,
   getDefaultsFromConfigSchema,
   OpenmrsDatePicker,
@@ -26,6 +28,7 @@ import { mockLocations, mockPastVisitWithEncounters, mockVisitTypes, mockVisitWi
 import { mockPatient } from 'tools';
 import { type ChartConfig, esmPatientChartSchema } from '../../config-schema';
 import { useVisitAttributeType } from '../hooks/useVisitAttributeType';
+import type * as VisitFormResource from './visit-form.resource';
 import {
   computeEarliestAllowedStartDate,
   convertToDateTimeFields,
@@ -110,16 +113,20 @@ const mockUseVisitTypes = vi.mocked(useVisitTypes);
 const mockUseLocations = vi.mocked(useLocations);
 const mockUseEmrConfiguration = vi.mocked(useEmrConfiguration);
 const mockOpenmrsDatePicker = vi.mocked(OpenmrsDatePicker);
+const mockExtension = vi.mocked(Extension);
 const mockExtensionSlot = vi.mocked(ExtensionSlot);
 const mockUseLayoutType = vi.mocked(useLayoutType);
 const mockUsePatient = vi.mocked(usePatient);
 
 // from ./visit-form.resource
 const mockOnVisitCreatedOrUpdatedCallback = vi.fn();
-vi.mocked(useVisitFormCallbacks).mockReturnValue([
-  new Map([['test-extension-id', { onVisitCreatedOrUpdated: mockOnVisitCreatedOrUpdatedCallback }]]), // visitFormCallbacks
-  vi.fn(), // setVisitFormCallbacks
-]);
+const defaultMockVisitFormCallbacks = {
+  visitFormCallbacks: {
+    current: new Map([['test-extension-id', { onVisitCreatedOrUpdated: mockOnVisitCreatedOrUpdatedCallback }]]),
+  },
+  registerVisitFormCallback: vi.fn(),
+};
+vi.mocked(useVisitFormCallbacks).mockReturnValue(defaultMockVisitFormCallbacks);
 const mockCreateVisitAttribute = vi.mocked(createVisitAttribute).mockResolvedValue({} as unknown as FetchResponse);
 const mockUpdateVisitAttribute = vi.mocked(updateVisitAttribute).mockResolvedValue({} as unknown as FetchResponse);
 const mockDeleteVisitAttribute = vi.mocked(deleteVisitAttribute).mockResolvedValue({} as unknown as FetchResponse);
@@ -566,7 +573,7 @@ describe('Visit form', () => {
       expect(mockUpdateVisit).toHaveBeenCalled();
       expect(mockSetActiveVisit).not.toHaveBeenCalled();
     });
-    
+
     it('does not set the visit in the chart store when editing the ongoing visit', async () => {
       const user = userEvent.setup();
       const onVisitStarted = vi.fn();
@@ -1735,3 +1742,114 @@ function renderVisitFormWithPatientHeader(windowProps: Partial<VisitFormWindowPr
   };
   return render(<VisitForm {...props} />);
 }
+
+describe('useVisitFormCallbacks and VisitFormExtensionSlot callback registration', () => {
+  const defaultExtensionSlotImpl = mockExtensionSlot.getMockImplementation();
+  const defaultExtensionImpl = mockExtension.getMockImplementation();
+
+  beforeEach(() => {
+    mockUseConfig.mockReturnValue({
+      ...getDefaultsFromConfigSchema(esmPatientChartSchema),
+      visitAttributeTypes: [],
+    });
+    mockUseVisitTypes.mockReturnValue(mockVisitTypes);
+    mockUseLocations.mockReturnValue(mockLocations);
+    mockUseEmrConfiguration.mockReturnValue({
+      emrConfiguration: {
+        atFacilityVisitType: null,
+      },
+      isLoadingEmrConfiguration: false,
+      errorFetchingEmrConfiguration: null,
+      mutateEmrConfiguration: null,
+    });
+    mockUseDefaultVisitLocation.mockReturnValue(defaultVisitLocation);
+    mockUseVisit.mockReturnValue({ activeVisit: null } as ReturnType<typeof useVisit>);
+    mockUseAllowOverlappingVisits.mockReturnValue({ allowOverlappingVisits: true, isLoading: false });
+  });
+
+  afterEach(() => {
+    vi.mocked(useVisitFormCallbacks).mockReturnValue(defaultMockVisitFormCallbacks);
+    mockExtensionSlot.mockImplementation(defaultExtensionSlotImpl);
+    mockExtension.mockImplementation(defaultExtensionImpl);
+  });
+
+  it('stores and updates callbacks in a ref without triggering re-renders', async () => {
+    const actualResource = await vi.importActual<typeof VisitFormResource>('./visit-form.resource');
+    let renderCount = 0;
+
+    const { result } = renderHook(() => {
+      renderCount += 1;
+      return actualResource.useVisitFormCallbacks();
+    });
+
+    expect(renderCount).toBe(1);
+
+    const firstCallback = vi.fn().mockResolvedValue(undefined);
+    const updatedCallback = vi.fn().mockResolvedValue(undefined);
+    const secondExtensionCallback = vi.fn().mockResolvedValue(undefined);
+
+    act(() => {
+      result.current.registerVisitFormCallback('ext-1', { onVisitCreatedOrUpdated: firstCallback });
+      result.current.registerVisitFormCallback('ext-1', { onVisitCreatedOrUpdated: updatedCallback });
+      result.current.registerVisitFormCallback('ext-2', { onVisitCreatedOrUpdated: secondExtensionCallback });
+    });
+
+    expect(renderCount).toBe(1);
+    expect(result.current.visitFormCallbacks.current.get('ext-1')?.onVisitCreatedOrUpdated).toBe(updatedCallback);
+    expect(result.current.visitFormCallbacks.current.get('ext-2')?.onVisitCreatedOrUpdated).toBe(
+      secondExtensionCallback,
+    );
+  });
+
+  it('registers callbacks from slotted extensions through VisitFormExtensionSlot and invokes them on submit without extra renders', async () => {
+    const user = userEvent.setup();
+    const actualResource = await vi.importActual<typeof VisitFormResource>('./visit-form.resource');
+
+    let hookCallCount = 0;
+    vi.mocked(useVisitFormCallbacks).mockImplementation(() => {
+      hookCallCount += 1;
+      return actualResource.useVisitFormCallbacks();
+    });
+
+    const registeredCallback = vi.fn().mockResolvedValue(undefined);
+    const seenSetters: Array<(callbacks: { onVisitCreatedOrUpdated: (visit: Visit) => Promise<any> }) => void> = [];
+
+    mockExtensionSlot.mockImplementation(({ name, children }) => {
+      if (name === 'visit-form-bottom-slot' && typeof children === 'function') {
+        return <>{children({ id: 'queue-fields-extension' } as AssignedExtension)}</>;
+      }
+      return <>{typeof children === 'function' ? null : children}</>;
+    });
+
+    mockExtension.mockImplementation(({ state }: { state?: Record<string, any> }) => {
+      const setVisitFormCallbacks = state?.setVisitFormCallbacks;
+      useEffect(() => {
+        if (setVisitFormCallbacks) {
+          seenSetters.push(setVisitFormCallbacks);
+          setVisitFormCallbacks({ onVisitCreatedOrUpdated: registeredCallback });
+        }
+      }, [setVisitFormCallbacks]);
+      return <div data-testid="mock-visit-form-extension" />;
+    });
+
+    renderVisitForm();
+
+    expect(screen.getByTestId('mock-visit-form-extension')).toBeInTheDocument();
+    const rendersBeforeRegistrationEffect = hookCallCount;
+
+    await waitFor(() => {
+      expect(seenSetters).toHaveLength(1);
+    });
+    // Registering via the ref callback must not cause VisitForm to re-render
+    expect(hookCallCount).toBe(rendersBeforeRegistrationEffect);
+
+    await user.click(screen.getByLabelText(/Outpatient visit/i));
+    await user.click(screen.getByRole('button', { name: /Start visit/i }));
+
+    await waitFor(() => {
+      expect(registeredCallback).toHaveBeenCalledTimes(1);
+    });
+    expect(registeredCallback).toHaveBeenCalledWith(expect.objectContaining({ uuid: visitUuid }));
+    expect(mockCloseWorkspace).toHaveBeenCalled();
+  });
+});
