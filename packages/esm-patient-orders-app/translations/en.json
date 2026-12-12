@@ -16,6 +16,7 @@
   "clearSearchResults": "Clear results",
   "collapsePinnedOrders": "Collapse pinned orders",
   "couldNotSaveResultsFor": "Could not save results for {{tests}}",
+  "couldNotSignOrders": "Couldn't sign orders",
   "dateOfOrder": "Date of order",
   "dateRange": "Date range",
   "directlyAddToBasket": "Add to basket",
