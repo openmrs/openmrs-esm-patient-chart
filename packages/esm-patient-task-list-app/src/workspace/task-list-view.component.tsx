@@ -100,7 +100,6 @@ const TaskListView: React.FC<TaskListViewProps> = ({ patientUuid, onTaskClick })
         return (
           <li key={task.uuid}>
             <Tile
-              role="listitem"
               className={classNames(styles.taskTile, {
                 [styles.tabletTaskTile]: isTablet,
                 [styles.completedTile]: task.completed,
@@ -114,7 +113,11 @@ const TaskListView: React.FC<TaskListViewProps> = ({ patientUuid, onTaskClick })
                 >
                   <Checkbox
                     id={`task-${task.uuid}`}
-                    labelText=""
+                    labelText={t('markTaskComplete', 'Mark {{taskName}} as complete', {
+                      taskName: task.name,
+                      interpolation: { escapeValue: false },
+                    })}
+                    hideLabel
                     checked={task.completed}
                     disabled={isUpdating}
                     onChange={(_, { checked }) => handleToggle(task, checked)}
