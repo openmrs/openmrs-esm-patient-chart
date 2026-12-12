@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   Button,
   DataTable,
+  type DataTableHeader,
   DataTableSkeleton,
   IconButton,
   Table,
@@ -107,9 +108,9 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
     { sortDirection, sortStates }: { sortDirection: string; sortStates: { DESC: string } },
   ) => {
     if (sortDirection === sortStates.DESC) {
-      return compare(cellA?.sortKey, cellB?.sortKey);
+      return compare(cellB?.sortKey, cellA?.sortKey);
     }
-    return compare(cellB?.sortKey, cellA?.sortKey);
+    return compare(cellA?.sortKey, cellB?.sortKey);
   };
 
   if (isLoading) {
@@ -140,11 +141,12 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
           <Table {...getTableProps()} useZebraStyles>
             <TableHead>
               <TableRow>
-                {headers.map((header) => (
+                {(headers as Array<DataTableHeader & { isSortable?: boolean }>).map((header) => (
                   <TableHeader
                     key={header.key}
                     {...getHeaderProps({
                       header,
+                      isSortable: header.isSortable,
                     })}
                   >
                     {header.header}
