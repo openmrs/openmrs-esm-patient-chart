@@ -1,6 +1,12 @@
-import type { ObsRecord } from '@openmrs/esm-patient-common-lib';
-import { vi, describe, it, expect, test } from 'vitest';
-import { extractObservationReferenceRanges, extractObservationInterpretation } from './helpers';
+import type { ObsRecord, PatientData } from '@openmrs/esm-patient-common-lib';
+import { vi, describe, it, expect, test, afterEach } from 'vitest';
+import {
+  addUserDataToCache,
+  extractObservationInterpretation,
+  extractObservationReferenceRanges,
+  getUserDataFromCache,
+  loadObsEntries,
+} from './helpers';
 import type { FHIRObservationResource } from '../../types';
 
 describe('Observation Extraction Helpers', () => {
@@ -831,5 +837,77 @@ describe('Observation Extraction Helpers', () => {
 
       expect(extractObservationInterpretation(resource)).toBe('NORMAL');
     });
+  });
+});
+
+describe('loadObsEntries', () => {
+  // Mimics fhir2, which returns at most 100 results per page whatever `_count` asks for.
+  function mockFhirServer(total: number, maxPageSize = 100) {
+    const fetchMock = vi.fn((url: string) => {
+      const params = new URL(url, 'http://localhost').searchParams;
+      const count = Math.min(Number(params.get('_count')), maxPageSize);
+      const offset = Number(params.get('_getpagesoffset') ?? 0);
+      const ids = Array.from({ length: Math.max(0, Math.min(count, total - offset)) }, (_, i) => `obs-${offset + i}`);
+
+      return Promise.resolve({
+        json: () => Promise.resolve({ total, entry: ids.map((id) => ({ resource: { id } })) }),
+      } as Response);
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('loads every observation when the server returns fewer results per page than requested', async () => {
+    const fetchMock = mockFhirServer(250, 50);
+
+    const entries = await loadObsEntries('patient-uuid');
+
+    expect(entries).toHaveLength(250);
+    expect(new Set(entries.map((entry) => entry.id)).size).toBe(250);
+    expect(fetchMock).toHaveBeenCalledTimes(5);
+  });
+
+  it('loads every observation across pages of 100', async () => {
+    const fetchMock = mockFhirServer(250);
+
+    const entries = await loadObsEntries('patient-uuid');
+
+    expect(entries.map((entry) => entry.id)).toEqual(Array.from({ length: 250 }, (_, i) => `obs-${i}`));
+    expect(
+      fetchMock.mock.calls.map(([url]) => new URL(url, 'http://localhost').searchParams.get('_getpagesoffset')),
+    ).toEqual(['0', '100', '200']);
+  });
+
+  it('makes a single request when every observation fits on the first page', async () => {
+    const fetchMock = mockFhirServer(42);
+
+    const entries = await loadObsEntries('patient-uuid');
+
+    expect(entries).toHaveLength(42);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns no observations when the patient has none', async () => {
+    const fetchMock = mockFhirServer(0);
+
+    const entries = await loadObsEntries('patient-uuid');
+
+    expect(entries).toEqual([]);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('checks the cached data against the newest observation', async () => {
+    const fetchMock = mockFhirServer(250);
+    addUserDataToCache('cached-patient-uuid', {} as PatientData, 'obs-0');
+
+    const [cachedData, shouldReload] = getUserDataFromCache('cached-patient-uuid');
+
+    expect(cachedData).toEqual({});
+    await expect(shouldReload).resolves.toBe(false);
+    expect(new URL(fetchMock.mock.calls[0][0], 'http://localhost').searchParams.get('_count')).toBe('1');
   });
 });
