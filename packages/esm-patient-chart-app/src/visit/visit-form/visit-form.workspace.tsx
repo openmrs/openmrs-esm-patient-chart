@@ -63,6 +63,7 @@ import {
   type VisitFormData,
 } from './visit-form.resource';
 import { type ChartConfig } from '../../config-schema';
+import { isPatientDeceased } from '../../utils';
 import { useVisitAttributeTypes } from '../hooks/useVisitAttributeType';
 import BaseVisitType from './base-visit-type.component';
 import LocationSelector from './location-selector.component';
@@ -139,6 +140,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
     visitContext: visitToEdit,
   } = getPatientAndVisitProps(windowProps, workspaceProps);
   const patient = usePatientForBanner(patientProp, patientUuid);
+  const isDeceased = isPatientDeceased(patient);
   const showWorkspacePatientHeader = Boolean(showPatientBanner && hasPatientBannerData(patient) && patientUuid);
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
@@ -184,8 +186,14 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
   const { visitAttributeTypes } = useVisitAttributeTypes();
   const [visitFormCallbacks, setVisitFormCallbacks] = useVisitFormCallbacks();
   const [extraVisitInfo, setExtraVisitInfo] = useState<ExtraVisitInfo | null>(null);
-  const { visitFormSchema, defaultValues, firstEncounterDateTime, lastEncounterDateTime } =
-    useVisitFormSchemaAndDefaultValues(visitToEdit, earliestAllowedStartDate);
+  const {
+    visitFormSchema,
+    defaultValues,
+    firstEncounterDateTime,
+    lastEncounterDateTime,
+    latestAllowedEndDate,
+    isDeceasedPastVisitOnly,
+  } = useVisitFormSchemaAndDefaultValues(visitToEdit, earliestAllowedStartDate, isDeceased, patient?.deceasedDateTime);
 
   const methods = useForm<VisitFormData>({
     mode: 'all',
@@ -197,6 +205,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
     handleSubmit,
     control,
     getValues,
+    setValue,
     formState: { errors, isDirty, isSubmitting },
     reset,
   } = methods;
@@ -213,6 +222,12 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
       keepTouched: true,
     });
   }, [defaultValues, reset]);
+
+  useEffect(() => {
+    if (isDeceasedPastVisitOnly && getValues('visitStatus') !== 'past') {
+      setValue('visitStatus', 'past', { shouldValidate: true });
+    }
+  }, [isDeceasedPastVisitOnly, getValues, setValue]);
 
   const handleVisitAttributes = useCallback(
     (visitAttributes: { [p: string]: string }, visitUuid: string) => {
@@ -343,6 +358,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
         ...(inlineAttributes.length > 0 && { attributes: inlineAttributes }),
       };
 
+      const isAddingPastVisit = !visitToEdit && (isDeceased || visitStatus === 'past');
       const abortController = new AbortController();
       const visitRequest = visitToEdit?.uuid
         ? updateVisit(visitToEdit?.uuid, payload, abortController)
@@ -354,14 +370,20 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
             isLowContrast: true,
             kind: 'success',
             subtitle: !visitToEdit
-              ? t('visitStartedSuccessfully', '{{visit}} started successfully', {
-                  visit: response?.data?.visitType?.display ?? t('visit', 'Visit'),
-                })
+              ? isAddingPastVisit
+                ? t('pastVisitAddedSuccessfully', '{{visit}} added successfully', {
+                    visit: response?.data?.visitType?.display ?? t('pastVisit', 'Past visit'),
+                  })
+                : t('visitStartedSuccessfully', '{{visit}} started successfully', {
+                    visit: response?.data?.visitType?.display ?? t('visit', 'Visit'),
+                  })
               : t('visitDetailsUpdatedSuccessfully', '{{visit}} updated successfully', {
                   visit: response?.data?.visitType?.display ?? t('pastVisit', 'Past visit'),
                 }),
             title: !visitToEdit
-              ? t('visitStarted', 'Visit started')
+              ? isAddingPastVisit
+                ? t('pastVisitAdded', 'Past visit added')
+                : t('visitStarted', 'Visit started')
               : t('visitDetailsUpdated', 'Visit details updated'),
           });
           return response;
@@ -369,7 +391,9 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
         .catch((error) => {
           showSnackbar({
             title: !visitToEdit
-              ? t('startVisitError', 'Error starting visit')
+              ? isAddingPastVisit
+                ? t('errorAddingPastVisit', 'Error adding past visit')
+                : t('startVisitError', 'Error starting visit')
               : t('errorUpdatingVisitDetails', 'Error updating visit details'),
             kind: 'error',
             isLowContrast: false,
@@ -421,6 +445,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
       extraVisitInfo,
       globalMutate,
       handleVisitAttributes,
+      isDeceased,
       onVisitStarted,
       patientUuid,
       t,
@@ -431,7 +456,13 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
 
   return (
     <Workspace2
-      title={visitToEdit ? t('editVisit', 'Edit visit') : t('startVisitWorkspaceTitle', 'Start a visit')}
+      title={
+        visitToEdit
+          ? t('editVisit', 'Edit visit')
+          : isDeceased
+            ? t('addPastVisit', 'Add past visit')
+            : t('startVisitWorkspaceTitle', 'Start a visit')
+      }
       hasUnsavedChanges={isDirty && !isVisitSaved}
     >
       <FormProvider {...methods}>
@@ -456,42 +487,44 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
               </Row>
             )}
             <Stack gap={4} className={styles.container}>
-              <section>
-                <FormGroup legendText={t('theVisitIs', 'The visit is')}>
-                  <Controller
-                    name="visitStatus"
-                    control={control}
-                    render={({ field: { onChange, value } }) => {
-                      const validVisitStatuses = visitToEdit ? ['ongoing', 'past'] : visitStatuses;
-                      const idx = validVisitStatuses.indexOf(value);
-                      const selectedIndex = idx >= 0 ? idx : 0;
+              {!isDeceasedPastVisitOnly && (
+                <section>
+                  <FormGroup legendText={t('theVisitIs', 'The visit is')}>
+                    <Controller
+                      name="visitStatus"
+                      control={control}
+                      render={({ field: { onChange, value } }) => {
+                        const validVisitStatuses = visitToEdit ? ['ongoing', 'past'] : visitStatuses;
+                        const idx = validVisitStatuses.indexOf(value);
+                        const selectedIndex = idx >= 0 ? idx : 0;
 
-                      // For some reason, Carbon throws NPE when trying to conditionally
-                      // render a <Switch> component
-                      return visitToEdit ? (
-                        <ContentSwitcher
-                          selectedIndex={selectedIndex}
-                          onChange={({ name }) => onChange(name)}
-                          size="md"
-                        >
-                          <Switch name="ongoing">{t('ongoing', 'Ongoing')}</Switch>
-                          <Switch name="past">{t('ended', 'Ended')}</Switch>
-                        </ContentSwitcher>
-                      ) : (
-                        <ContentSwitcher
-                          selectedIndex={selectedIndex}
-                          onChange={({ name }) => onChange(name)}
-                          size="md"
-                        >
-                          <Switch name="new">{t('new', 'New')}</Switch>
-                          <Switch name="ongoing">{t('ongoing', 'Ongoing')}</Switch>
-                          <Switch name="past">{t('inThePast', 'In the past')}</Switch>
-                        </ContentSwitcher>
-                      );
-                    }}
-                  />
-                </FormGroup>
-              </section>
+                        // For some reason, Carbon throws NPE when trying to conditionally
+                        // render a <Switch> component
+                        return visitToEdit ? (
+                          <ContentSwitcher
+                            selectedIndex={selectedIndex}
+                            onChange={({ name }) => onChange(name)}
+                            size="md"
+                          >
+                            <Switch name="ongoing">{t('ongoing', 'Ongoing')}</Switch>
+                            <Switch name="past">{t('ended', 'Ended')}</Switch>
+                          </ContentSwitcher>
+                        ) : (
+                          <ContentSwitcher
+                            selectedIndex={selectedIndex}
+                            onChange={({ name }) => onChange(name)}
+                            size="md"
+                          >
+                            <Switch name="new">{t('new', 'New')}</Switch>
+                            <Switch name="ongoing">{t('ongoing', 'Ongoing')}</Switch>
+                            <Switch name="past">{t('inThePast', 'In the past')}</Switch>
+                          </ContentSwitcher>
+                        );
+                      }}
+                    />
+                  </FormGroup>
+                </section>
+              )}
               {hasActiveVisitConflict && (
                 <InlineNotification
                   className={styles.inlineNotification}
@@ -506,6 +539,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
                   <VisitDateTimeSection
                     {...{ control, firstEncounterDateTime, lastEncounterDateTime }}
                     earliestStartDate={earliestAllowedStartDate?.getTime()}
+                    latestEndDate={latestAllowedEndDate?.getTime()}
                   />
                   {/* Upcoming appointments. This get shown when config.showUpcomingAppointments is true. */}
                   {config.showUpcomingAppointments && (
@@ -665,11 +699,19 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
                   description={
                     visitToEdit
                       ? t('updatingVisit', 'Updating visit') + '...'
-                      : t('startingVisit', 'Starting visit') + '...'
+                      : isDeceased
+                        ? t('addingPastVisit', 'Adding past visit') + '...'
+                        : t('startingVisit', 'Starting visit') + '...'
                   }
                 />
               ) : (
-                <span>{visitToEdit ? t('updateVisit', 'Update visit') : t('startVisit', 'Start visit')}</span>
+                <span>
+                  {visitToEdit
+                    ? t('updateVisit', 'Update visit')
+                    : isDeceased
+                      ? t('addPastVisit', 'Add past visit')
+                      : t('startVisit', 'Start visit')}
+                </span>
               )}
             </Button>
           </ButtonSet>

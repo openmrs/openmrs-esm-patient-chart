@@ -157,7 +157,30 @@ export function deleteVisitAttribute(visitUuid: string, visitAttributeUuid: stri
   });
 }
 
-export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestAllowedStartDate?: Date | null) {
+/**
+ * Computes the latest allowed visit datetime from a patient's FHIR `deceasedDateTime`.
+ * Date-only or midnight timestamps allow up to the end of that day; timestamps with a time preserve exact precision.
+ */
+export function getLatestAllowedVisitDate(deceasedDateTime?: string | null): Date | null {
+  if (!deceasedDateTime) {
+    return null;
+  }
+
+  if (!deceasedDateTime.includes('T') || /T00:00:00/.test(deceasedDateTime)) {
+    const localDate = parseLocalDate(deceasedDateTime);
+    return localDate ? dayjs(localDate).endOf('day').toDate() : null;
+  }
+
+  const parsed = dayjs(deceasedDateTime);
+  return parsed.isValid() ? parsed.toDate() : null;
+}
+
+export function useVisitFormSchemaAndDefaultValues(
+  visitToEdit: Visit,
+  earliestAllowedStartDate?: Date | null,
+  isDeceased?: boolean,
+  deceasedDateTime?: string | null,
+) {
   const { t } = useTranslation();
   const { visitAttributeTypes, restrictByVisitLocationTag } = useConfig<ChartConfig>();
   const isEmrApiModuleInstalled = useFeatureFlag('emrapi-module');
@@ -171,6 +194,12 @@ export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestA
 
   return useMemo(() => {
     const now = new Date();
+    const latestAllowedEndDate = isDeceased ? getLatestAllowedVisitDate(deceasedDateTime) : null;
+    const isDeceasedPastVisitOnly = Boolean(isDeceased && (!visitToEdit || visitToEdit.stopDatetime !== null));
+    const initialReferenceDate =
+      !visitToEdit && latestAllowedEndDate && latestAllowedEndDate < now
+        ? dayjs(latestAllowedEndDate).startOf('day').toDate()
+        : now;
 
     const allEncounterDateTimes = (visitToEdit?.encounters ?? []).map(({ encounterDatetime }) =>
       Date.parse(encounterDatetime),
@@ -179,11 +208,11 @@ export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestA
     const firstEncounterDateTime: number = Math.min(...allEncounterDateTimes);
     const lastEncounterDateTime: number = Math.max(...allEncounterDateTimes);
 
-    const startDateTime = convertToDateTimeFields(visitToEdit?.startDatetime ?? now);
-    const stopDateTime = convertToDateTimeFields(visitToEdit?.stopDatetime ?? now);
+    const startDateTime = convertToDateTimeFields(visitToEdit?.startDatetime ?? initialReferenceDate);
+    const stopDateTime = convertToDateTimeFields(visitToEdit?.stopDatetime ?? initialReferenceDate);
 
     const visitStatus: VisitStatus =
-      visitToEdit == null ? 'new' : visitToEdit.stopDatetime === null ? 'ongoing' : 'past';
+      visitToEdit == null ? (isDeceased ? 'past' : 'new') : visitToEdit.stopDatetime === null ? 'ongoing' : 'past';
 
     const defaultValues: Partial<VisitFormData> = {
       visitStatus,
@@ -216,9 +245,15 @@ export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestA
     );
 
     const visitStatusEnum = z.enum(visitStatuses);
+    const visitStatusSchema = isDeceasedPastVisitOnly
+      ? z.enum(['past'])
+      : visitToEdit
+        ? visitStatusEnum.exclude(['new'])
+        : visitStatusEnum;
+
     const visitFormSchema = z
       .object({
-        visitStatus: visitToEdit ? visitStatusEnum.exclude(['new']) : visitStatusEnum,
+        visitStatus: visitStatusSchema,
         visitStartDate: z.date().optional(),
         visitStartTime: z.string().regex(time12HourFormatRegex).optional(),
         visitStartTimeFormat: z.enum(['PM', 'AM']).optional(),
@@ -246,6 +281,20 @@ export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestA
 
         const visitStartDateTime = convertToDate(visitStartDate, visitStartTime, visitStartTimeFormat);
         const visitStopDateTime = convertToDate(visitStopDate, visitStopTime, visitStopTimeFormat);
+        const addAfterDeathIssue = (
+          dateValue: Date | undefined,
+          dateField: 'visitStartDate' | 'visitStopDate',
+          timeField: 'visitStartTime' | 'visitStopTime',
+          dateMessage: string,
+          timeMessage: string,
+        ) => {
+          const isSameDay = dayjs(dateValue).isSame(latestAllowedEndDate, 'day');
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            message: isSameDay ? timeMessage : dateMessage,
+            path: [isSameDay ? timeField : dateField],
+          });
+        };
 
         if (visitStatus === 'ongoing' || visitStatus === 'past') {
           if (visitStartDateTime === null) {
@@ -266,6 +315,14 @@ export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestA
               message: t('futureStartTime', 'Start time cannot be in the future'),
               path: ['visitStartTime'],
             });
+          } else if (latestAllowedEndDate && visitStartDateTime > latestAllowedEndDate) {
+            addAfterDeathIssue(
+              visitStartDate,
+              'visitStartDate',
+              'visitStartTime',
+              t('visitStartDateAfterDeathDate', "Start date cannot be after the patient's date of death"),
+              t('visitStartTimeAfterDeathTime', "Start time cannot be after the patient's time of death"),
+            );
           } else if (visitStartDateTime.getTime() > firstEncounterDateTime) {
             ctx.addIssue({
               code: z.ZodIssueCode.custom,
@@ -297,6 +354,14 @@ export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestA
               message: t('futureEndTime', 'End time cannot be in the future'),
               path: ['visitStopTime'],
             });
+          } else if (latestAllowedEndDate && visitStopDateTime > latestAllowedEndDate) {
+            addAfterDeathIssue(
+              visitStopDate,
+              'visitStopDate',
+              'visitStopTime',
+              t('visitEndDateAfterDeathDate', "End date cannot be after the patient's date of death"),
+              t('visitEndTimeAfterDeathTime', "End time cannot be after the patient's time of death"),
+            );
           } else if (visitStartDateTime !== null && visitStopDateTime < visitStartDateTime) {
             // When both fall on the same day it is the time, not the date, that is out of
             // order, so flag the time field. Otherwise the stop date itself is the culprit.
@@ -325,8 +390,24 @@ export function useVisitFormSchemaAndDefaultValues(visitToEdit: Visit, earliestA
         }
       });
 
-    return { visitFormSchema, defaultValues, firstEncounterDateTime, lastEncounterDateTime };
-  }, [t, visitAttributeTypes, visitToEdit, defaultVisitLocation, emrConfiguration, earliestAllowedStartDate]);
+    return {
+      visitFormSchema,
+      defaultValues,
+      firstEncounterDateTime,
+      lastEncounterDateTime,
+      latestAllowedEndDate,
+      isDeceasedPastVisitOnly,
+    };
+  }, [
+    t,
+    visitAttributeTypes,
+    visitToEdit,
+    defaultVisitLocation,
+    emrConfiguration,
+    earliestAllowedStartDate,
+    isDeceased,
+    deceasedDateTime,
+  ]);
 }
 
 // Returns a Date object based on date, time and am/pm inputs from user.

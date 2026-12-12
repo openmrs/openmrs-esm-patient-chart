@@ -26,17 +26,24 @@ describe('StartVisitOverflowMenuItem', () => {
     );
   });
 
-  it('should not show start visit button for a deceased patient', () => {
-    render(
-      <StartVisitOverflowMenuItem
-        patient={{
-          ...mockPatient,
-          deceasedDateTime: '2023-05-07T10:20:30Z',
-        }}
-      />,
-    );
+  it('should show Add past visit button for a deceased patient and launch the visit form', async () => {
+    const user = userEvent.setup();
+    const deceasedPatient = {
+      ...mockPatient,
+      deceasedDateTime: '2023-05-07T10:20:30Z',
+    };
 
-    const startVisitButton = screen.queryByRole('menuitem', { name: /start visit/i });
-    expect(startVisitButton).not.toBeInTheDocument();
+    render(<StartVisitOverflowMenuItem patient={deceasedPatient} />);
+
+    expect(screen.queryByRole('menuitem', { name: /^add visit$/i })).not.toBeInTheDocument();
+    const addPastVisitButton = screen.getByRole('menuitem', { name: /add past visit/i });
+    expect(addPastVisitButton).toBeInTheDocument();
+
+    await user.click(addPastVisitButton);
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+      'start-visit-workspace-form',
+      { openedFrom: 'patient-chart-start-visit' },
+      expect.objectContaining({ patient: deceasedPatient, patientUuid: deceasedPatient.id, visitContext: null }),
+    );
   });
 });

@@ -2,6 +2,7 @@ import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@carbon/react';
 import { showSnackbar } from '@openmrs/esm-framework';
+import { isPatientDeceased } from '../utils';
 import { launchStartVisitWorkspace } from './visit-form/launch-start-visit-workspace';
 
 interface StartVisitButtonProps {
@@ -21,6 +22,7 @@ const StartVisitButton = ({
   hidePatientSearch,
 }: StartVisitButtonProps) => {
   const { t } = useTranslation();
+  const isDeceased = isPatientDeceased(patient);
 
   const handleStartVisit = useCallback(() => {
     hidePatientSearch?.();
@@ -46,9 +48,11 @@ const StartVisitButton = ({
     }
   }, [patient, patientUuid, t, handleReturnToSearchList, hidePatientSearch]);
 
+  const buttonText = isDeceased ? t('addPastVisit', 'Add past visit') : t('startVisit', 'Start visit');
+
   return (
-    <Button aria-label={t('startVisit', 'Start visit')} kind="primary" onClick={handleStartVisit}>
-      {t('startVisit', 'Start visit')}
+    <Button aria-label={buttonText} kind="primary" onClick={handleStartVisit}>
+      {buttonText}
     </Button>
   );
 };
