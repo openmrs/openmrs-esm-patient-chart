@@ -3,11 +3,13 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { render } from '@testing-library/react';
 import { getDefaultsFromConfigSchema, useConfig } from '@openmrs/esm-framework';
 import {
+  type DrugOrderBasketItem,
   looksLikeIdentifier,
   type OmnibarContext,
   type OmnibarReport,
   withProviderBoundary,
 } from '@openmrs/esm-patient-common-lib';
+import { _resetOrderBasketStore, orderBasketStore } from '@openmrs/esm-patient-common-lib/src/orders/store';
 import { mockDrugSearchResultApiData } from '__mocks__';
 import { mockPatient } from 'tools';
 import routes from '../routes.json';
@@ -96,6 +98,7 @@ describe('drug order omnibar registration and translations', () => {
 
 describe('DrugOrderOmnibarProvider', () => {
   beforeEach(() => {
+    _resetOrderBasketStore();
     mockUseDrugSearch.mockReturnValue({
       drugs: mockDrugSearchResultApiData,
       isLoading: false,
@@ -121,6 +124,49 @@ describe('DrugOrderOmnibarProvider', () => {
       },
     });
     expect(report.results[0].target).not.toHaveProperty('windowProps');
+  });
+
+  it('reuses a pending NEW draft already in this patient’s order basket instead of replacing it', () => {
+    const [drug] = mockDrugSearchResultApiData;
+    const savedDraft = {
+      ...getTemplateOrderBasketItem(drug, null, config.daysDurationUnit),
+      dosage: 325,
+      patientInstructions: 'Take after meals',
+      duration: 7,
+    };
+    orderBasketStore.setState({
+      items: {
+        [patientUuid]: { medications: [savedDraft] },
+        'other-patient': { medications: [{ ...savedDraft, dosage: 999 }] },
+      },
+    });
+
+    const report = reportFor('aspirin');
+
+    expect(report.results[0].target).toMatchObject({
+      type: 'workspace',
+      workspaceName: 'add-drug-order',
+      workspaceProps: { order: savedDraft },
+    });
+  });
+
+  it('ignores non-NEW orders in the basket and drafts belonging to other patients', () => {
+    const [drug] = mockDrugSearchResultApiData;
+    const templateOrder = getTemplateOrderBasketItem(drug, null, config.daysDurationUnit);
+    const revisedDraft: DrugOrderBasketItem = { ...templateOrder, action: 'REVISE', dosage: 500 };
+    const otherPatientDraft: DrugOrderBasketItem = { ...templateOrder, dosage: 999 };
+    orderBasketStore.setState({
+      items: {
+        [patientUuid]: { medications: [revisedDraft] },
+        'other-patient': { medications: [otherPatientDraft] },
+      },
+    });
+
+    const report = reportFor('aspirin');
+
+    expect(report.results[0].target).toMatchObject({
+      workspaceProps: { order: templateOrder },
+    });
   });
 
   it('omits dosage form cleanly from subtitle when a drug has none', () => {

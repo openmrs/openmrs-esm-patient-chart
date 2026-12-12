@@ -8,6 +8,7 @@ import {
   type OmnibarReport,
   withProviderBoundary,
 } from '@openmrs/esm-patient-common-lib';
+import { _resetOrderBasketStore, orderBasketStore } from '@openmrs/esm-patient-common-lib/src/orders/store';
 import { mockPatient } from 'tools';
 import routes from '../routes.json';
 import enTranslations from '../../translations/en.json';
@@ -91,6 +92,7 @@ describe('lab order omnibar registration and translations', () => {
 
 describe('LabOrderOmnibarProvider', () => {
   beforeEach(() => {
+    _resetOrderBasketStore();
     mockUseTestTypes.mockReturnValue({ testTypes: [cbc], isLoading: false, error: null });
   });
 
@@ -116,6 +118,55 @@ describe('LabOrderOmnibarProvider', () => {
       },
     ]);
     expect(report.results[0].target).not.toHaveProperty('windowProps');
+  });
+
+  it('reuses a pending NEW lab draft already in this patient’s order basket instead of replacing it', () => {
+    const savedDraft = {
+      ...createEmptyLabOrder(cbc, undefined, null),
+      urgency: 'STAT' as const,
+      instructions: 'Collect fasting sample',
+      accessionNumber: 'LAB-123',
+    };
+    orderBasketStore.setState({
+      items: {
+        [patientUuid]: { [config.orders.labOrderTypeUuid]: [savedDraft] },
+        'other-patient': { [config.orders.labOrderTypeUuid]: [{ ...savedDraft, instructions: 'Other patient' }] },
+      },
+    });
+
+    const report = reportFor('cbc');
+
+    expect(report.results[0].target).toMatchObject({
+      type: 'workspace',
+      workspaceName: 'add-lab-order',
+      workspaceProps: {
+        order: savedDraft,
+        orderTypeUuid: config.orders.labOrderTypeUuid,
+      },
+    });
+  });
+
+  it('ignores non-NEW lab orders in the basket and drafts belonging to other patients', () => {
+    const emptyOrder = createEmptyLabOrder(cbc, undefined, null);
+    orderBasketStore.setState({
+      items: {
+        [patientUuid]: {
+          [config.orders.labOrderTypeUuid]: [{ ...emptyOrder, action: 'REVISE', instructions: 'Existing order edit' }],
+        },
+        'other-patient': {
+          [config.orders.labOrderTypeUuid]: [{ ...emptyOrder, instructions: 'Other patient draft' }],
+        },
+      },
+    });
+
+    const report = reportFor('cbc');
+
+    expect(report.results[0].target).toMatchObject({
+      workspaceProps: {
+        order: emptyOrder,
+        orderTypeUuid: config.orders.labOrderTypeUuid,
+      },
+    });
   });
 
   it('lists at most five tests', () => {

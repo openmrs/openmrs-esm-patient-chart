@@ -1,8 +1,15 @@
-import { type FC, useEffect } from 'react';
+import { type FC, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConfig } from '@openmrs/esm-framework';
-import { isServerUnreachable, type OmnibarProviderProps, type OmnibarResult } from '@openmrs/esm-patient-common-lib';
+import {
+  type DrugOrderBasketItem,
+  isServerUnreachable,
+  type OmnibarProviderProps,
+  type OmnibarResult,
+  useOrderBasket,
+} from '@openmrs/esm-patient-common-lib';
 import { getTemplateOrderBasketItem, useDrugSearch } from '../add-drug-order/drug-search/drug-search.resource';
+import { ordersEqual } from '../add-drug-order/drug-search/helpers';
 import { type ConfigObject } from '../config-schema';
 
 /* The omnibar reads the /order command's texts from this module's translations:
@@ -42,6 +49,8 @@ const DrugOrderOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context, re
   const term = scope === 'patient' && patientUuid ? readDrugTerm(query, context.command?.id === 'order') : null;
   const { drugs, isLoading, error } = useDrugSearch(term);
   const { daysDurationUnit } = useConfig<ConfigObject>();
+  const basketPatient = useMemo(() => ({ id: patientUuid ?? '' }) as fhir.Patient, [patientUuid]);
+  const { orders: basketOrders } = useOrderBasket<DrugOrderBasketItem>(basketPatient, 'medications');
   const title = t('omnibarDrugOrderGroup', 'Order a drug');
 
   useEffect(() => {
@@ -62,22 +71,28 @@ const DrugOrderOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context, re
       report({ query, title, status: 'loading' });
       return;
     }
-    const results: Array<OmnibarResult> = (drugs ?? []).slice(0, maxDrugs).map((drug) => ({
-      id: drug.uuid,
-      title: drug.display,
-      subtitle: [drug.dosageForm?.display, t('omnibarDrugOrderSubtitle', 'Open the drug order form')]
-        .filter(Boolean)
-        .join(' · '),
-      target: {
-        type: 'workspace',
-        workspaceName: 'add-drug-order',
-        // No visit on the order: the form takes the chart's, as it does for an order from the basket's search
-        workspaceProps: { order: getTemplateOrderBasketItem(drug, null, daysDurationUnit) },
-        requiresOpenGroup: { workspaceName: 'add-drug-order', patientUuid },
-      },
-    }));
+    const results: Array<OmnibarResult> = (drugs ?? []).slice(0, maxDrugs).map((drug) => {
+      // No visit on the template: the form takes the chart's, as it does for an order from the basket's search
+      const templateOrder = getTemplateOrderBasketItem(drug, null, daysDurationUnit);
+      // Reuse any pending NEW order already in the basket (matching openOrderForm / saveDrugOrderToBasket) so earlier details are not overwritten
+      const order = basketOrders.find((basketOrder) => ordersEqual(basketOrder, templateOrder)) ?? templateOrder;
+
+      return {
+        id: drug.uuid,
+        title: drug.display,
+        subtitle: [drug.dosageForm?.display, t('omnibarDrugOrderSubtitle', 'Open the drug order form')]
+          .filter(Boolean)
+          .join(' · '),
+        target: {
+          type: 'workspace',
+          workspaceName: 'add-drug-order',
+          workspaceProps: { order },
+          requiresOpenGroup: { workspaceName: 'add-drug-order', patientUuid },
+        },
+      };
+    });
     report({ query, title, status: 'ready', results });
-  }, [term, query, title, report, t, drugs, isLoading, error, daysDurationUnit, patientUuid]);
+  }, [term, query, title, report, t, drugs, isLoading, error, daysDurationUnit, basketOrders, patientUuid]);
 
   return null;
 };

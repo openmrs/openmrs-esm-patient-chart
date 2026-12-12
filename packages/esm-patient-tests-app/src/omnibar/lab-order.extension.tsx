@@ -1,9 +1,15 @@
-import { type FC, useEffect } from 'react';
+import { type FC, useEffect, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useConfig } from '@openmrs/esm-framework';
-import { isServerUnreachable, type OmnibarProviderProps, type OmnibarResult } from '@openmrs/esm-patient-common-lib';
+import {
+  isServerUnreachable,
+  type OmnibarProviderProps,
+  type OmnibarResult,
+  type TestOrderBasketItem,
+  useOrderBasket,
+} from '@openmrs/esm-patient-common-lib';
 import { type ConfigObject } from '../config-schema';
-import { createEmptyLabOrder } from '../test-orders/add-test-order/test-order';
+import { createEmptyLabOrder, ordersEqual } from '../test-orders/add-test-order/test-order';
 import { useTestTypes } from '../test-orders/add-test-order/useTestTypes';
 
 /* The omnibar reads the /order command's texts from this module's translations, merged with the
@@ -46,6 +52,8 @@ const LabOrderOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context, rep
   const term = scope === 'patient' && patientUuid ? readTestTerm(query, context.command?.id === 'order') : null;
   // The basket's own search over the lab's orderable concepts, fetched only once a query asks for an order
   const { testTypes, isLoading, error } = useTestTypes(term ?? '', term ? orders.labOrderableConcepts : []);
+  const basketPatient = useMemo(() => ({ id: patientUuid ?? '' }) as fhir.Patient, [patientUuid]);
+  const { orders: basketOrders } = useOrderBasket<TestOrderBasketItem>(basketPatient, orders.labOrderTypeUuid);
   const title = t('omnibarLabOrderGroup', 'Order a lab test');
 
   useEffect(() => {
@@ -66,23 +74,29 @@ const LabOrderOmnibarProvider: FC<OmnibarProviderProps> = ({ query, context, rep
       report({ query, title, status: 'loading' });
       return;
     }
-    const results: Array<OmnibarResult> = testTypes.slice(0, maxTests).map((testType) => ({
-      id: testType.conceptUuid,
-      title: testType.label,
-      subtitle: t('omnibarLabOrderSubtitle', 'Lab test · Open the lab order form'),
-      target: {
-        type: 'workspace',
-        workspaceName: 'add-lab-order',
-        // No visit on the order: the form takes the chart's, as for a test picked in the basket's lab search
-        workspaceProps: {
-          order: createEmptyLabOrder(testType, undefined, null),
-          orderTypeUuid: orders.labOrderTypeUuid,
+    const results: Array<OmnibarResult> = testTypes.slice(0, maxTests).map((testType) => {
+      // No visit on the template: the form takes the chart's, as for a test picked in the basket's lab search
+      const emptyOrder = createEmptyLabOrder(testType, undefined, null);
+      // Reuse any pending NEW lab order already in the basket (matching saveLabOrderToBasket) so earlier details are not overwritten
+      const order = basketOrders.find((basketOrder) => ordersEqual(basketOrder, emptyOrder)) ?? emptyOrder;
+
+      return {
+        id: testType.conceptUuid,
+        title: testType.label,
+        subtitle: t('omnibarLabOrderSubtitle', 'Lab test · Open the lab order form'),
+        target: {
+          type: 'workspace',
+          workspaceName: 'add-lab-order',
+          workspaceProps: {
+            order,
+            orderTypeUuid: orders.labOrderTypeUuid,
+          },
+          requiresOpenGroup: { workspaceName: 'add-lab-order', patientUuid },
         },
-        requiresOpenGroup: { workspaceName: 'add-lab-order', patientUuid },
-      },
-    }));
+      };
+    });
     report({ query, title, status: 'ready', results });
-  }, [term, query, title, report, t, testTypes, isLoading, error, orders.labOrderTypeUuid, patientUuid]);
+  }, [term, query, title, report, t, testTypes, isLoading, error, orders.labOrderTypeUuid, basketOrders, patientUuid]);
 
   return null;
 };
