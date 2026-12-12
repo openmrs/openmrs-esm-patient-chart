@@ -1,10 +1,10 @@
-import React, { useState, useMemo, useRef } from 'react';
+import React, { useState, useMemo, useRef, useCallback } from 'react';
 import classNames from 'classnames';
 import { capitalize } from 'lodash-es';
 import { Button, ModalBody, ModalFooter, Checkbox } from '@carbon/react';
 import { useReactToPrint } from 'react-to-print';
 import { useTranslation } from 'react-i18next';
-import { useSession, formatDatetime, parseDate } from '@openmrs/esm-framework';
+import { useSession, formatDatetime, parseDate, getCoreTranslation } from '@openmrs/esm-framework';
 import { type Order } from '@openmrs/esm-patient-common-lib';
 import PrintableReport from '../print-preview/print-preview.component';
 import styles from './print-results-modal.scss';
@@ -17,6 +17,7 @@ type PrintResultsModalProps = {
 const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModal }) => {
   const { t } = useTranslation();
   const [selectedOrders, setSelectedOrders] = useState<Set<string>>(new Set(orders.map((order) => order.uuid)));
+  const [failedOrders, setFailedOrders] = useState<Set<string>>(new Set());
   const contentToPrintRef = useRef<HTMLDivElement>(null);
   const setIsPrinting = useState(false)[1];
   const { sessionLocation } = useSession();
@@ -35,6 +36,23 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
   const filteredOrders = useMemo(() => {
     return orders.filter((order) => selectedOrders.has(order.uuid));
   }, [orders, selectedOrders]);
+
+  const handleLoadError = useCallback((orderUuid: string, hasError: boolean) => {
+    setFailedOrders((previous) => {
+      if (previous.has(orderUuid) === hasError) {
+        return previous;
+      }
+      const next = new Set(previous);
+      if (hasError) {
+        next.add(orderUuid);
+      } else {
+        next.delete(orderUuid);
+      }
+      return next;
+    });
+  }, []);
+
+  const hasFailedResult = filteredOrders.some((order) => failedOrders.has(order.uuid));
 
   const handlePrint = useReactToPrint({
     contentRef: contentToPrintRef,
@@ -55,6 +73,18 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
     `,
   });
   const firstOrder = filteredOrders[0];
+  const getGenderLabel = (gender?: string) => {
+    switch (gender) {
+      case 'M':
+        return getCoreTranslation('male', 'Male');
+      case 'F':
+        return getCoreTranslation('female', 'Female');
+      case 'O':
+        return getCoreTranslation('other', 'Other');
+      default:
+        return getCoreTranslation('unknown', 'Unknown');
+    }
+  };
   return (
     <>
       <ModalBody className={classNames(styles.modalBody, styles.modalContentWrapper)}>
@@ -96,8 +126,7 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
                         {capitalize(t('age', 'Age'))}: {firstOrder?.patient?.person?.age}
                       </p>
                       <p className={styles.itemLabel}>
-                        {capitalize(t('gender', 'Gender'))}:{' '}
-                        {capitalize(firstOrder?.patient?.person?.gender === 'M' ? 'Male' : 'Female')}
+                        {capitalize(t('gender', 'Gender'))}: {getGenderLabel(firstOrder?.patient?.person?.gender)}
                       </p>
                     </div>
 
@@ -114,7 +143,7 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
 
               {filteredOrders.map((order, index) => (
                 <div key={order.uuid} className={styles.printableReport}>
-                  <PrintableReport order={order} key={index} index={index} />
+                  <PrintableReport order={order} key={index} index={index} onLoadError={handleLoadError} />
                 </div>
               ))}
             </div>
@@ -125,7 +154,7 @@ const PrintResultsModal: React.FC<PrintResultsModalProps> = ({ orders, closeModa
         <Button kind="secondary" onClick={closeModal}>
           {t('discard', 'Discard')}
         </Button>
-        <Button type="submit" onClick={handlePrint} disabled={filteredOrders.length === 0}>
+        <Button type="submit" onClick={handlePrint} disabled={filteredOrders.length === 0 || hasFailedResult}>
           {t('print', 'Print')}
         </Button>
       </ModalFooter>
