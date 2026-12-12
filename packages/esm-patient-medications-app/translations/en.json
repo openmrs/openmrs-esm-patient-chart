@@ -76,6 +76,16 @@
   "noResultsForDrugSearch": "No results to display for \"{{searchTerm}}\"",
   "numRefillsErrorMessage": "Number of refills is required",
   "off": "Off",
+  "omnibarCommand": {
+    "order": {
+      "aliases": "order, rx, prescribe",
+      "description": "Order a drug or lab test for this patient",
+      "examples": "amox",
+      "label": "Order"
+    }
+  },
+  "omnibarDrugOrderGroup": "Order a drug",
+  "omnibarDrugOrderSubtitle": "Open the drug order form",
   "on": "On",
   "onDate": "on",
   "orderActionDiscontinue": "Discontinue",

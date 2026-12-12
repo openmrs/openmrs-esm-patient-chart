@@ -8,6 +8,7 @@ export * from './extractErrorMessage';
 export * from './form-entry/form-entry';
 export * from './results';
 export * from './launchStartVisitPrompt';
+export * from './omnibar-contract';
 export * from './orders';
 export * from './pagination';
 export * from './patient-summary/patient-summary-extension-order';
