@@ -150,7 +150,7 @@ export function AllergyForm({
   patientUuid,
   showPatientBanner: showPatientBannerProp,
 }: AllergyFormProps) {
-  const { allergens } = useAllergens();
+  const { allergens, isLoading: isLoadingAllergens } = useAllergens();
   const { allergicReactions, isLoading: isLoadingReactions } = useAllergicReactions();
   const { concepts } = useConfig<AllergiesConfigObject>();
   const { allergies, mutate } = useAllergies(patientUuid);
@@ -163,6 +163,8 @@ export function AllergyForm({
     [concepts],
   );
   const inEditMode = Boolean(allergy) && formContext === 'editing';
+  // In edit mode the existing allergen is matched against the coded allergen lists, so they must be loaded first
+  const isLoadingFormData = isLoadingReactions || (inEditMode && isLoadingAllergens);
 
   const severityLevels = useMemo(
     () => [
@@ -306,7 +308,7 @@ export function AllergyForm({
   });
 
   useEffect(() => {
-    if (!formValuesLoadedRef.current && !isLoadingReactions && inEditMode) {
+    if (!formValuesLoadedRef.current && !isLoadingFormData && inEditMode) {
       const defaultValues = getAllergyFormDefaultValues(allergy, formContext);
 
       Object.entries(defaultValues).forEach(([key, value]) => {
@@ -315,7 +317,7 @@ export function AllergyForm({
 
       formValuesLoadedRef.current = true;
     }
-  }, [allergy, formContext, getAllergyFormDefaultValues, inEditMode, isLoadingReactions, setValue]);
+  }, [allergy, formContext, getAllergyFormDefaultValues, inEditMode, isLoadingFormData, setValue]);
 
   const selectedAllergen = useWatch({
     control,
@@ -441,7 +443,7 @@ export function AllergyForm({
           </Row>
         ) : null}
         <div className={styles.form}>
-          {isLoadingReactions ? (
+          {isLoadingFormData ? (
             <div className={styles.loaderContainer}>
               <InlineLoading className={styles.loading} description={`${t('loading', 'Loading')} ...`} />
             </div>
@@ -619,7 +621,7 @@ export function AllergyForm({
             </Button>
             <Button
               className={styles.button}
-              disabled={isSubmitting || (inEditMode && isLoadingReactions)}
+              disabled={isSubmitting || (inEditMode && isLoadingFormData)}
               kind="primary"
               type="submit"
             >

@@ -209,6 +209,31 @@ describe('AllergyForm', () => {
       expect(mockUpdatePatientAllergy.mock.calls[0][0]).toEqual(expectedPayload);
       expect(mockAllergy).not.toEqual(expectedPayload);
     });
+
+    it('keeps a coded allergen coded when the allergen lists load after the reactions', async () => {
+      const aceInhibitorsAllergen = mockAllergens.find((allergen) => allergen.display === 'ACE inhibitors');
+      mockUseAllergens.mockReturnValue({ isLoading: true, allergens: [] });
+
+      const { rerenderForm } = renderAllergyForm({ allergy: mockAllergy, formContext: 'editing' });
+
+      expect(screen.getByRole('button', { name: /save and close/i })).toBeDisabled();
+
+      mockUseAllergens.mockReturnValue({ isLoading: false, allergens: mockAllergens });
+      rerenderForm();
+
+      expect(screen.queryByText(/warning: custom allergen entry/i)).not.toBeInTheDocument();
+
+      await user.click(screen.getByRole('radio', { name: /moderate/i }));
+      await user.clear(screen.getByLabelText(/comments/i));
+      await user.type(screen.getByLabelText(/comments/i), 'Reviewed today');
+      await user.click(screen.getByRole('button', { name: /save and close/i }));
+
+      expect(mockUpdatePatientAllergy).toHaveBeenCalledTimes(1);
+      expect(mockUpdatePatientAllergy.mock.calls[0][0].allergen).toEqual({
+        allergenType: aceInhibitorsAllergen.type,
+        codedAllergen: { uuid: aceInhibitorsAllergen.uuid },
+      });
+    });
   });
 
   it('acts on the group props patient when launched without window props', () => {
@@ -289,7 +314,8 @@ function renderAllergyForm(
     },
   };
 
-  render(<AllergyFormWorkspace {...props} />);
+  const view = render(<AllergyFormWorkspace {...props} />);
+  return { ...view, rerenderForm: () => view.rerender(<AllergyFormWorkspace {...props} />) };
 }
 
 function buildExpectedPayload(allergen, reaction, severity, comment) {
