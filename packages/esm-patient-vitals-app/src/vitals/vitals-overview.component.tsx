@@ -20,6 +20,8 @@ import {
   parseDate,
   useConfig,
   useLayoutType,
+  useSession,
+  userHasAccess,
 } from '@openmrs/esm-framework';
 import type { ConfigObject } from '../config-schema';
 import type { VitalsTableHeader, VitalsTableRow } from './types';
@@ -34,7 +36,7 @@ const VitalsChart = lazy(loadVitalsChart);
 
 // A failed prefetch is ignored. Opening the chart view retries the import through React.lazy.
 const prefetchVitalsChart = () => {
-  loadVitalsChart().catch(() => {});
+  loadVitalsChart().catch(() => { });
 };
 
 interface VitalsOverviewProps {
@@ -60,6 +62,8 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
   const { data: vitals, error, isLoading, isValidating } = useVitalsAndBiometrics(patientUuid);
   const { conceptUnits } = useConceptUnits();
   const showPrintButton = config.vitals.showPrintButton && !chartView;
+  const session = useSession();
+  const canRecordVitals = userHasAccess(['Add Encounters', 'Add Observations'], session?.user);
 
   const patientDetails = useMemo(() => {
     const getGender = (gender: string): string => {
@@ -221,7 +225,7 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
                     </IconSwitch>
                   </ContentSwitcher>
                   <>
-                    <span className={styles.divider}>|</span>
+                    {(showPrintButton || canRecordVitals) && <span className={styles.divider}>|</span>}
                     {showPrintButton && (
                       <Button
                         kind="ghost"
@@ -234,14 +238,16 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
                         {t('print', 'Print')}
                       </Button>
                     )}
-                    <Button
-                      kind="ghost"
-                      renderIcon={AddIcon}
-                      iconDescription={t('addVitals', 'Add vitals')}
-                      onClick={launchVitalsBiometricsForm}
-                    >
-                      {t('add', 'Add')}
-                    </Button>
+                    {canRecordVitals && (
+                      <Button
+                        kind="ghost"
+                        renderIcon={AddIcon}
+                        iconDescription={t('addVitals', 'Add vitals')}
+                        onClick={launchVitalsBiometricsForm}
+                      >
+                        {t('add', 'Add')}
+                      </Button>
+                    )}
                   </>
                 </div>
               </CardHeader>
@@ -276,7 +282,11 @@ const VitalsOverview: React.FC<VitalsOverviewProps> = ({ patientUuid, patient, p
           );
         }
         return (
-          <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchVitalsBiometricsForm} />
+          <EmptyState
+            displayText={displayText}
+            headerTitle={headerTitle}
+            launchForm={canRecordVitals ? launchVitalsBiometricsForm : undefined}
+          />
         );
       })()}
     </>
