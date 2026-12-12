@@ -10,6 +10,7 @@ import {
   isDesktop,
   useSession,
   userHasAccess,
+  NumericObservation,
 } from '@openmrs/esm-framework';
 import ObsTableHorizontal from './obs-table-horizontal.component';
 import { useObs, type ObsResult } from '../resources/useObs';
@@ -42,6 +43,7 @@ const mockIsDesktop = vi.mocked(isDesktop);
 const mockUseSession = vi.mocked(useSession);
 const mockUseEncounterTypes = vi.mocked(useEncounterTypes);
 const mockUserHasAccess = vi.mocked(userHasAccess);
+const mockNumericObservation = vi.mocked(NumericObservation);
 
 const mockObsData = [
   {
@@ -202,6 +204,51 @@ describe('ObsTableHorizontal', () => {
     render(<ObsTableHorizontal patientUuid="patient-123" />);
 
     expect(screen.getByText('182')).toBeInTheDocument();
+  });
+
+  describe('interpretation of numeric values', () => {
+    const renderWithInterpretationCode = (code?: string) => {
+      const observations = [
+        {
+          ...mockObsData[0],
+          interpretation: code ? [{ coding: [{ code }] }] : undefined,
+        },
+      ] as Array<ObsResult>;
+      mockUseObs.mockReturnValue({
+        data: { observations, concepts: mockConceptData, encounters: [mockEncounters[1]] },
+        error: null,
+        isLoading: false,
+        isValidating: false,
+        mutate: vi.fn(),
+      });
+      mockUseConfig.mockReturnValue({
+        ...(getDefaultsFromConfigSchema(configSchemaHorizontal) as object),
+        title: 'Vitals',
+        editable: false,
+        data: [{ concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Height' }],
+      });
+
+      render(<ObsTableHorizontal patientUuid="patient-123" />);
+    };
+
+    it.each([
+      ['H', 'HIGH'],
+      ['HH', 'CRITICALLY_HIGH'],
+      ['>', 'OFF_SCALE_HIGH'],
+      ['L', 'LOW'],
+      ['LL', 'CRITICALLY_LOW'],
+      ['<', 'OFF_SCALE_LOW'],
+      ['N', 'NORMAL'],
+      ['unknown-code', undefined],
+      [undefined, undefined],
+    ])('passes the interpretation for code %s to NumericObservation', (code, interpretation) => {
+      renderWithInterpretationCode(code);
+
+      expect(mockNumericObservation).toHaveBeenCalledWith(
+        expect.objectContaining({ value: 182, interpretation, variant: 'cell' }),
+        expect.anything(),
+      );
+    });
   });
 });
 
