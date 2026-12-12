@@ -355,6 +355,38 @@ describe('ObsSwitchable', () => {
     );
   });
 
+  it('should color each line of a graph with the color from its config, whether or not it has a label', () => {
+    mockUseObs.mockReturnValue({
+      data: { observations: mockObsData as Array<ObsResult>, concepts: mockConceptData, encounters: mockEncounters },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaSwitchable) as object),
+      title: 'My Stats',
+      showGraphByDefault: true,
+      data: [
+        { concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Tallitude', color: 'red', graphGroup: 'Biometrics' },
+        { concept: '2154AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', color: 'green', graphGroup: 'Biometrics' },
+      ],
+    });
+
+    render(<ObsSwitchable patientUuid="123" />);
+
+    expect(mockLineChart).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({ group: 'Tallitude' }),
+          expect.objectContaining({ group: 'Weight' }),
+        ]),
+        options: expect.objectContaining({ color: { scale: { Tallitude: 'red', Weight: 'green' } } }),
+      }),
+      {},
+    );
+  });
+
   it('should hide the graph tab selection if there is only one graph', async () => {
     mockUseObs.mockReturnValue({
       data: {
