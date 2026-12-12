@@ -1,4 +1,4 @@
-import { Component, OnInit, OnDestroy } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, OnDestroy } from '@angular/core';
 import { Subscription } from 'rxjs';
 import { singleSpaPropsSubject } from '../single-spa-props';
 
@@ -12,11 +12,12 @@ export class AppComponent implements OnInit, OnDestroy {
   title = 'openmrs-esm-form-entry';
   view: string;
   sub: Subscription;
-  constructor() {}
+  constructor(private readonly changeDetectorRef: ChangeDetectorRef) {}
   ngOnInit(): void {
     this.sub = singleSpaPropsSubject.subscribe({
       next: (prop) => {
         this.view = prop.view;
+        this.changeDetectorRef.markForCheck();
       },
     });
   }
