@@ -241,6 +241,39 @@ describe('whenWorkspaceGroupHasVisit', () => {
 
     expect(callback).not.toHaveBeenCalled();
   });
+
+  it('keeps waiting across a temporary patient clear when the same patient is restored', async () => {
+    const store = openChart();
+    const callback = vi.fn();
+
+    whenWorkspaceGroupHasVisit(patient.id, callback);
+    // usePatientChartPatientAndVisit clears the patient in effect cleanup before restoring it in the same commit
+    await act(async () => {
+      store.current.setPatient(null);
+      store.current.setPatient({ ...patient });
+    });
+    await act(async () => {
+      store.current.setActiveVisit(visit);
+      setPatientChartWorkspaceGroupVisitUuid(visit.uuid);
+    });
+
+    expect(callback).toHaveBeenCalledOnce();
+  });
+
+  it('gives up when leaving the chart clears the patient without restoring it', async () => {
+    const store = openChart();
+    const callback = vi.fn();
+
+    whenWorkspaceGroupHasVisit(patient.id, callback);
+    await act(async () => store.current.setPatient(null));
+    act(() => {
+      store.current.setPatient(patient);
+      store.current.setActiveVisit(visit);
+      setPatientChartWorkspaceGroupVisitUuid(visit.uuid);
+    });
+
+    expect(callback).not.toHaveBeenCalled();
+  });
 });
 
 describe('getPatientChartWindowProps', () => {
@@ -490,6 +523,55 @@ describe('useLaunchWorkspaceRequiringVisit', () => {
       { a: 1 },
       {
         patient,
+        patientUuid: patient.id,
+        visitContext: visit,
+      },
+    );
+  });
+
+  it('still opens the workspace when the patient refreshes while the workspace group is reopening', async () => {
+    mockUseSystemVisitSetting.mockReturnValue({
+      systemVisitEnabled: true,
+      errorFetchingSystemVisitSetting: null,
+      isLoadingSystemVisitSetting: false,
+    });
+    mockShowModal.mockReturnValue(vi.fn());
+    const refreshedPatient = { ...patient };
+    const { result, unmount } = renderHook(() => ({
+      store: usePatientChartStore(patient.id),
+      launch: useLaunchWorkspaceRequiringVisit(patient.id, 'some-workspace'),
+    }));
+    act(() => result.current.store.setPatient(patient));
+
+    act(() => result.current.launch({ a: 1 } as any));
+    const { onVisitStarted } = getModalProps('start-visit-dialog');
+    const { setActiveVisit, setPatient } = result.current.store;
+
+    unmount();
+    await act(async () => {
+      setActiveVisit(visit);
+      onVisitStarted(visit);
+    });
+    // Simulate usePatientChartPatientAndVisit refreshing the patient object while the workspace group reopens
+    await act(async () => {
+      setPatient(null);
+      setPatient(refreshedPatient);
+    });
+
+    const groupPropsWithVisit = {
+      patient: refreshedPatient,
+      patientUuid: patient.id,
+      activeVisit: visit,
+      showPatientBanner: 'tabletOnly' as const,
+    };
+    await act(async () => setPatientChartWorkspaceGroupVisitUuid(visit.uuid, groupPropsWithVisit));
+
+    await vi.waitFor(() => expect(mockLaunchWorkspace2).toHaveBeenCalledTimes(1));
+    expect(mockLaunchWorkspace2).toHaveBeenCalledWith(
+      'some-workspace',
+      { a: 1 },
+      {
+        patient: refreshedPatient,
         patientUuid: patient.id,
         visitContext: visit,
       },
