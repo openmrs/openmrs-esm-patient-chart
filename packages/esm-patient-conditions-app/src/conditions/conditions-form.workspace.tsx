@@ -12,7 +12,7 @@ import {
   type PatientWorkspace2DefinitionProps,
   useShowPatientBanner,
 } from '@openmrs/esm-patient-common-lib';
-import { type Condition, useConditions } from './conditions.resource';
+import { type Condition } from './conditions.resource';
 import ConditionsWidget from './conditions-widget.component';
 import styles from './conditions-form.scss';
 
@@ -57,13 +57,10 @@ const ConditionsForm: React.FC<PatientWorkspace2DefinitionProps<ConditionFormPro
   const { t } = useTranslation();
   const shouldShowPatientBanner = useShowPatientBanner(groupProps);
   const isTablet = useLayoutType() === 'tablet';
-  const { conditions } = useConditions(patientUuid);
   const [isSubmittingForm, setIsSubmittingForm] = useState(false);
   const [errorCreating, setErrorCreating] = useState(null);
   const [errorUpdating, setErrorUpdating] = useState(null);
   const isEditing = formContext === 'editing';
-
-  const matchingCondition = conditions?.find((c) => c?.id === condition?.id);
 
   const getErrorSubtitle = (error: unknown) =>
     extractErrorMessage(
@@ -77,12 +74,11 @@ const ConditionsForm: React.FC<PatientWorkspace2DefinitionProps<ConditionFormPro
   const schema = createSchema(formContext, t);
 
   const defaultValues = {
-    abatementDateTime:
-      isEditing && matchingCondition?.abatementDateTime ? new Date(matchingCondition?.abatementDateTime) : null,
+    abatementDateTime: isEditing && condition?.abatementDateTime ? new Date(condition.abatementDateTime) : null,
     conditionName: '',
     conditionUuid: '',
-    clinicalStatus: isEditing ? matchingCondition?.clinicalStatus?.toLowerCase() ?? '' : 'active',
-    onsetDateTime: isEditing && matchingCondition?.onsetDateTime ? new Date(matchingCondition?.onsetDateTime) : null,
+    clinicalStatus: isEditing ? condition?.clinicalStatus?.toLowerCase() ?? '' : 'active',
+    onsetDateTime: isEditing && condition?.onsetDateTime ? new Date(condition.onsetDateTime) : null,
   };
 
   const methods = useForm<ConditionsFormSchema>({

@@ -469,6 +469,70 @@ describe('Conditions form', () => {
     await user.click(inactiveStatusInput);
     await user.click(submitButton);
   });
+
+  it('prepopulates edit form fields from the selected condition while the conditions list is loading', () => {
+    mockUseConditions.mockReturnValue({
+      conditions: null,
+      error: null,
+      isLoading: true,
+      isValidating: false,
+      mutate: vi.fn().mockResolvedValue(undefined),
+    });
+
+    renderConditionsForm({
+      condition: conditionToEdit,
+      formContext: 'editing',
+    });
+
+    expect(screen.getByRole('radio', { name: 'Active' })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: /onset date/i })).toHaveValue('19/08/2020');
+
+    mockUseConditions.mockReturnValue({
+      conditions: [],
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn().mockResolvedValue(undefined),
+    });
+  });
+
+  it('updates an existing condition using its selected data while conditions are loading', async () => {
+    const user = userEvent.setup();
+
+    mockUseConditions.mockReturnValue({
+      conditions: null,
+      error: null,
+      isLoading: true,
+      isValidating: false,
+      mutate: vi.fn().mockResolvedValue(undefined),
+    });
+
+    renderConditionsForm({
+      condition: conditionToEdit,
+      formContext: 'editing',
+    });
+
+    await user.click(screen.getByLabelText(/inactive/i));
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateCondition).toHaveBeenCalledWith(
+        conditionToEdit.id,
+        expect.objectContaining({
+          clinicalStatus: 'inactive',
+          conceptId: conditionToEdit.conceptId,
+          display: conditionToEdit.display,
+        }),
+      );
+    });
+    mockUseConditions.mockReturnValue({
+      conditions: [],
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn().mockResolvedValue(undefined),
+    });
+  });
 });
 
 describe('Duplicate condition detection', () => {
