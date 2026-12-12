@@ -1,5 +1,4 @@
 import 'reflect-metadata';
-import 'zone.js';
 import { defineConfigSchema } from '@openmrs/esm-framework';
 import { configSchema } from './config-schema';
 

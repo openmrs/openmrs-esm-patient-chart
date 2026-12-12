@@ -67,8 +67,7 @@
     "slick-carousel": "^1.8.1",
     "systemjs-webpack-interop": "^2.3.7",
     "tree-model": "^1.0.7",
-    "tslib": "^2.4.1",
-    "zone.js": "~0.15.0"
+    "tslib": "^2.4.1"
   },
   "peerDependencies": {
     "@openmrs/esm-framework": "11.x",
@@ -107,7 +106,8 @@
     "rxjs": "^7.5.0",
     "style-loader": "^3.3.1",
     "typescript": "~5.8.3",
-    "webpack": "~5.94.0"
+    "webpack": "~5.94.0",
+    "zone.js": "~0.15.0"
   },
   "installConfig": {
     "hoistingLimits": "dependencies"

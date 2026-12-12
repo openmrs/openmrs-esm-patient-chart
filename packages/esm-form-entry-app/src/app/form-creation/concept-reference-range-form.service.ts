@@ -40,7 +40,7 @@ export class ConceptReferenceRangeFormService {
       : of(undefined);
   }
 
-  connect(form: Form, patientUuid: string): Subscription {
+  connect(form: Form, patientUuid: string, onRangesApplied?: () => void): Subscription {
     const subscriptions = new Subscription();
     if (!getNumericQuestionConcepts(form.schema).length) {
       return subscriptions;
@@ -155,6 +155,7 @@ export class ConceptReferenceRangeFormService {
           form.rootNode.control.updateValueAndValidity({ emitEvent: false });
           this.loading.delete(form);
           this.loaded.next(form);
+          onRangesApplied?.();
         }),
     );
     subscriptions.add(() => {
