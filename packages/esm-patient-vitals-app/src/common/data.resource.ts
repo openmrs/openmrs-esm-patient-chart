@@ -282,11 +282,14 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
     });
 
     // Only attach notes to existing rows so note-only encounters stay out of the vitals list.
+    // Like the readings above, keep the newest note, or the last one created when dates match.
+    const noteDates = new Map<string, string>();
     notes?.filter(Boolean).forEach((resource) => {
       const encounterUuid = extractEncounterUuid(resource.encounter);
       const row = encounterUuid && vitalsHashTable.get(encounterUuid);
-      if (row) {
-        row.note ??= resource.valueString;
+      if (row && (row.note == null || noteDates.get(encounterUuid) === resource.effectiveDateTime)) {
+        row.note = resource.valueString;
+        noteDates.set(encounterUuid, resource.effectiveDateTime);
       }
     });
 

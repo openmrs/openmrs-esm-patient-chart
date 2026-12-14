@@ -40,12 +40,13 @@ function pulseObservation(encounterId: string, index: number) {
   };
 }
 
-function noteObservation(encounterId: string, text: string) {
+function noteObservation(encounterId: string, text: string, effectiveDateTime?: string) {
   return {
     resourceType: 'Observation',
     id: `note-${encounterId}`,
     code: { coding: [{ code: generalPatientNoteUuid, display: 'General patient note' }], text: 'General patient note' },
     encounter: { reference: `Encounter/${encounterId}`, type: 'Encounter' },
+    effectiveDateTime,
     valueString: text,
   };
 }
@@ -94,13 +95,25 @@ describe('useVitalsAndBiometrics', () => {
 
   it('keeps the newest note when an encounter has multiple notes', async () => {
     mockNotes([
-      noteObservation('encounter-1', 'Latest note'),
-      { ...noteObservation('encounter-1', 'Earlier note'), id: 'earlier-note' },
+      noteObservation('encounter-1', 'Latest note', '2024-03-02T10:00:00+00:00'),
+      { ...noteObservation('encounter-1', 'Earlier note', '2024-03-01T10:00:00+00:00'), id: 'earlier-note' },
     ]);
 
     const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id), { wrapper });
 
     await waitFor(() => expect(result.current.data[0].note).toBe('Latest note'));
+  });
+
+  it('keeps the last created note when notes in an encounter share a date', async () => {
+    const date = '2024-03-01T10:00:00+00:00';
+    mockNotes([
+      { ...noteObservation('encounter-1', 'Older note', date), id: 'older-note' },
+      { ...noteObservation('encounter-1', 'Newer note', date), id: 'newer-note' },
+    ]);
+
+    const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id), { wrapper });
+
+    await waitFor(() => expect(result.current.data[0].note).toBe('Newer note'));
   });
 
   it.each([{ notes: [] }, { notes: [undefined] }])(
