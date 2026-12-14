@@ -2,8 +2,8 @@ import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { SWRConfig, useSWRConfig } from 'swr';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { type FetchResponse, fhirBaseUrl, openmrsFetch, useFhirFetchAll } from '@openmrs/esm-framework';
-import { useObservations } from './growth-chart.resource';
+import { type FetchResponse, fhirBaseUrl, openmrsFetch, useConfig, useFhirFetchAll } from '@openmrs/esm-framework';
+import { useGrowthChartData, useObservations } from './growth-chart.resource';
 
 const mockUseFhirFetchAll = vi.mocked(useFhirFetchAll);
 const useRealFhirFetchAll = mockUseFhirFetchAll.getMockImplementation()!;
@@ -47,6 +47,19 @@ beforeEach(() => {
 
 afterEach(() => {
   mockUseFhirFetchAll.mockImplementation(useRealFhirFetchAll);
+});
+
+describe('useGrowthChartData', () => {
+  it('skips weight history for patients older than five', () => {
+    vi.mocked(useConfig).mockReturnValue({ concepts: { weightUuid: 'weight-concept' } });
+    const patient: fhir.Patient = { resourceType: 'Patient', id: 'patient-uuid', birthDate: '2000-01-01' };
+
+    const { result } = renderHook(() => useGrowthChartData(patient), { wrapper });
+
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(result.current.isOverAgeLimit).toBe(true);
+    expect(result.current.isLoading).toBe(false);
+  });
 });
 
 describe('useObservations', () => {

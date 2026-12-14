@@ -59,12 +59,13 @@ export function useObservations(patientUuid?: string, conceptUuid?: string) {
 
 export function useGrowthChartData(patient?: fhir.Patient) {
   const { concepts } = useConfig<ConfigObject>();
+  const isOverAgeLimit = !!patient?.birthDate && dayjs().diff(patient.birthDate, 'month', true) > 60;
 
   const {
     observations: weights,
     isLoading: isWeightLoading,
     error,
-  } = useObservations(patient?.id, concepts.weightUuid);
+  } = useObservations(isOverAgeLimit ? undefined : patient?.id, concepts.weightUuid);
 
   if (!patient) {
     return {
@@ -79,6 +80,7 @@ export function useGrowthChartData(patient?: fhir.Patient) {
       patient,
       weights,
     },
+    isOverAgeLimit,
     isLoading: isWeightLoading,
     error,
   };

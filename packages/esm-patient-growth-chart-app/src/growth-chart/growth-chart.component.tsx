@@ -1,5 +1,4 @@
 import React, { useState } from 'react';
-import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { ActionableNotification, DataTableSkeleton, Layer, Theme, Tile } from '@carbon/react';
 import { CardHeader, navigate } from '@openmrs/esm-framework';
@@ -17,7 +16,7 @@ interface GrowthChartProps {
 
 const GrowthChart: React.FC<GrowthChartProps> = ({ patientUuid, patient }) => {
   const { t } = useTranslation();
-  const { data, isLoading, error } = useGrowthChartData(patient);
+  const { data, isOverAgeLimit, isLoading, error } = useGrowthChartData(patient);
   const [selectedGender, setSelectedGender] = useState<string | null>(null);
   const [showUpdatePrompt, setShowUpdatePrompt] = useState(false);
   const headerTitle = t('growthChart', 'Growth chart');
@@ -26,9 +25,6 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ patientUuid, patient }) => {
     setSelectedGender(gender);
     setShowUpdatePrompt(true);
   };
-
-  const birthDate = patient?.birthDate ? dayjs(patient.birthDate) : null;
-  const ageInMonths = birthDate?.isValid() ? dayjs().diff(birthDate, 'month', true) : null;
 
   const genderToUse = selectedGender ?? patient?.gender?.toLowerCase();
   const isSupportedGender = genderToUse === 'male' || genderToUse === 'female';
@@ -45,7 +41,7 @@ const GrowthChart: React.FC<GrowthChartProps> = ({ patientUuid, patient }) => {
     return <Tile>{t('errorDataUnavailable', 'Patient data not available')}</Tile>;
   }
 
-  if (ageInMonths !== null && ageInMonths > 60) {
+  if (isOverAgeLimit) {
     return (
       <Theme theme="white">
         <div className={styles.container}>
