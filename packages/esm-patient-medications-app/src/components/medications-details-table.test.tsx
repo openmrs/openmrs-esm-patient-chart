@@ -257,9 +257,21 @@ describe('MedicationsDetailsTable - Modify', () => {
         orderToEditOrdererUuid: medicationFixture.orderer.uuid,
       }),
       expect.objectContaining({ patientUuid: mockPatient.id }),
+    );
+    // Only the window props are passed: the chart's workspace group is not replaced for an order of another visit
+    expect(mockStartVisitIfNeeded).not.toHaveBeenCalled();
+  });
+  test('discontinuing an order opens the order basket with only window props', async () => {
+    const user = userEvent.setup();
+    renderMedicationsDetailsTable();
+
+    await clickMenuItem(user, 'Discontinue');
+
+    expect(mockLaunchWorkspace2).toHaveBeenCalledWith(
+      'order-basket',
+      {},
       expect.objectContaining({ patientUuid: mockPatient.id }),
     );
-    expect(mockStartVisitIfNeeded).not.toHaveBeenCalled();
   });
 });
 

@@ -97,7 +97,7 @@ const GeneralOrderTable: React.FC<GeneralOrderProps> = ({ order }) => {
         <DataTable rows={rows} headers={tableHeaders} size={isTablet ? 'lg' : 'sm'} useZebraStyles>
           {({ rows, headers, getHeaderProps, getRowProps, getTableProps, getTableContainerProps }) => (
             <TableContainer {...getTableContainerProps()}>
-              <Table {...getTableProps()} aria-label="orders">
+              <Table {...getTableProps()} aria-label={t('orders', 'Orders')}>
                 <TableHead>
                   <TableRow>
                     {headers.map((header) => (

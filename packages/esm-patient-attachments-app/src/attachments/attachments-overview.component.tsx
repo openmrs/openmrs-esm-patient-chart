@@ -163,7 +163,7 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
               <Button
                 kind="ghost"
                 renderIcon={AddIcon}
-                iconDescription="Add attachment"
+                iconDescription={t('addAttachment', 'Add Attachment')}
                 onClick={showAddAttachmentModal}
               >
                 {t('add', 'Add')}

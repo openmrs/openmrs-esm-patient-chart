@@ -205,7 +205,7 @@ const ProgramsForm: React.FC<PatientWorkspace2DefinitionProps<ProgramsFormProps,
       control={control}
       render={({ field: { onChange, value } }) => (
         <Select
-          aria-label="program name"
+          aria-label={t('programName', 'Program name')}
           id="program"
           invalid={!!errors?.selectedProgram}
           invalidText={errors?.selectedProgram?.message}
