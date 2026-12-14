@@ -55,8 +55,8 @@ export function useObs(patientUuid: string): UseObsResult {
   const observations = filterAndMapObservations(resources, encounters, concepts);
   return {
     data: { observations, concepts, encounters },
-    error: error,
-    isLoading,
+    error,
+    isLoading: isLoading && !error,
     isValidating,
     mutate,
   };
