@@ -92,9 +92,15 @@ afterEach(async () => {
 });
 
 describe('ObsSwitchable', () => {
-  it('should render all obs in table and numeric obs in graph', async () => {
+  it('shows the latest reading per encounter in the table and all numeric readings in the graph', async () => {
+    const earlierHeight = {
+      ...mockObsData[0],
+      effectiveDateTime: '2021-01-15T00:00:00Z',
+      valueQuantity: { value: 181 },
+    };
+    const observations = [...mockObsData.slice(0, 2), earlierHeight, ...mockObsData.slice(2)];
     mockUseObs.mockReturnValue({
-      data: { observations: mockObsData as Array<ObsResult>, concepts: mockConceptData, encounters: mockEncounters },
+      data: { observations: observations as Array<ObsResult>, concepts: mockConceptData, encounters: mockEncounters },
       error: null,
       isLoading: false,
       isValidating: false,
@@ -155,6 +161,7 @@ describe('ObsSwitchable', () => {
       expect.objectContaining({
         data: [
           { group: 'Tallitude', key: new Date('2021-02-01T00:00:00.000Z'), value: 182 },
+          { group: 'Tallitude', key: new Date('2021-01-15T00:00:00.000Z'), value: 181 },
           { group: 'Tallitude', key: new Date('2021-01-01T00:00:00.000Z'), value: 180 },
         ],
         options: expect.any(Object),
@@ -503,6 +510,33 @@ describe('ObsSwitchable', () => {
     render(<ObsSwitchable patientUuid="123" />);
 
     expect(screen.getByText('9')).toBeInTheDocument();
+  });
+
+  it('shows the last created reading when repeated readings in an encounter share a date', () => {
+    const laterHeight = { ...mockObsData[0], valueQuantity: { value: 183 } };
+    mockUseObs.mockReturnValue({
+      data: {
+        observations: [mockObsData[0], laterHeight] as Array<ObsResult>,
+        concepts: mockConceptData,
+        encounters: mockEncounters,
+      },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaSwitchable) as object),
+      title: 'My Stats',
+      data: [{ concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Tallitude' }],
+    });
+
+    render(<ObsSwitchable patientUuid="123" />);
+
+    const rows = screen.getAllByRole('row');
+    expect(rows).toHaveLength(2);
+    expect(rows[1]).toHaveTextContent('183');
+    expect(rows[1]).not.toHaveTextContent('182');
   });
 
   it('sorts numeric columns by value, not display string', async () => {

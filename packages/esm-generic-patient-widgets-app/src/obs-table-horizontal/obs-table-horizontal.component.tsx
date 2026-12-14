@@ -175,7 +175,15 @@ const ObsTableHorizontal: React.FC<ObsTableHorizontalProps> = ({ patientUuid }) 
         obs: {} as Record<string, CellData>,
       };
 
+      // Observations are sorted newest first, and the server lists observations with the same date in the order
+      // they were created. Show the newest value, or the last one created when dates match.
+      const keptDates: Record<string, string> = {};
       for (const obs of obss) {
+        if (columnData.obs[obs.conceptUuid]?.value != null && keptDates[obs.conceptUuid] !== obs.effectiveDateTime) {
+          continue;
+        }
+        keptDates[obs.conceptUuid] = obs.effectiveDateTime;
+
         switch (conceptByUuid[obs.conceptUuid]?.dataType) {
           case 'Text':
             columnData.obs[obs.conceptUuid] = {
