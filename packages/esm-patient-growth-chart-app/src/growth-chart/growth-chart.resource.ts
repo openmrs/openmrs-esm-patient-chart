@@ -52,7 +52,7 @@ export function useObservations(patientUuid?: string, conceptUuid?: string) {
 
   return {
     observations,
-    isLoading,
+    isLoading: isLoading && !error,
     error,
   };
 }
