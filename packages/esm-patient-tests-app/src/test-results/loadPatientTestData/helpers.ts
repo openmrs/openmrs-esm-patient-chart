@@ -1,5 +1,6 @@
 import { restBaseUrl } from '@openmrs/esm-framework';
 import {
+  assessValue as assessAgainstReferenceRanges,
   type PatientData,
   type ObsRecord,
   type ConceptUuid,
@@ -275,39 +276,23 @@ export function extractObservationInterpretation(
   return undefined;
 }
 
-export const assessValue =
-  (meta: ObsMetaInfo) =>
-  (value: string): OBSERVATION_INTERPRETATION => {
-    if (isNaN(parseFloat(value))) {
-      return 'NORMAL';
-    }
-    const numericValue = parseFloat(value);
-    if (exist(meta.hiAbsolute) && numericValue > meta.hiAbsolute) {
-      return 'OFF_SCALE_HIGH';
-    }
-
-    if (exist(meta.hiCritical) && numericValue > meta.hiCritical) {
-      return 'CRITICALLY_HIGH';
-    }
-
-    if (exist(meta.hiNormal) && numericValue > meta.hiNormal) {
-      return 'HIGH';
-    }
-
-    if (exist(meta.lowAbsolute) && numericValue < meta.lowAbsolute) {
-      return 'OFF_SCALE_LOW';
-    }
-
-    if (exist(meta.lowCritical) && numericValue < meta.lowCritical) {
-      return 'CRITICALLY_LOW';
-    }
-
-    if (exist(meta.lowNormal) && numericValue < meta.lowNormal) {
-      return 'LOW';
-    }
-
-    return 'NORMAL';
+/**
+ * Interprets a result value against the given reference ranges. It uses the shared `assessValue`
+ * from esm-patient-common-lib, so the Results Viewer flags a value the same way as the rest of
+ * the chart and the OpenMRS backend: a value at a critical or absolute limit is critical or off
+ * scale, and a value at a normal limit is still normal.
+ */
+export const assessValue = (meta: ObsMetaInfo) => {
+  const ranges: ReferenceRanges = {
+    hiAbsolute: meta.hiAbsolute,
+    hiCritical: meta.hiCritical,
+    hiNormal: meta.hiNormal,
+    lowAbsolute: meta.lowAbsolute,
+    lowCritical: meta.lowCritical,
+    lowNormal: meta.lowNormal,
   };
+  return (value: string): OBSERVATION_INTERPRETATION => assessAgainstReferenceRanges(parseFloat(value), ranges);
+};
 
 export function extractMetaInformation(concepts: Array<ConceptRecord>): Record<ConceptUuid, ObsMetaInfo> {
   return Object.fromEntries(
