@@ -182,16 +182,14 @@ export function launchPatientChartWithWorkspaceOpen({
 export function useLaunchWorkspaceRequiringVisit<T extends object>(patientUuid: string, workspaceName: string) {
   const startVisitIfNeeded = useStartVisitIfNeeded(patientUuid);
   const launchPatientWorkspaceCb = useCallback(
-    (workspaceProps?: T, windowProps?: any, groupProps?: any) => {
+    (workspaceProps?: T, windowProps?: any) => {
       startVisitIfNeeded().then((didStartVisit) => {
         if (didStartVisit) {
           // Read at launch time: the visit may have just been started by the prompt above.
-          launchWorkspace2(
-            workspaceName,
-            workspaceProps,
-            { ...getPatientChartWindowProps(patientUuid), ...windowProps },
-            groupProps,
-          );
+          launchWorkspace2(workspaceName, workspaceProps, {
+            ...getPatientChartWindowProps(patientUuid),
+            ...windowProps,
+          });
         }
       });
     },
@@ -266,7 +264,12 @@ export function useStartVisitIfNeeded(patientUuid: string) {
       return true;
     } else {
       return new Promise<boolean>((resolve) => {
-        const resolveOnceWorkspaceGroupHasVisit = () => {
+        const resolveOnceWorkspaceGroupHasVisit = (visit: Visit) => {
+          // A visit created in the past never becomes the active visit, so there's nothing to wait for
+          if (visit.stopDatetime) {
+            resolve(false);
+            return;
+          }
           pendingPromptResolvers.current.push(() => resolve(true));
         };
 

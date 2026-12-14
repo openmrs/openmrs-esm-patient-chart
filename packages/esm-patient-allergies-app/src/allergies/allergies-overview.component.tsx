@@ -38,7 +38,6 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
   const pageUrl = `\${openmrsSpaBase}/patient/${patient.id}/chart/allergies`;
   const layout = useLayoutType();
   const isTablet = layout === 'tablet';
-  const isDesktop = layout === 'small-desktop' || layout === 'large-desktop';
 
   const { allergies, error, isLoading, isValidating } = useAllergies(patient.id);
   const { results: paginatedAllergies, goTo, currentPage } = usePagination(allergies ?? [], allergiesCount);
@@ -69,7 +68,7 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
   );
 
   if (isLoading) {
-    return <DataTableSkeleton role="progressbar" compact={isDesktop} zebra />;
+    return <DataTableSkeleton role="progressbar" zebra />;
   }
 
   if (error) {
@@ -84,7 +83,7 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
           <Button
             kind="ghost"
             renderIcon={(props) => <AddIcon size={16} {...props} />}
-            iconDescription="Add allergies"
+            iconDescription={t('addAllergies', 'Add allergies')}
             onClick={launchAllergiesForm}
           >
             {t('add', 'Add')}
@@ -93,7 +92,7 @@ const AllergiesOverview: React.FC<AllergiesOverviewProps> = ({ patient }) => {
         <DataTable rows={tableRows} headers={tableHeaders} isSortable size={isTablet ? 'lg' : 'sm'} useZebraStyles>
           {({ rows, headers, getHeaderProps, getTableProps }) => (
             <TableContainer>
-              <Table aria-label="allergies overview" {...getTableProps()}>
+              <Table aria-label={t('allergiesOverview', 'Allergies overview')} {...getTableProps()}>
                 <TableHead>
                   <TableRow>
                     {headers.map((header) => (

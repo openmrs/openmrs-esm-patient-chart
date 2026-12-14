@@ -243,7 +243,7 @@ export function useCompletedLabResultsArray(order: Order) {
     error: encounterError,
   } = useLabEncounter(order.encounter.uuid);
 
-  const obsUuids = encounter?.obs.filter((o) => o?.order.uuid === order?.uuid).map((o) => o.uuid);
+  const obsUuids = encounter?.obs.filter((o) => o?.order?.uuid === order?.uuid).map((o) => o.uuid);
 
   const { data: observations, isLoading: isLoadingObs, error: errorObs, mutate: mutateObs } = useObservations(obsUuids);
 

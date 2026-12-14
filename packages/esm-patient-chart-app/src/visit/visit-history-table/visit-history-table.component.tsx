@@ -50,8 +50,6 @@ const VisitHistoryTable: React.FC<VisitHistoryTableProps> = ({ patientUuid, pati
     { key: 'actions', header: '', CellComponent: VisitActionsCell },
   ];
 
-  const layout = useLayoutType();
-
   const rowData = visits?.map((visit) => {
     const row: Record<string, JSX.Element | string> = { id: visit.uuid };
     for (const { key, CellComponent } of columns) {
@@ -61,7 +59,7 @@ const VisitHistoryTable: React.FC<VisitHistoryTableProps> = ({ patientUuid, pati
   });
 
   if (isLoading) {
-    return <DataTableSkeleton role="progressbar" compact={isDesktop(layout)} zebra />;
+    return <DataTableSkeleton role="progressbar" zebra />;
   }
 
   if (error) {

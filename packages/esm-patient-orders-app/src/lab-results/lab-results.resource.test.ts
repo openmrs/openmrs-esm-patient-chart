@@ -1,6 +1,12 @@
 import { vi, describe, expect, test, beforeEach } from 'vitest';
+import { renderHook, waitFor } from '@testing-library/react';
 import { type FetchResponse, openmrsFetch, restBaseUrl } from '@openmrs/esm-framework';
-import { completeOrderWithSavedResults, fetchSavedLabResults, updateOrderResult } from './lab-results.resource';
+import {
+  completeOrderWithSavedResults,
+  fetchSavedLabResults,
+  updateOrderResult,
+  useCompletedLabResultsArray,
+} from './lab-results.resource';
 import { type Order } from '@openmrs/esm-patient-common-lib';
 import { type OrderDiscontinuationPayload } from '../types/order';
 
@@ -121,5 +127,30 @@ describe('fetchSavedLabResults', () => {
 
     expect(savedResults.map(({ uuid }) => uuid)).toEqual(['result-uuid']);
     expect(mockOpenmrsFetch.mock.calls[0][0]).toMatch(new RegExp(`^${restBaseUrl}/encounter/encounter-uuid\\?v=`));
+  });
+});
+
+describe('useCompletedLabResultsArray', () => {
+  test('skips observations in the encounter that are not linked to an order', async () => {
+    mockOpenmrsFetch.mockImplementation((url: string) => {
+      if (url.includes('/encounter/mixed-encounter-uuid')) {
+        return Promise.resolve({
+          data: {
+            uuid: 'mixed-encounter-uuid',
+            obs: [
+              { uuid: 'result-obs-uuid', order: { uuid: 'lab-order-uuid' } },
+              { uuid: 'other-obs-uuid', order: null },
+            ],
+          },
+        } as unknown as FetchResponse);
+      }
+      return Promise.resolve({ data: { uuid: url.split('/obs/')[1]?.split('?')[0] } } as unknown as FetchResponse);
+    });
+    const order = { uuid: 'lab-order-uuid', encounter: { uuid: 'mixed-encounter-uuid' } } as unknown as Order;
+
+    const { result } = renderHook(() => useCompletedLabResultsArray(order));
+
+    await waitFor(() => expect(result.current.completeLabResults).toEqual([{ uuid: 'result-obs-uuid' }]));
+    expect(requestedUrls()).not.toContainEqual(expect.stringContaining('/obs/other-obs-uuid'));
   });
 });

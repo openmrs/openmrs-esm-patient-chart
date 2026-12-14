@@ -54,7 +54,9 @@ const ResultFormField: React.FC<ResultFormFieldProps> = ({ concept, control, def
   const getSavedMemberValue = useCallback(
     (conceptUuid: string, hl7Abbreviation: string) => {
       const value = defaultValue?.groupMembers?.find((member) => member.concept.uuid === conceptUuid)?.value;
-      return hl7Abbreviation === 'CWE' && value && typeof value === 'object' && 'uuid' in value ? value.uuid : value;
+      const savedValue =
+        hl7Abbreviation === 'CWE' && value && typeof value === 'object' && 'uuid' in value ? value.uuid : value;
+      return typeof savedValue === 'string' || typeof savedValue === 'number' ? savedValue : undefined;
     },
     [defaultValue],
   );

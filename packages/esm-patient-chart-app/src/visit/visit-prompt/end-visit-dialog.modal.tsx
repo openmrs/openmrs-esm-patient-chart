@@ -1,8 +1,9 @@
 import React from 'react';
 import { useTranslation } from 'react-i18next';
+import { useSWRConfig } from 'swr';
 import { Button, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
 import { showSnackbar, updateVisit, useVisit } from '@openmrs/esm-framework';
-import { usePatientChartStore } from '@openmrs/esm-patient-common-lib';
+import { invalidateVisits, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
 import styles from './end-visit-dialog.scss';
 
 interface EndVisitDialogProps {
@@ -19,7 +20,8 @@ interface EndVisitDialogProps {
  */
 const EndVisitDialog: React.FC<EndVisitDialogProps> = ({ patientUuid, closeModal }) => {
   const { t } = useTranslation();
-  const { activeVisit, mutate } = useVisit(patientUuid);
+  const { activeVisit } = useVisit(patientUuid);
+  const { mutate: globalMutate } = useSWRConfig();
   const { activeVisit: storeActiveVisit, setActiveVisit } = usePatientChartStore(patientUuid);
 
   const handleEndVisit = () => {
@@ -32,7 +34,9 @@ const EndVisitDialog: React.FC<EndVisitDialogProps> = ({ patientUuid, closeModal
 
       updateVisit(activeVisit.uuid, endVisitPayload, abortController)
         .then((response) => {
-          mutate();
+          // Refresh every visit list for the patient, not just the active visit, so the visits table
+          // shows the visit's end time straight away
+          invalidateVisits(globalMutate, patientUuid);
           window.dispatchEvent(new CustomEvent('queue-entry-updated'));
           closeModal();
           if (storeActiveVisit?.uuid == activeVisit.uuid) {
