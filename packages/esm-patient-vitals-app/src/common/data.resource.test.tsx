@@ -92,6 +92,17 @@ describe('useVitalsAndBiometrics', () => {
     });
   });
 
+  it('keeps the newest note when an encounter has multiple notes', async () => {
+    mockNotes([
+      noteObservation('encounter-1', 'Latest note'),
+      { ...noteObservation('encounter-1', 'Earlier note'), id: 'earlier-note' },
+    ]);
+
+    const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id), { wrapper });
+
+    await waitFor(() => expect(result.current.data[0].note).toBe('Latest note'));
+  });
+
   it.each([{ notes: [] }, { notes: [undefined] }])(
     'shows vitals without notes when the response is $notes',
     async ({ notes }) => {

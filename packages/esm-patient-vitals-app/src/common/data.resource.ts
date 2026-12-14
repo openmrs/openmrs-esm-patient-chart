@@ -286,7 +286,7 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
       const encounterUuid = extractEncounterUuid(resource.encounter);
       const row = encounterUuid && vitalsHashTable.get(encounterUuid);
       if (row) {
-        row.note = resource.valueString;
+        row.note ??= resource.valueString;
       }
     });
 
@@ -318,7 +318,7 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
 
   return {
     data: data ? formattedObs : undefined,
-    isLoading,
+    isLoading: isLoading && !error,
     error,
     isValidating,
     mutate,
