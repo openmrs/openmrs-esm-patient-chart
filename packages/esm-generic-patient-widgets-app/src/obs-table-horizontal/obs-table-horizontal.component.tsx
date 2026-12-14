@@ -32,7 +32,7 @@ import {
   IconButton,
 } from '@carbon/react';
 import { Checkmark, Close } from '@carbon/react/icons';
-import { CardHeader, PatientChartPagination } from '@openmrs/esm-patient-common-lib';
+import { CardHeader, ErrorState, PatientChartPagination } from '@openmrs/esm-patient-common-lib';
 import { useObs } from '../resources/useObs';
 import styles from './obs-table-horizontal.scss';
 import { useTranslation } from 'react-i18next';
@@ -76,6 +76,7 @@ const ObsTableHorizontal: React.FC<ObsTableHorizontalProps> = ({ patientUuid }) 
   const isTablet = !isDesktop(useLayoutType());
   const {
     data: { observations, concepts, encounters },
+    error,
     isValidating,
     mutate,
   } = useObs(patientUuid);
@@ -232,6 +233,10 @@ const ObsTableHorizontal: React.FC<ObsTableHorizontalProps> = ({ patientUuid }) 
   }, [config.data, obssGroupedByEncounters, conceptByUuid, temporaryEncounters, editPrivilegePerEncounterReference]);
 
   const { results, goTo, currentPage } = usePagination(tableColumns, config.maxColumns);
+
+  if (error) {
+    return <ErrorState error={error} headerTitle={config.title} />;
+  }
 
   return (
     <div className={styles.widgetContainer}>

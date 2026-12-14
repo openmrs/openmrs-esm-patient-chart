@@ -347,6 +347,22 @@ describe('ObsTableHorizontal editable mode', () => {
     expect(input).toHaveValue(182);
   });
 
+  it('shows an error instead of an editable table when a later page fails', () => {
+    mockUseObs.mockReturnValue({
+      data: { observations: [], concepts: mockConceptData, encounters: [] },
+      error: new Error('Next page failed'),
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(configSchemaHorizontal));
+
+    render(<ObsTableHorizontal patientUuid="patient-123" />);
+
+    expect(screen.getByText('Error State')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add encounter' })).not.toBeInTheDocument();
+  });
+
   it('should update existing observation when value is changed and saved', async () => {
     const user = userEvent.setup();
     const mockMutate = vi.fn().mockResolvedValue(undefined);
