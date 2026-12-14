@@ -213,6 +213,26 @@ describe('useVitalsAndBiometrics pagination', () => {
     });
   });
 
+  it('keeps the last created reading when readings in an encounter share a date across pages', async () => {
+    const earlierPulse = observation('same', 'pulse', 75, '2024-03-01', { id: 'earlier-pulse' });
+    const laterPulse = observation('same', 'pulse', 128, '2024-03-01', {
+      id: 'later-pulse',
+      interpretation: [{ coding: [{ code: 'H', display: 'High', system: 'interpretation' }], text: 'High' }],
+    });
+    observationFetcher
+      .mockResolvedValueOnce(page([earlierPulse], nextPageUrl))
+      .mockResolvedValueOnce(page([laterPulse, observation('same', 'pulse', 60, '2024-02-01', { id: 'older-pulse' })]));
+
+    const { result } = renderHook(() => useVitalsAndBiometrics('patient-uuid'), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(result.current.data[0]).toMatchObject({
+      date: '2024-03-01',
+      pulse: 128,
+      pulseRenderInterpretation: 'high',
+    });
+  });
+
   it('keeps observations without encounters separate across pages', async () => {
     const weight = observation('first', 'weight', 80, '2024-03-01', { encounter: undefined });
     const height = observation('second', 'height', 200, '2024-01-01', { encounter: undefined });

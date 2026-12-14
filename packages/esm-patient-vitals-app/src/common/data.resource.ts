@@ -259,17 +259,21 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
 
   const formattedObs: Array<PatientVitalsAndBiometrics> = useMemo(() => {
     const vitalsHashTable = new Map<string, PatientVitalsAndBiometrics>();
+    const readingDates = new Map<string, string>();
     data?.filter(Boolean).forEach((resource) => {
       const { code, encounterUuid, interpretation, recordedDate, value } = mapVitalsAndBiometrics(resource);
       const key = fieldByConcept.get(code);
       const id = encounterUuid ?? `Observation/${resource.id}`;
       const existing = vitalsHashTable.get(id);
+      const readingKey = `${id}\n${key}`;
 
-      // Pages are sorted newest first. Keep the first non-null reading and its interpretation together.
-      if (!key || value == null || existing?.[key] != null) {
+      // Pages are sorted newest first, and the server lists readings with the same date in the order they
+      // were created. Keep the newest reading, or the last one created when dates match, with its interpretation.
+      if (!key || value == null || (existing?.[key] != null && readingDates.get(readingKey) !== recordedDate)) {
         return;
       }
 
+      readingDates.set(readingKey, recordedDate);
       vitalsHashTable.set(id, {
         ...(existing ?? { id, encounterUuid, date: recordedDate }),
         [key]: value,
