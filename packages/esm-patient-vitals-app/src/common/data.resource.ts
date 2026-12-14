@@ -241,7 +241,7 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
   }, [mutate, mutateNotes]);
 
   const getVitalsMapKey = useCallback(
-    (conceptUuid: string): string => {
+    (conceptUuid: string) => {
       switch (conceptUuid) {
         case concepts.systolicBloodPressureUuid:
           return 'systolic';
@@ -264,7 +264,7 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
         case concepts.bodyMassIndexUuid:
           return 'bmi';
         default:
-          return ''; // or throw an error for unknown conceptUuid
+          return undefined;
       }
     },
     [
@@ -282,32 +282,24 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
   );
 
   const formattedObs: Array<PatientVitalsAndBiometrics> = useMemo(() => {
-    const vitalsHashTable: Map<string, Partial<PatientVitalsAndBiometrics>> = data
-      ?.filter(Boolean)
-      .map(mapVitalsAndBiometrics)
-      ?.reduce((vitalsHashTable, vitalSign) => {
-        const encounterId = vitalSign.encounterId;
-        if (vitalsHashTable.has(encounterId) && vitalsHashTable.get(encounterId)) {
-          vitalsHashTable.set(encounterId, {
-            ...vitalsHashTable.get(encounterId),
-            [getVitalsMapKey(vitalSign.code)]: vitalSign.value,
-            [getInterpretationKey(getVitalsMapKey(vitalSign.code))]: vitalSign.interpretation,
-          });
-        } else {
-          if (vitalSign.value != null) {
-            vitalsHashTable.set(encounterId, {
-              date:
-                typeof vitalSign.recordedDate === 'string'
-                  ? vitalSign.recordedDate
-                  : vitalSign.recordedDate.toDateString(),
-              [getVitalsMapKey(vitalSign.code)]: vitalSign.value,
-              [getInterpretationKey(getVitalsMapKey(vitalSign.code))]: vitalSign.interpretation,
-            });
-          }
-        }
-        return vitalsHashTable;
-      }, new Map<string, Partial<PatientVitalsAndBiometrics>>()) ??
-    new Map<string, Partial<PatientVitalsAndBiometrics>>();
+    const vitalsHashTable = new Map<string, PatientVitalsAndBiometrics>();
+    data?.filter(Boolean).forEach((resource) => {
+      const { code, encounterUuid, interpretation, recordedDate, value } = mapVitalsAndBiometrics(resource);
+      const key = getVitalsMapKey(code);
+      const id = encounterUuid ?? `Observation/${resource.id}`;
+      const existing = vitalsHashTable.get(id);
+
+      // Pages are sorted newest first. Keep the first non-null reading and its interpretation together.
+      if (!key || value == null || existing?.[key] != null) {
+        return;
+      }
+
+      vitalsHashTable.set(id, {
+        ...(existing ?? { id, encounterUuid, date: recordedDate }),
+        [key]: value,
+        [getInterpretationKey(key)]: interpretation,
+      });
+    });
 
     // Attach notes to their existing vitals encounters. Encounters that contain only
     // a note observation (no numeric vitals) are intentionally skipped so they never
@@ -324,12 +316,8 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
       }
     });
 
-    return Array.from(vitalsHashTable).map(([encounterId, vitalSigns]) => {
-      const result = {
-        id: encounterId,
-        date: vitalSigns.date,
-        ...vitalSigns,
-      };
+    return Array.from(vitalsHashTable.values()).map((vitalSigns) => {
+      const result = { ...vitalSigns };
 
       if (mode === 'both' || mode === 'biometrics') {
         // Prefer the persisted BMI obs (value + interpretation from the backend) when present.
@@ -452,7 +440,7 @@ function mapVitalsAndBiometrics(resource: FHIRObservationResource): MappedVitals
 
   return {
     code: resource?.code?.coding?.[0]?.code,
-    encounterId: extractEncounterUuid(resource.encounter),
+    encounterUuid: extractEncounterUuid(resource.encounter),
     // Use Observation.interpretation from FHIR when available (preferred).
     // Fallback to calculation for backward compatibility: existing observations may not have
     // interpretation set if they were created before interpretation was added, or if reference
@@ -500,11 +488,8 @@ export function deleteEncounter(encounterUuid: string) {
   });
 }
 
-function extractEncounterUuid(encounter: FHIRResource['resource']['encounter']): string {
-  if (!encounter || !encounter.reference) {
-    return '';
-  }
-  return encounter.reference.split('/')[1];
+function extractEncounterUuid(encounter: FHIRResource['resource']['encounter']): string | undefined {
+  return encounter?.reference?.split('/')[1] || undefined;
 }
 
 /**

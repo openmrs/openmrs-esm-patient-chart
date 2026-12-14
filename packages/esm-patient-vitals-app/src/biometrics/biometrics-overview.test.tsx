@@ -87,6 +87,21 @@ describe('Biometrics Overview', () => {
     );
   });
 
+  it('only offers encounter actions for linked readings', async () => {
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      data: [
+        { id: 'linked', encounterUuid: 'linked', date: '2024-03-01', weight: 80 },
+        { id: 'Observation/standalone', date: '2024-02-01', height: 200 },
+      ],
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<BiometricsOverview {...testProps} />);
+
+    const menus = await screen.findAllByRole('button', { name: /edit or delete vitals/i });
+    expect(menus).toHaveLength(1);
+    expect(menus[0]).toHaveAttribute('id', 'linked');
+  });
+
   it("renders a tabular overview of the patient's biometrics data when available", async () => {
     const user = userEvent.setup();
 

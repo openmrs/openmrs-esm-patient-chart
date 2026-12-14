@@ -168,13 +168,54 @@ describe('useVitalsAndBiometrics pagination', () => {
 
     await waitFor(() => expect(result.current.data).toHaveLength(2));
     expect(result.current.data).toMatchObject([
-      { id: 'newest', date: '2024-03-01', systolic: 160, diastolic: 80, bloodPressureRenderInterpretation: 'high' },
+      {
+        id: 'newest',
+        encounterUuid: 'newest',
+        date: '2024-03-01',
+        systolic: 160,
+        diastolic: 80,
+        bloodPressureRenderInterpretation: 'high',
+      },
       { id: 'older', date: '2024-02-01', pulse: 90, pulseRenderInterpretation: 'high', note: 'Older note' },
     ]);
     expect(result.current.isLoading).toBe(false);
     expect(result.current.error).toBeUndefined();
     expect(observationFetcher.mock.calls[1][0]).toBe(nextPageUrl);
     expect(observationFetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the newest reading and its interpretation when a concept repeats across pages', async () => {
+    const pulse = observation('same', 'pulse', 128, '2024-03-01', {
+      interpretation: [{ coding: [{ code: 'H', display: 'High', system: 'interpretation' }], text: 'High' }],
+    });
+    observationFetcher
+      .mockResolvedValueOnce(page([pulse], nextPageUrl))
+      .mockResolvedValueOnce(page([observation('same', 'pulse', 75, '2024-02-01', { id: 'older-pulse' })]));
+
+    const { result } = renderHook(() => useVitalsAndBiometrics('patient-uuid'), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(result.current.data[0]).toMatchObject({
+      date: '2024-03-01',
+      pulse: 128,
+      pulseRenderInterpretation: 'high',
+    });
+  });
+
+  it('keeps observations without encounters separate across pages', async () => {
+    const weight = observation('first', 'weight', 80, '2024-03-01', { encounter: undefined });
+    const height = observation('second', 'height', 200, '2024-01-01', { encounter: undefined });
+    observationFetcher.mockResolvedValueOnce(page([weight], nextPageUrl)).mockResolvedValueOnce(page([height]));
+
+    const { result } = renderHook(() => useVitalsAndBiometrics('patient-uuid', 'biometrics'), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(2));
+    expect(result.current.data).toMatchObject([
+      { date: '2024-03-01', weight: 80, bmi: null },
+      { date: '2024-01-01', height: 200, bmi: null },
+    ]);
+    expect(result.current.data[0].id).not.toBe(result.current.data[1].id);
+    expect(result.current.data.every((row) => !row.encounterUuid)).toBe(true);
   });
 
   it('calculates BMI across pages while retaining a persisted BMI and its interpretation', async () => {

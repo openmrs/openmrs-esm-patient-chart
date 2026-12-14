@@ -102,7 +102,12 @@ const PaginatedBiometrics: React.FC<PaginatedBiometricsProps> = ({
                         );
                       })}
                       <TableCell className="cds--table-column-menu" id="actions">
-                        <VitalsAndBiometricsActionMenu patient={patient} encounterUuid={row.id} />
+                        {biometricsObj?.encounterUuid && (
+                          <VitalsAndBiometricsActionMenu
+                            patient={patient}
+                            encounterUuid={biometricsObj.encounterUuid}
+                          />
+                        )}
                       </TableCell>
                     </TableRow>
                   );

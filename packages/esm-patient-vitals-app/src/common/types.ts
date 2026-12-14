@@ -21,8 +21,8 @@ export type ObservationInterpretation = 'critically_low' | 'critically_high' | '
 export type MappedVitals = {
   code: string;
   interpretation: ObservationInterpretation;
-  recordedDate: string | Date;
-  encounterId: string;
+  recordedDate: string;
+  encounterUuid?: string;
   value: number;
 };
 
@@ -96,6 +96,7 @@ export interface FHIRObservationResource {
 
 export interface PatientVitalsAndBiometrics {
   id: string;
+  encounterUuid?: string;
   date: string;
   note?: string;
   systolic?: number;

@@ -93,6 +93,9 @@ const PaginatedVitals: React.FC<PaginatedVitalsProps> = ({
 
                   const vitalsObj = displayedRows.find((obj) => obj.id === row.id);
                   const hasNote = Boolean(vitalsObj?.note);
+                  const actionMenu = vitalsObj?.encounterUuid && (
+                    <VitalsAndBiometricsActionMenu patient={patient} encounterUuid={vitalsObj.encounterUuid} />
+                  );
 
                   if (!hasAnyNotes) {
                     return (
@@ -116,7 +119,7 @@ const PaginatedVitals: React.FC<PaginatedVitalsProps> = ({
                         })}
                         {!isPrinting && (
                           <TableCell className="cds--table-column-menu" id="actions">
-                            <VitalsAndBiometricsActionMenu patient={patient} encounterUuid={row.id} />
+                            {actionMenu}
                           </TableCell>
                         )}
                       </TableRow>
@@ -149,7 +152,7 @@ const PaginatedVitals: React.FC<PaginatedVitalsProps> = ({
                         })}
                         {!isPrinting && (
                           <TableCell className="cds--table-column-menu" id="actions">
-                            <VitalsAndBiometricsActionMenu patient={patient} encounterUuid={row.id} />
+                            {actionMenu}
                           </TableCell>
                         )}
                       </TableExpandRow>
