@@ -92,15 +92,17 @@ describe('useVitalsAndBiometrics', () => {
     });
   });
 
-  it('shows vitals entries without notes when the patient has no notes', async () => {
-    // A FHIR bundle with no results has no `entry` field, which useFhirFetchAll returns as `[undefined]`.
-    mockNotes([undefined]);
+  it.each([{ notes: [] }, { notes: [undefined] }])(
+    'shows vitals without notes when the response is $notes',
+    async ({ notes }) => {
+      mockNotes(notes);
 
-    const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id, 'vitals'), { wrapper });
+      const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id, 'vitals'), { wrapper });
 
-    await waitFor(() => expect(result.current.data).toHaveLength(11));
-    expect(result.current.data.every((row) => row.note === undefined)).toBe(true);
-  });
+      await waitFor(() => expect(result.current.data).toHaveLength(11));
+      expect(result.current.data.every((row) => row.note === undefined)).toBe(true);
+    },
+  );
 
   it('does not add an entry for an encounter that only has a note', async () => {
     mockNotes([

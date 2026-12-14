@@ -240,52 +240,28 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
     };
   }, [mutate, mutateNotes]);
 
-  const getVitalsMapKey = useCallback(
-    (conceptUuid: string) => {
-      switch (conceptUuid) {
-        case concepts.systolicBloodPressureUuid:
-          return 'systolic';
-        case concepts.diastolicBloodPressureUuid:
-          return 'diastolic';
-        case concepts.pulseUuid:
-          return 'pulse';
-        case concepts.temperatureUuid:
-          return 'temperature';
-        case concepts.oxygenSaturationUuid:
-          return 'spo2';
-        case concepts.respiratoryRateUuid:
-          return 'respiratoryRate';
-        case concepts.heightUuid:
-          return 'height';
-        case concepts.weightUuid:
-          return 'weight';
-        case concepts.midUpperArmCircumferenceUuid:
-          return 'muac';
-        case concepts.bodyMassIndexUuid:
-          return 'bmi';
-        default:
-          return undefined;
-      }
-    },
-    [
-      concepts.bodyMassIndexUuid,
-      concepts.heightUuid,
-      concepts.midUpperArmCircumferenceUuid,
-      concepts.systolicBloodPressureUuid,
-      concepts.oxygenSaturationUuid,
-      concepts.diastolicBloodPressureUuid,
-      concepts.pulseUuid,
-      concepts.respiratoryRateUuid,
-      concepts.temperatureUuid,
-      concepts.weightUuid,
-    ],
-  );
+  const fieldByConcept = useMemo(() => {
+    const fields: Array<[string, keyof PatientVitalsAndBiometrics]> = [
+      [concepts.systolicBloodPressureUuid, 'systolic'],
+      [concepts.diastolicBloodPressureUuid, 'diastolic'],
+      [concepts.pulseUuid, 'pulse'],
+      [concepts.temperatureUuid, 'temperature'],
+      [concepts.oxygenSaturationUuid, 'spo2'],
+      [concepts.respiratoryRateUuid, 'respiratoryRate'],
+      [concepts.heightUuid, 'height'],
+      [concepts.weightUuid, 'weight'],
+      [concepts.midUpperArmCircumferenceUuid, 'muac'],
+      [concepts.bodyMassIndexUuid, 'bmi'],
+    ];
+    // Keep the first match if two fields share a concept UUID.
+    return new Map(fields.reverse());
+  }, [concepts]);
 
   const formattedObs: Array<PatientVitalsAndBiometrics> = useMemo(() => {
     const vitalsHashTable = new Map<string, PatientVitalsAndBiometrics>();
     data?.filter(Boolean).forEach((resource) => {
       const { code, encounterUuid, interpretation, recordedDate, value } = mapVitalsAndBiometrics(resource);
-      const key = getVitalsMapKey(code);
+      const key = fieldByConcept.get(code);
       const id = encounterUuid ?? `Observation/${resource.id}`;
       const existing = vitalsHashTable.get(id);
 
@@ -301,18 +277,12 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
       });
     });
 
-    // Attach notes to their existing vitals encounters. Encounters that contain only
-    // a note observation (no numeric vitals) are intentionally skipped so they never
-    // surface as standalone entries in the vitals list.
-    // A bundle with no results has no `entry` field, which useFhirFetchAll returns as
-    // `[undefined]`, so drop empty entries.
+    // Only attach notes to existing rows so note-only encounters stay out of the vitals list.
     notes?.filter(Boolean).forEach((resource) => {
-      const encounterId = extractEncounterUuid(resource.encounter);
-      if (encounterId && vitalsHashTable.has(encounterId)) {
-        vitalsHashTable.set(encounterId, {
-          ...vitalsHashTable.get(encounterId),
-          note: resource.valueString,
-        });
+      const encounterUuid = extractEncounterUuid(resource.encounter);
+      const row = encounterUuid && vitalsHashTable.get(encounterUuid);
+      if (row) {
+        row.note = resource.valueString;
       }
     });
 
@@ -336,15 +306,11 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
           vitalSigns.systolicRenderInterpretation,
           vitalSigns.diastolicRenderInterpretation,
         );
-        result.pulseRenderInterpretation = vitalSigns.pulseRenderInterpretation;
-        result.temperatureRenderInterpretation = vitalSigns.temperatureRenderInterpretation;
-        result.spo2RenderInterpretation = vitalSigns.spo2RenderInterpretation;
-        result.respiratoryRateRenderInterpretation = vitalSigns.respiratoryRateRenderInterpretation;
       }
 
       return result;
     });
-  }, [conceptRanges, concepts, data, getVitalsMapKey, mode, notes]);
+  }, [conceptRanges, concepts, data, fieldByConcept, mode, notes]);
 
   return {
     data: data ? formattedObs : undefined,

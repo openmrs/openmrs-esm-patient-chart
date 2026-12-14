@@ -184,6 +184,17 @@ describe('useVitalsAndBiometrics pagination', () => {
     expect(observationFetcher).toHaveBeenCalledTimes(2);
   });
 
+  it('keeps the first matching field when two fields share a concept UUID', async () => {
+    mockUseConfig.mockReturnValue({ concepts: { ...concepts, temperatureUuid: concepts.pulseUuid } });
+    observationFetcher.mockResolvedValueOnce(page([observation('visit', 'pulse', 70, '2024-03-01')]));
+
+    const { result } = renderHook(() => useVitalsAndBiometrics('patient-uuid'), { wrapper });
+
+    await waitFor(() => expect(result.current.data).toHaveLength(1));
+    expect(result.current.data[0].pulse).toBe(70);
+    expect(result.current.data[0].temperature).toBeUndefined();
+  });
+
   it('keeps the newest reading and its interpretation when a concept repeats across pages', async () => {
     const pulse = observation('same', 'pulse', 128, '2024-03-01', {
       interpretation: [{ coding: [{ code: 'H', display: 'High', system: 'interpretation' }], text: 'High' }],
