@@ -145,6 +145,20 @@ describe('VitalsHeader', () => {
     expect(getByTextWithMarkup(/these vitals are out of date/i)).toBeInTheDocument();
   });
 
+  it('does not wrap the header controls in a button', async () => {
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      data: formattedVitals,
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<VitalsHeader {...testProps} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.queryByRole('button', { name: /vitals and biometrics/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /vitals history/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^record vitals$/i })).toBeInTheDocument();
+  });
+
   it('launches the vitals form when the `record vitals` button is clicked', async () => {
     const user = userEvent.setup();
 

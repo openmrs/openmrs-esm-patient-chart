@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo } from 'react';
 import dayjs from 'dayjs';
 import duration from 'dayjs/plugin/duration';
 import isToday from 'dayjs/plugin/isToday';
@@ -45,8 +45,6 @@ const VitalsHeader: React.FC<VitalsHeaderProps> = ({
   const { data: vitals, isLoading, isValidating } = useVitalsAndBiometrics(patientUuid, 'both');
   const { conceptRanges, conceptRangeMap } = useVitalsConceptMetadata(patientUuid);
   const latestVitals = vitals?.[0];
-  const [showDetailsPanel, setShowDetailsPanel] = useState(false);
-  const toggleDetailsPanel = () => setShowDetailsPanel(!showDetailsPanel);
   const isActiveVisit = Boolean(visitContext && !visitContext.stopDatetime);
   const launchForm = useLaunchVitalsAndBiometricsForm(patientUuid);
   const showBmi = useMemo(() => shouldShowBmi(patient, config.biometrics), [patient, config.biometrics]);
@@ -129,7 +127,7 @@ const VitalsHeader: React.FC<VitalsHeaderProps> = ({
 
     return (
       <div className={styles.container}>
-        <div className={styles.vitalsHeader} role="button" tabIndex={0} onClick={toggleDetailsPanel}>
+        <div className={styles.vitalsHeader}>
           <div className={styles.headerItems}>
             <span className={styles.heading}>{t('vitalsAndBiometrics', 'Vitals and biometrics')}</span>
             <span className={styles.bodyText}>
