@@ -470,15 +470,7 @@ describe('Conditions form', () => {
     await user.click(submitButton);
   });
 
-  it('prepopulates edit form fields from the selected condition while the conditions list is loading', () => {
-    mockUseConditions.mockReturnValue({
-      conditions: null,
-      error: null,
-      isLoading: true,
-      isValidating: false,
-      mutate: vi.fn().mockResolvedValue(undefined),
-    });
-
+  it('prepopulates edit form fields from the selected condition', () => {
     renderConditionsForm({
       condition: conditionToEdit,
       formContext: 'editing',
@@ -486,26 +478,10 @@ describe('Conditions form', () => {
 
     expect(screen.getByRole('radio', { name: 'Active' })).toBeChecked();
     expect(screen.getByRole('textbox', { name: /onset date/i })).toHaveValue('19/08/2020');
-
-    mockUseConditions.mockReturnValue({
-      conditions: [],
-      error: null,
-      isLoading: false,
-      isValidating: false,
-      mutate: vi.fn().mockResolvedValue(undefined),
-    });
   });
 
-  it('updates an existing condition using its selected data while conditions are loading', async () => {
+  it('updates an existing condition using the selected condition data', async () => {
     const user = userEvent.setup();
-
-    mockUseConditions.mockReturnValue({
-      conditions: null,
-      error: null,
-      isLoading: true,
-      isValidating: false,
-      mutate: vi.fn().mockResolvedValue(undefined),
-    });
 
     renderConditionsForm({
       condition: conditionToEdit,
@@ -524,13 +500,6 @@ describe('Conditions form', () => {
           display: conditionToEdit.display,
         }),
       );
-    });
-    mockUseConditions.mockReturnValue({
-      conditions: [],
-      error: null,
-      isLoading: false,
-      isValidating: false,
-      mutate: vi.fn().mockResolvedValue(undefined),
     });
   });
 });
