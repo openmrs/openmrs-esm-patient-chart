@@ -141,3 +141,71 @@ describe('useVitalsAndBiometrics', () => {
     expect(mockUseFhirFetchAll).toHaveBeenCalledWith(null);
   });
 });
+
+describe('useVitalsAndBiometrics BMI', () => {
+  const { heightUuid, weightUuid, vitalSignsConceptSetUuid } = config.concepts;
+
+  function quantityObservation(conceptUuid: string, value: number) {
+    return {
+      resourceType: 'Observation',
+      id: `${conceptUuid}-encounter-1`,
+      code: { coding: [{ code: conceptUuid }], text: conceptUuid },
+      encounter: { reference: 'Encounter/encounter-1', type: 'Encounter' },
+      effectiveDateTime: '2026-11-01T10:00:00+00:00',
+      valueQuantity: { value },
+      referenceRange: [],
+    };
+  }
+
+  // An encounter with a height and a weight but no BMI obs, so the hook calculates the BMI.
+  function mockBiometrics(height: number, heightUnit: string, weight: number, weightUnit: string) {
+    mockNotes([]);
+    mockOpenmrsFetch.mockImplementation((url: string) => {
+      if (url.includes('conceptreferencerange')) {
+        return Promise.resolve({ data: { results: [] } } as Awaited<ReturnType<typeof openmrsFetch>>);
+      }
+      if (url.includes(`concept/${vitalSignsConceptSetUuid}`)) {
+        return Promise.resolve({
+          data: {
+            setMembers: [
+              { uuid: heightUuid, display: 'Height', units: heightUnit },
+              { uuid: weightUuid, display: 'Weight', units: weightUnit },
+            ],
+          },
+        } as Awaited<ReturnType<typeof openmrsFetch>>);
+      }
+      return Promise.resolve({
+        data: {
+          resourceType: 'Bundle',
+          total: 2,
+          link: [{ relation: 'self', url: '' }],
+          entry: [
+            { resource: quantityObservation(heightUuid, height) },
+            { resource: quantityObservation(weightUuid, weight) },
+          ],
+        },
+      } as Awaited<ReturnType<typeof openmrsFetch>>);
+    });
+  }
+
+  beforeEach(() => {
+    mockUseConfig.mockReturnValue(config);
+  });
+
+  it.each([
+    { height: 175, heightUnit: 'cm', weight: 70, weightUnit: 'kg', bmi: 22.9 },
+    { height: 1.75, heightUnit: 'm', weight: 70, weightUnit: 'kg', bmi: 22.9 },
+    { height: 69, heightUnit: 'in', weight: 154, weightUnit: 'lb', bmi: 22.7 },
+    { height: 175, heightUnit: 'cm', weight: 70000, weightUnit: 'g', bmi: 22.9 },
+  ])(
+    'calculates the BMI from a height in $heightUnit and a weight in $weightUnit',
+    async ({ height, heightUnit, weight, weightUnit, bmi }) => {
+      mockBiometrics(height, heightUnit, weight, weightUnit);
+
+      const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id, 'biometrics'), { wrapper });
+
+      await waitFor(() => expect(result.current.data?.[0]?.bmi).toBe(bmi));
+      expect(mockOpenmrsFetch).toHaveBeenCalledWith(expect.stringContaining(`concept/${vitalSignsConceptSetUuid}`));
+    },
+  );
+});
