@@ -87,7 +87,7 @@ const VitalsHeader: React.FC<VitalsHeaderProps> = ({
           </span>
         </Trans>
       );
-    } else if (vitalsOverdueDayCount >= 1 && vitalsOverdueDayCount < 7) {
+    } else if (vitalsOverdueDayCount >= 1 && vitalsOverdueDayCount <= 7) {
       overdueVitalsTagContent = (
         <Trans i18nKey="daysOldVitals" count={vitalsOverdueDayCount}>
           <span>
