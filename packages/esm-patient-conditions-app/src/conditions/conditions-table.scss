@@ -70,6 +70,30 @@
   td {
     border-bottom: none !important;
   }
+
+  &:global(.cds--data-table--zebra) {
+    :global(tbody tr[data-parent-row]:not(:hover, .cds--expandable-row--hover):nth-child(4n + 1) > td),
+    :global(tbody tr[data-child-row]:nth-child(4n + 2) > td) {
+      background-color: $ui-02;
+    }
+
+    :global(tbody tr[data-parent-row]:not(:hover, .cds--expandable-row--hover):nth-child(4n + 3) > td),
+    :global(tbody tr[data-child-row]:nth-child(4n + 4) > td) {
+      background-color: $ui-01;
+    }
+
+    :global(tbody tr[data-parent-row]:nth-child(4n + 3) > td) {
+      border-top: 1px solid $ui-03;
+    }
+
+    :global(tbody tr[data-parent-row]:hover > td),
+    :global(tbody tr[data-parent-row]:hover + tr[data-child-row] > td),
+    :global(tbody tr[data-parent-row].cds--expandable-row--hover > td),
+    :global(tbody tr[data-parent-row].cds--expandable-row--hover + tr[data-child-row] > td),
+    :global(tbody tr[data-parent-row] + tr[data-child-row]:hover > td) {
+      background-color: var(--cds-layer-hover, #e8e8e8);
+    }
+  }
 }
 
 .hiddenRow {
@@ -77,7 +101,7 @@
 }
 
 .expandedRow > td {
-  padding-left: layout.$spacing-09 !important;
+  padding-inline-start: layout.$spacing-09 !important;
 }
 
 .expandedRow > td > div {

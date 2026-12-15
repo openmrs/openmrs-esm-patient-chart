@@ -1,8 +1,17 @@
+@use '@openmrs/esm-styleguide/src/vars' as *;
+
 .layer {
   height: 100%;
 
   :global(.cds--overflow-menu) {
     min-height: unset;
+    transition: none;
+  }
+
+  :global(.cds--overflow-menu.cds--overflow-menu--open),
+  :global(.cds--overflow-menu.cds--overflow-menu--open .cds--overflow-menu__trigger),
+  :global(.cds--overflow-menu.cds--overflow-menu--open:hover) {
+    background-color: $openmrs-background-grey;
   }
 }
 
