@@ -153,10 +153,14 @@ export function getObsFromEncounter({
     return getEncounterProperty(encounter, type);
   }
 
-  if (secondaryConcept && typeof obs?.value === 'object' && obs.value?.names) {
+  if (secondaryConcept && typeof obs?.value === 'object' && obs.value !== null && 'uuid' in obs.value) {
     if (obs.value.uuid === config.otherConceptUuid) {
       const secondaryObs = findObs(encounter, secondaryConcept);
-      return secondaryObs ? secondaryObs.value : '--';
+      if (!secondaryObs) {
+        return '--';
+      }
+      // Format the secondary value like any other, so a coded or date answer shows as text
+      obs = secondaryObs;
     }
   }
 

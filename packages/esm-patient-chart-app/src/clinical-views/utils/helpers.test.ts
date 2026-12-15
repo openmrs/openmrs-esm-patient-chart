@@ -46,4 +46,30 @@ describe('getObsFromEncounter with a secondary concept', () => {
   it('returns the answer when it is not the other concept', () => {
     expect(getValue(makeEncounter(codedObs(PRIMARY_CONCEPT_UUID, 'yes-concept-uuid', 'Yes')))).toBe('Yes');
   });
+
+  it('returns the secondary value when the answer has a uuid but no names', () => {
+    const encounter = makeEncounter(
+      {
+        obsDatetime: '2024-01-01T00:00:00.000+0000',
+        concept: { uuid: PRIMARY_CONCEPT_UUID },
+        value: { uuid: OTHER_CONCEPT_UUID, name: { display: 'Other' } },
+      },
+      {
+        obsDatetime: '2024-01-01T00:00:00.000+0000',
+        concept: { uuid: SECONDARY_CONCEPT_UUID },
+        value: 'Typed in by the clinician',
+      },
+    );
+
+    expect(getValue(encounter)).toBe('Typed in by the clinician');
+  });
+
+  it('returns the display name of a coded secondary value', () => {
+    const encounter = makeEncounter(
+      codedObs(PRIMARY_CONCEPT_UUID, OTHER_CONCEPT_UUID, 'Other'),
+      codedObs(SECONDARY_CONCEPT_UUID, 'malaria-concept-uuid', 'Malaria'),
+    );
+
+    expect(getValue(encounter)).toBe('Malaria');
+  });
 });
