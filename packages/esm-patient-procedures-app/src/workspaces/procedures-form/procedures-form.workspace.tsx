@@ -81,7 +81,10 @@ const ProceduresFormWorkspace: React.FC<PatientWorkspace2DefinitionProps<Procedu
       procedureCoded: procedure?.procedureCoded?.uuid ?? '',
       procedureType: procedure?.procedureType?.uuid ?? '',
       bodySite: procedure?.bodySite?.uuid ?? '',
-      startDateTime: procedure?.startDateTime ? new Date(procedure.startDateTime) : null,
+      // The backend also returns a startDateTime for an estimated date, calculated from the estimate. Ignore it, so
+      // that validation and saving use the estimate that the form shows.
+      startDateTime:
+        procedure?.startDateTime && !procedure.estimatedStartDate ? new Date(procedure.startDateTime) : null,
       endDateTime: procedure?.endDateTime ? new Date(procedure.endDateTime) : null,
       status: procedure?.status?.uuid ?? '',
       notes: procedure?.notes ?? '',

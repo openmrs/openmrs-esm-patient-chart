@@ -157,7 +157,8 @@ const ProceduresFormComponent: React.FC<ProceduresFormComponentProps> = ({
       procedureCoded: getValues('procedureCoded'),
       procedureType: procedureType,
       bodySite: getValues('bodySite') || null,
-      startDateTime: startDateTime ? dayjs(startDateTime).format() : null,
+      // Left out for an estimated date, because the backend calculates it from estimatedStartDate
+      startDateTime: startDateTime ? dayjs(startDateTime).format() : undefined,
       endDateTime: endDateTime ? dayjs(endDateTime).format() : null,
       status: getValues('status'),
       notes: notes,
