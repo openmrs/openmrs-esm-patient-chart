@@ -3,6 +3,7 @@ export * from './cards';
 export * from './compare';
 export * from './dashboards/createDashboardLink';
 export * from './empty-state';
+export * from './encounter-datetime';
 export * from './error-state';
 export * from './extractErrorMessage';
 export * from './form-entry/form-entry';
