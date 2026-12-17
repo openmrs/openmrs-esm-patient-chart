@@ -1,6 +1,7 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { OverflowMenuItem } from '@carbon/react';
+import { isPatientDeceased } from '../utils';
 import { launchStartVisitWorkspace } from '../visit/visit-form/launch-start-visit-workspace';
 import styles from './action-button.scss';
 
@@ -11,21 +12,19 @@ interface StartVisitOverflowMenuItemProps {
 
 const StartVisitOverflowMenuItem: React.FC<StartVisitOverflowMenuItemProps> = ({ patient, closeMenu }) => {
   const { t } = useTranslation();
-  const isDeceased = Boolean(patient?.deceasedDateTime);
+  const isDeceased = isPatientDeceased(patient);
 
   const handleLaunchModal = useCallback(() => {
     launchStartVisitWorkspace({ openedFrom: 'patient-chart-start-visit' }, patient.id, patient);
   }, [patient]);
 
   return (
-    !isDeceased && (
-      <OverflowMenuItem
-        className={styles.menuitem}
-        itemText={t('addVisit', 'Add visit')}
-        onClick={handleLaunchModal}
-        closeMenu={closeMenu}
-      />
-    )
+    <OverflowMenuItem
+      className={styles.menuitem}
+      itemText={isDeceased ? t('addPastVisit', 'Add past visit') : t('addVisit', 'Add visit')}
+      onClick={handleLaunchModal}
+      closeMenu={closeMenu}
+    />
   );
 };
 

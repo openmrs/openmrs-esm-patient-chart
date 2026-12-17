@@ -23,6 +23,7 @@ const maxOf = (...values: Array<number | undefined | null>) => {
 interface VisitDateTimeSectionProps {
   control: Control<VisitFormData, any>;
   earliestStartDate?: number;
+  latestEndDate?: number;
   firstEncounterDateTime: number;
   lastEncounterDateTime: number;
 }
@@ -34,6 +35,7 @@ interface VisitDateTimeSectionProps {
 const VisitDateTimeSection: React.FC<VisitDateTimeSectionProps> = ({
   control,
   earliestStartDate,
+  latestEndDate,
   firstEncounterDateTime,
   lastEncounterDateTime,
 }) => {
@@ -79,7 +81,7 @@ const VisitDateTimeSection: React.FC<VisitDateTimeSectionProps> = ({
         timeField={{ name: 'visitStartTime', label: t('startTime', 'Start time') }}
         timeFormatField={{ name: 'visitStartTimeFormat', label: t('startTimeFormat', 'Start time format') }}
         minDate={earliestStartDate}
-        maxDate={minOf(Date.now(), firstEncounterDateTime, selectedVisitStopDateTime?.getTime())}
+        maxDate={minOf(Date.now(), latestEndDate, firstEncounterDateTime, selectedVisitStopDateTime?.getTime())}
       />
       {hasStopTime && (
         <VisitDateTimeField
@@ -87,7 +89,7 @@ const VisitDateTimeSection: React.FC<VisitDateTimeSectionProps> = ({
           timeField={{ name: 'visitStopTime', label: t('endTime', 'End time') }}
           timeFormatField={{ name: 'visitStopTimeFormat', label: t('endTimeFormat', 'End time format') }}
           minDate={maxOf(lastEncounterDateTime, selectedVisitStartDateTime?.getTime())}
-          maxDate={Date.now()}
+          maxDate={minOf(Date.now(), latestEndDate)}
         />
       )}
     </section>
