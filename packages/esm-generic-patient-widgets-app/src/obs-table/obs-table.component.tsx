@@ -75,12 +75,6 @@ const ObsTable: React.FC<ObsTableProps> = ({ patientUuid }) => {
             if (a === b) {
               return 0;
             }
-            if (a == null) {
-              return 1;
-            }
-            if (b == null) {
-              return -1;
-            }
             // Numeric cells hold a mix of numbers and toFixed strings, so
             // compare their numeric values rather than the display values.
             if (isNumeric) {
@@ -204,6 +198,13 @@ const ObsTable: React.FC<ObsTableProps> = ({ patientUuid }) => {
     }
 
     const sortedRows = tableRows.slice().sort((rowA, rowB) => {
+      // Rows without a value in the sorted column stay last, whichever the direction
+      const isMissingA = rowA[header.key] == null;
+      const isMissingB = rowB[header.key] == null;
+      if (isMissingA || isMissingB) {
+        return Number(isMissingA) - Number(isMissingB);
+      }
+
       const sortingNum = header.sortFunc(rowA, rowB);
       return sortParams.sortDirection === 'DESC' ? sortingNum : -sortingNum;
     });
