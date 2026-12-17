@@ -13,7 +13,17 @@ export type ProceduresFormProps = {
   formContext: 'creating' | 'editing';
 };
 
-const createSchema = (t: (key: string, fallback: string) => string) =>
+const getEstimatedStart = (estimatedStartDate: string, procedure?: Procedure) => {
+  // While the estimate is unchanged, use the start date that the backend calculated from it in its own time zone.
+  // Otherwise, a valid end date could be rejected when the browser is in another time zone.
+  if (procedure?.startDateTime && estimatedStartDate === procedure.estimatedStartDate) {
+    return new Date(procedure.startDateTime);
+  }
+  const [year, month] = estimatedStartDate.split('-').map(Number);
+  return new Date(year, Number.isFinite(month) ? month - 1 : 0, 1);
+};
+
+const createSchema = (t: (key: string, fallback: string) => string, procedure?: Procedure) =>
   z
     .object({
       procedureCoded: z.string().min(1, t('procedureRequired', 'A procedure is required')),
@@ -43,9 +53,7 @@ const createSchema = (t: (key: string, fallback: string) => string) =>
           return data.endDateTime >= data.startDateTime;
         }
         if (data.estimatedStartDate) {
-          const [year, month] = data.estimatedStartDate.split('-').map(Number);
-          const start = new Date(year, Number.isFinite(month) ? month - 1 : 0, 1);
-          return data.endDateTime >= start;
+          return data.endDateTime >= getEstimatedStart(data.estimatedStartDate, procedure);
         }
         return true;
       },
@@ -72,7 +80,7 @@ const ProceduresFormWorkspace: React.FC<PatientWorkspace2DefinitionProps<Procedu
   const { patient, patientUuid } = groupProps;
   const { t } = useTranslation();
   const shouldShowPatientBanner = useShowPatientBanner(groupProps);
-  const schema = useMemo(() => createSchema(t), [t]);
+  const schema = useMemo(() => createSchema(t, procedure), [t, procedure]);
 
   const methods = useForm<ProceduresFormSchema>({
     mode: 'all',

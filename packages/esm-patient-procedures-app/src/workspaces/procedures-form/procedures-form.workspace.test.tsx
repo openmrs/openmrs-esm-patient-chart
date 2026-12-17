@@ -661,6 +661,26 @@ describe('ProceduresForm', () => {
       );
     });
 
+    it('compares the end date with the start date from the backend while the estimate is unchanged', async () => {
+      const user = userEvent.setup();
+      // The tests run in UTC, where this end date is still in February
+      renderEditForm({
+        ...mockProcedureWithEstimatedStart,
+        startDateTime: '2020-03-01T00:00:00.000+0530',
+        endDateTime: '2020-03-01T00:30:00.000+0530',
+      });
+
+      await user.type(screen.getByDisplayValue('Test clinical notes'), ' updated');
+      await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateProcedure).toHaveBeenCalledWith(
+          'existing-proc-uuid',
+          expect.objectContaining({ estimatedStartDate: '2020-03', notes: 'Test clinical notes updated' }),
+        ),
+      );
+    });
+
     it('requires a start date when the estimated year is cleared', async () => {
       const user = userEvent.setup();
       renderEditForm(mockProcedureWithEstimatedStart);
