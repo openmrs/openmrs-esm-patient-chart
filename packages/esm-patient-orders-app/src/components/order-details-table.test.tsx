@@ -1,4 +1,5 @@
 import React from 'react';
+import dayjs from 'dayjs';
 import { vi, describe, it, expect, test, beforeEach, onTestFinished } from 'vitest';
 import { screen, render, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -725,6 +726,85 @@ describe('OrderDetailsTable', () => {
       {},
       expect.objectContaining({ visitContext: mockOrders[1].encounter.visit }),
     );
+  });
+
+  describe('sorting', () => {
+    const mockOrdersToSort = (orders: Array<Partial<Order>>) =>
+      mockUsePatientOrders.mockReturnValue({
+        data: orders.map((order) => ({
+          ...mockOrders[1],
+          uuid: order.orderNumber,
+          ...order,
+        })) as unknown as Array<Order>,
+        error: undefined,
+        isLoading: false,
+        isValidating: false,
+        mutate: vi.fn(),
+      });
+
+    const getOrderNumbers = () => screen.getAllByRole('cell', { name: /^ORD-\d+$/ }).map((cell) => cell.textContent);
+
+    it('sorts the date column by date instead of by the displayed text', async () => {
+      mockOrdersToSort([
+        { orderNumber: 'ORD-4', dateActivated: '2024-12-03T09:00:00.000+0000' },
+        { orderNumber: 'ORD-3', dateActivated: '2024-11-22T09:00:00.000+0000' },
+        { orderNumber: 'ORD-2', dateActivated: '2024-10-15T09:00:00.000+0000' },
+        { orderNumber: 'ORD-1', dateActivated: '2023-12-30T09:00:00.000+0000' },
+      ]);
+
+      renderOrderDetailsTable();
+      const dateHeader = await screen.findByRole('button', { name: /date of order/i });
+
+      await user.click(dateHeader);
+      expect(screen.getByRole('columnheader', { name: /date of order/i })).toHaveAttribute('aria-sort', 'ascending');
+      expect(getOrderNumbers()).toEqual(['ORD-1', 'ORD-2', 'ORD-3', 'ORD-4']);
+
+      await user.click(dateHeader);
+      expect(screen.getByRole('columnheader', { name: /date of order/i })).toHaveAttribute('aria-sort', 'descending');
+      expect(getOrderNumbers()).toEqual(['ORD-4', 'ORD-3', 'ORD-2', 'ORD-1']);
+    });
+
+    it("sorts today's orders by time", async () => {
+      mockOrdersToSort([
+        { orderNumber: 'ORD-3', dateActivated: dayjs().hour(14).minute(15).toISOString() },
+        { orderNumber: 'ORD-2', dateActivated: dayjs().hour(10).minute(30).toISOString() },
+        { orderNumber: 'ORD-1', dateActivated: dayjs().hour(8).minute(45).toISOString() },
+      ]);
+
+      renderOrderDetailsTable();
+
+      await user.click(await screen.findByRole('button', { name: /date of order/i }));
+      expect(getOrderNumbers()).toEqual(['ORD-1', 'ORD-2', 'ORD-3']);
+    });
+
+    it('sorts order numbers by their number, then restores the original order', async () => {
+      mockOrdersToSort([{ orderNumber: 'ORD-1000' }, { orderNumber: 'ORD-999' }, { orderNumber: 'ORD-1001' }]);
+
+      renderOrderDetailsTable();
+      const orderNumberHeader = await screen.findByRole('button', { name: /order number/i });
+
+      await user.click(orderNumberHeader);
+      expect(getOrderNumbers()).toEqual(['ORD-999', 'ORD-1000', 'ORD-1001']);
+
+      await user.click(orderNumberHeader);
+      expect(getOrderNumbers()).toEqual(['ORD-1001', 'ORD-1000', 'ORD-999']);
+
+      await user.click(orderNumberHeader);
+      expect(getOrderNumbers()).toEqual(['ORD-1000', 'ORD-999', 'ORD-1001']);
+    });
+
+    it('sorts the orders on every page, not just the visible one', async () => {
+      const numbers = Array.from({ length: 12 }, (_, index) => `ORD-${12 - index}`);
+      mockOrdersToSort(numbers.map((orderNumber) => ({ orderNumber })));
+
+      renderOrderDetailsTable();
+
+      await user.click(await screen.findByRole('button', { name: /order number/i }));
+      expect(getOrderNumbers()).toEqual(numbers.slice().reverse().slice(0, 10));
+
+      await user.click(screen.getByRole('button', { name: /next page/i }));
+      expect(getOrderNumbers()).toEqual(['ORD-11', 'ORD-12']);
+    });
   });
 });
 
