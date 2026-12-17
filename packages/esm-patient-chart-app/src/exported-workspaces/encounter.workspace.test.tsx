@@ -135,6 +135,20 @@ describe('EncounterWorkspace', () => {
     expect(getSlotState().workspaceType).toBe('vitals');
   });
 
+  it('passes the workspace type from the window props to the slot when the workspace has no meta type', () => {
+    renderEncounterWorkspace({ workspaceType: 'visit-note' });
+
+    expect(getSlotState().workspaceType).toBe('visit-note');
+  });
+
+  it('prefers the workspace meta type over the window props type', () => {
+    mockUseWorkspace2Context.mockReturnValue(mockWorkspaceContext({ type: 'vitals' }));
+
+    renderEncounterWorkspace({ workspaceType: 'visit-note' });
+
+    expect(getSlotState().workspaceType).toBe('vitals');
+  });
+
   it('keeps the window props it hands to the hosted workspaces referentially stable across renders', () => {
     const { rerender } = renderEncounterWorkspace({ encounter });
     const firstWindowProps = getSlotState().windowProps;

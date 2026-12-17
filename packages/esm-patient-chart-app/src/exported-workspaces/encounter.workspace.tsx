@@ -21,6 +21,11 @@ interface WindowProps extends PatientWorkspaceWindowProps {
   encounter?: Encounter;
   /** The type of the encounter to create. Ignored when editing, since the encounter carries its own type */
   encounterType?: EncounterWorkspaceSlotState['encounterType'];
+  /**
+   * Explicitly selects the kind of encounter workspace to show, such as `vitals` or `visit-note`. Lets an app
+   * launch a kind without knowing the encounter type of another app. Overridden by the workspace's `meta.type`.
+   */
+  workspaceType?: string;
   onEncounterSaved?: (encounter?: Encounter) => void;
   additionalProps?: Record<string, unknown>;
 }
@@ -43,11 +48,12 @@ const EncounterWorkspace: React.FC<Workspace2DefinitionProps<{}, WindowProps, Pa
     visitContext,
     encounter,
     encounterType: windowEncounterType,
+    workspaceType: windowWorkspaceType,
     onEncounterSaved,
     additionalProps,
   }: Partial<WindowProps> = windowProps ?? {};
   const { workspaceMeta } = useWorkspace2Context();
-  const workspaceType = workspaceMeta?.type as string | undefined;
+  const workspaceType = (workspaceMeta?.type as string | undefined) ?? windowWorkspaceType;
 
   const [exportedWorkspaceWindowInfo, setExportedWorkspaceWindowInfo] = useState<ExportedWorkspaceWindowInfo>(null);
 
