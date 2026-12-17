@@ -87,6 +87,20 @@ describe('PrintResultsModal', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
   });
 
+  it('enables printing again when a failed test loads on retry', async () => {
+    const failingOrder = makeOrder('order-3', 'ORD-FAIL', 'Urea');
+
+    const { rerender } = render(<PrintResultsModal orders={[orders[0], failingOrder]} closeModal={vi.fn()} />);
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeDisabled());
+
+    rerender(
+      <PrintResultsModal orders={[orders[0], { ...failingOrder, orderNumber: 'ORD-3' }]} closeModal={vi.fn()} />,
+    );
+
+    await waitFor(() => expect(screen.getByRole('button', { name: /print/i })).toBeEnabled());
+  });
+
   it.each([
     ['M', 'Male'],
     ['F', 'Female'],
