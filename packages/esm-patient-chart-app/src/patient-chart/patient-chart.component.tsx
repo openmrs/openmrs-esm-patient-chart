@@ -8,7 +8,7 @@ import ChartReview from '../patient-chart/chart-review/chart-review.component';
 import SideMenuPanel from '../side-nav/side-menu.component';
 import { type LayoutMode } from './chart-review/dashboard-view.component';
 import styles from './patient-chart.scss';
-import { usePatientChartPatientAndVisit } from './patient-chart.resources';
+import { usePatientChartPatientAndVisit } from './patient-chart.resource';
 
 const PatientChart: React.FC = () => {
   const { patientUuid, view: encodedView } = useParams();
