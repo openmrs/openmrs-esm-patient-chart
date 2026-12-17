@@ -13,6 +13,15 @@ const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
 const mockOpenmrsFetch = openmrsFetch as Mock;
 
+function mockEnrollment(display: string, dateEnrolled: string, dateCompleted: string | null = null) {
+  return { uuid: display, display, program: { uuid: `${display}-program` }, dateEnrolled, dateCompleted, states: [] };
+}
+
+function getProgramNames() {
+  const [, ...rows] = screen.getAllByRole('row');
+  return rows.map((row) => within(row).getAllByRole('cell')[0].textContent);
+}
+
 describe('ProgramsDetailedSummary', () => {
   it('renders an empty state view when the patient is not enrolled into any programs', async () => {
     mockOpenmrsFetch.mockReturnValueOnce({ data: { results: [] } });
@@ -114,5 +123,37 @@ describe('ProgramsDetailedSummary', () => {
     await waitForLoadingToFinish();
 
     expect(screen.getByRole('columnheader', { name: /program status/i })).toBeInTheDocument();
+  });
+
+  it('sorts the programs by date rather than by the text of the date', async () => {
+    const user = userEvent.setup();
+
+    mockOpenmrsFetch.mockReturnValueOnce({
+      data: {
+        results: [
+          mockEnrollment('HIV', '2024-09-03T09:00:00.000+0000'),
+          mockEnrollment('TB', '2023-12-20T09:00:00.000+0000', '2024-02-01T00:00:00.000+0000'),
+          mockEnrollment('NCD', '2022-04-28T09:00:00.000+0000', '2023-11-02T00:00:00.000+0000'),
+          mockEnrollment('MCH', '2021-06-05T09:00:00.000+0000'),
+        ],
+      },
+    });
+
+    renderWithSwr(<ProgramsDetailedSummary patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+
+    const dateEnrolledButton = screen.getByRole('button', { name: /date enrolled/i });
+
+    await user.click(dateEnrolledButton);
+    expect(screen.getByRole('columnheader', { name: /date enrolled/i })).toHaveAttribute('aria-sort', 'ascending');
+    expect(getProgramNames()).toEqual(['MCH', 'NCD', 'TB', 'HIV']);
+
+    await user.click(dateEnrolledButton);
+    expect(getProgramNames()).toEqual(['HIV', 'TB', 'NCD', 'MCH']);
+
+    // Active programs first, then the completed ones by completion date
+    await user.click(screen.getByRole('button', { name: /^status/i }));
+    expect(getProgramNames()).toEqual(['HIV', 'MCH', 'NCD', 'TB']);
   });
 });

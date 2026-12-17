@@ -15,7 +15,15 @@ import {
   TableHeader,
   TableRow,
 } from '@carbon/react';
-import { CardHeader, EmptyState, ErrorState, PatientChartPagination } from '@openmrs/esm-patient-common-lib';
+import {
+  CardHeader,
+  EmptyState,
+  ErrorState,
+  noopSortRow,
+  PatientChartPagination,
+  type SortableTableHeader,
+  useTableSorting,
+} from '@openmrs/esm-patient-common-lib';
 import {
   AddIcon,
   type ConfigObject,
@@ -27,8 +35,8 @@ import {
   usePagination,
   isDesktop as desktopLayout,
 } from '@openmrs/esm-framework';
-import { type ConfigurableProgram } from '../types';
-import { findLastState, usePrograms } from './programs.resource';
+import { type ConfigurableProgram, type PatientProgram } from '../types';
+import { findLastState, programSortValues, usePrograms } from './programs.resource';
 import { ProgramsActionMenu } from './programs-action-menu.component';
 import styles from './programs-overview.scss';
 
@@ -52,7 +60,49 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
   const { activeEnrollments, availablePrograms, eligiblePrograms, enrollments, error, isLoading, isValidating } =
     usePrograms(patientUuid);
 
-  const { results: paginatedEnrollments, goTo, currentPage } = usePagination(enrollments ?? [], programsCount);
+  const tableHeaders: Array<SortableTableHeader<PatientProgram>> = useMemo(
+    () => [
+      {
+        key: 'display',
+        header: t('activePrograms', 'Active programs'),
+        sortValues: programSortValues.display,
+      },
+      {
+        key: 'location',
+        header: t('location', 'Location'),
+        sortValues: programSortValues.location,
+      },
+      {
+        key: 'dateEnrolled',
+        header: t('dateEnrolled', 'Date enrolled'),
+        sortValues: programSortValues.dateEnrolled,
+      },
+      {
+        key: 'status',
+        header: t('status', 'Status'),
+        sortValues: programSortValues.status,
+      },
+      {
+        key: 'state',
+        header: t('state', 'State'),
+        sortValues: programSortValues.state,
+      },
+      {
+        key: 'actions',
+        header: t('actions', 'Actions'),
+        isSortable: false,
+      },
+    ],
+    [t],
+  );
+
+  const { handleSortHeaderClick, sortedRows: sortedEnrollments } = useTableSorting({
+    rows: enrollments,
+    headers: tableHeaders,
+    isTableShown: !isLoading && !error && enrollments?.length > 0,
+  });
+
+  const { results: paginatedEnrollments, goTo, currentPage } = usePagination(sortedEnrollments ?? [], programsCount);
 
   const enrollmentsByUuid = useMemo(
     () => new Map(paginatedEnrollments?.map((enrollment) => [enrollment.uuid, enrollment]) ?? []),
@@ -60,33 +110,6 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
   );
 
   const launchProgramsForm = useCallback(() => launchWorkspace2('programs-form-workspace'), []);
-
-  const tableHeaders = [
-    {
-      key: 'display',
-      header: t('activePrograms', 'Active programs'),
-    },
-    {
-      key: 'location',
-      header: t('location', 'Location'),
-    },
-    {
-      key: 'dateEnrolled',
-      header: t('dateEnrolled', 'Date enrolled'),
-    },
-    {
-      key: 'status',
-      header: t('status', 'Status'),
-    },
-    {
-      key: 'state',
-      header: t('state', 'State'),
-    },
-    {
-      key: 'actions',
-      header: t('actions', 'Actions'),
-    },
-  ];
 
   const tableRows = useMemo(() => {
     return paginatedEnrollments?.map((enrollment: ConfigurableProgram) => {
@@ -138,7 +161,14 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
             title={t('fullyEnrolled', 'Enrolled in all programs')}
           />
         )}
-        <DataTable rows={tableRows} headers={tableHeaders} isSortable size={isTablet ? 'lg' : 'sm'} useZebraStyles>
+        <DataTable
+          rows={tableRows}
+          headers={tableHeaders}
+          isSortable
+          size={isTablet ? 'lg' : 'sm'}
+          sortRow={noopSortRow}
+          useZebraStyles
+        >
           {({ rows, headers, getHeaderProps, getRowProps, getTableProps }) => (
             <TableContainer>
               <Table aria-label={t('programsOverview', 'Programs overview')} {...getTableProps()}>
@@ -149,6 +179,7 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
                         className={classNames(styles.productiveHeading01, styles.text02)}
                         {...getHeaderProps({
                           header,
+                          onClick: handleSortHeaderClick,
                         })}
                       >
                         {header.header}

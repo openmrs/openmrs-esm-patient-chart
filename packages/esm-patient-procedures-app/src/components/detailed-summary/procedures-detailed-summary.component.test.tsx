@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, describe, it, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   type FetchResponse,
@@ -26,6 +26,14 @@ mockUseConfig.mockReturnValue({
   ...getDefaultsFromConfigSchema(configSchema),
   detailedViewPageSize: 20,
 });
+
+function getProcedureNames() {
+  // Each procedure has a row with an expand button, followed by the expanded row
+  return screen
+    .getAllByRole('row')
+    .filter((row) => within(row).queryByRole('button', { name: /expand current row/i }))
+    .map((row) => within(row).getAllByRole('cell')[1].textContent);
+}
 
 describe('ProceduresDetailedSummary', () => {
   it('renders an empty state view if procedures data is unavailable', async () => {
@@ -115,5 +123,33 @@ describe('ProceduresDetailedSummary', () => {
 
     await user.click(addButton);
     expect(mockLaunchWorkspace2).toHaveBeenCalledWith('procedures-form-workspace', { formContext: 'creating' });
+  });
+
+  it('sorts the procedures by end date and keeps those without one last', async () => {
+    const user = userEvent.setup();
+    const [procedure] = mockProceduresResponse.results;
+    const results = [
+      { ...procedure, uuid: '1', display: 'Ongoing', endDateTime: null },
+      { ...procedure, uuid: '2', display: 'Sept 2024', endDateTime: '2024-09-03T10:00:00.000+0000' },
+      { ...procedure, uuid: '3', display: 'Dec 2023', endDateTime: '2023-12-21T10:00:00.000+0000' },
+      { ...procedure, uuid: '4', display: 'Apr 2022', endDateTime: '2022-04-28T10:00:00.000+0000' },
+    ];
+    mockOpenmrsFetch.mockResolvedValueOnce({ data: { ...mockProceduresResponse, results } } as FetchResponse);
+
+    renderWithSwr(<ProceduresDetailedSummary patient={mockPatient} />);
+
+    await waitForLoadingToFinish();
+
+    const endDateButton = screen.getByRole('button', { name: 'End date' });
+
+    await user.click(endDateButton);
+    expect(screen.getByRole('columnheader', { name: /end date/i })).toHaveAttribute('aria-sort', 'ascending');
+    expect(getProcedureNames()).toEqual(['Apr 2022', 'Dec 2023', 'Sept 2024', 'Ongoing']);
+
+    await user.click(endDateButton);
+    expect(getProcedureNames()).toEqual(['Sept 2024', 'Dec 2023', 'Apr 2022', 'Ongoing']);
+
+    await user.click(endDateButton);
+    expect(getProcedureNames()).toEqual(['Ongoing', 'Sept 2024', 'Dec 2023', 'Apr 2022']);
   });
 });
