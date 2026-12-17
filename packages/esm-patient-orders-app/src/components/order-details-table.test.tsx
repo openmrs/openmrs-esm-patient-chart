@@ -805,11 +805,30 @@ describe('OrderDetailsTable', () => {
       await user.click(screen.getByRole('button', { name: /next page/i }));
       expect(getOrderNumbers()).toEqual(['ORD-11', 'ORD-12']);
     });
+
+    it('clears the sort together with the sort arrow when there are no orders to show', async () => {
+      const orders = [{ orderNumber: 'ORD-2' }, { orderNumber: 'ORD-1' }, { orderNumber: 'ORD-3' }];
+      mockOrdersToSort(orders);
+
+      const { rerender } = renderOrderDetailsTable();
+
+      await user.click(await screen.findByRole('button', { name: /order number/i }));
+      expect(getOrderNumbers()).toEqual(['ORD-1', 'ORD-2', 'ORD-3']);
+
+      mockOrdersToSort([]);
+      rerender(<OrderDetailsTable patientUuid={mockPatient.id} patient={mockPatient} title="Patient Orders" />);
+      expect(screen.queryByRole('table')).not.toBeInTheDocument();
+
+      mockOrdersToSort(orders);
+      rerender(<OrderDetailsTable patientUuid={mockPatient.id} patient={mockPatient} title="Patient Orders" />);
+      expect(screen.getByRole('columnheader', { name: /order number/i })).toHaveAttribute('aria-sort', 'none');
+      expect(getOrderNumbers()).toEqual(['ORD-2', 'ORD-1', 'ORD-3']);
+    });
   });
 });
 
 function renderOrderDetailsTable() {
-  render(
+  return render(
     <OrderDetailsTable
       patientUuid={mockPatient.id}
       patient={mockPatient}

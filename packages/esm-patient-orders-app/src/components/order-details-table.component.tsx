@@ -199,7 +199,8 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
   } = usePatientOrders(patientUuid, 'ACTIVE', selectedOrderTypeUuid, selectedFromDate, selectedToDate);
 
   const displayedOrders = useMemo(() => allOrders ?? [], [allOrders]);
-  const { handleSortHeaderClick, sortedOrders } = useOrdersSorting(displayedOrders);
+  const isTableShown = !isLoading && !error && displayedOrders.length > 0;
+  const { handleSortHeaderClick, sortedOrders } = useOrdersSorting(displayedOrders, isTableShown);
 
   const launchOrderBasketForNewItem = useCallback(
     () => _launchOrderBasket(null, { encounterUuid: '' }),

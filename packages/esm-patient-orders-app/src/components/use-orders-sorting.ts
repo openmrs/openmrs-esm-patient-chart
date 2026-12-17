@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { type DataTableSortState } from '@carbon/react';
 import { parseDate } from '@openmrs/esm-framework';
 import { type Order } from '@openmrs/esm-patient-common-lib';
@@ -10,6 +10,8 @@ const sortValues: Record<string, (order: Order) => number | string> = {
   orderType: (order) => order.orderType?.display ?? '',
   order: (order) => order.display ?? '',
 };
+
+const unsorted: { key: string; sortDirection: DataTableSortState } = { key: '', sortDirection: 'NONE' };
 
 function compareSortValues(a: number | string, b: number | string) {
   if (typeof a === 'number' && typeof b === 'number') {
@@ -32,12 +34,18 @@ export const noopSortRow = () => 0;
  * The sort state is read from the header's click handler, which Carbon calls exactly
  * once per click with the state it is transitioning to. Carbon's `sortRow` is not used
  * for this because it is skipped when a header returns to `NONE`.
+ *
+ * @param isTableShown Whether the table is rendered, rather than a loading, empty or error state.
  */
-export function useOrdersSorting(orders: Array<Order>) {
-  const [sortParams, setSortParams] = useState<{ key: string; sortDirection: DataTableSortState }>({
-    key: '',
-    sortDirection: 'NONE',
-  });
+export function useOrdersSorting(orders: Array<Order>, isTableShown: boolean) {
+  const [sortParams, setSortParams] = useState(unsorted);
+
+  // Carbon keeps the sort arrow in the table's own state, so it's gone once the table is unmounted
+  useEffect(() => {
+    if (!isTableShown) {
+      setSortParams(unsorted);
+    }
+  }, [isTableShown]);
 
   const handleSortHeaderClick = useCallback(
     (
