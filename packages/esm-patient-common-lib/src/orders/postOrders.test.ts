@@ -150,6 +150,31 @@ describe('postOrdersOnNewEncounter', () => {
     expectOrdersActivatedAtOrAfterEncounter(body);
   });
 
+  it('records the orderer as the encounter provider when given an encounter role', async () => {
+    seedBasket([{ action: 'NEW' }]);
+
+    await postOrdersOnNewEncounter(
+      patientUuid,
+      encounterType,
+      openVisit,
+      locationUuid,
+      ordererUuid,
+      undefined,
+      'encounter-role-uuid',
+    );
+    const body = vi.mocked(openmrsFetch).mock.calls[0][1].body as EncounterPost;
+
+    expect(body.encounterProviders).toEqual([{ provider: ordererUuid, encounterRole: 'encounter-role-uuid' }]);
+  });
+
+  it('creates the encounter without a provider when no encounter role is given', async () => {
+    seedBasket([{ action: 'NEW' }]);
+
+    const body = await postAndCaptureEncounter(openVisit);
+
+    expect(body).not.toHaveProperty('encounterProviders');
+  });
+
   it('throws with the offending value when an order carries an invalid dateActivated', async () => {
     seedBasket([{ action: 'NEW', dateActivated: 'not-a-date' }]);
 
