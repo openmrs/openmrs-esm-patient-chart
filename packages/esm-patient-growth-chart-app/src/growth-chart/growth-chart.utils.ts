@@ -18,9 +18,9 @@ export const getPatientSeries = (weights: Array<Observation>, birthDate: dayjs.D
         return null;
       }
 
-      // The chart axis is in kilograms. Skip quantities whose units cannot be normalized.
+      // Preserve the existing kilogram assumption when no unit is supplied.
       const unit = observation.unit?.trim().toLowerCase();
-      const valueInKg = unit === 'kg' ? observation.value : unit === 'g' ? observation.value / 1000 : null;
+      const valueInKg = !unit || unit === 'kg' ? observation.value : unit === 'g' ? observation.value / 1000 : null;
       if (valueInKg == null || !Number.isFinite(valueInKg)) {
         return null;
       }

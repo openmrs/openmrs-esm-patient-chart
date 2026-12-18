@@ -71,7 +71,7 @@ describe('growth-chart.utils', () => {
       expect(result).toHaveLength(0);
     });
 
-    it('converts grams to kilograms and skips unsupported or missing units', () => {
+    it('converts grams, preserves missing units and skips unsupported units', () => {
       const weights: Observation[] = [
         { id: '1', effectiveDateTime: '2023-02-01', value: 3500, unit: 'g' },
         { id: '2', effectiveDateTime: '2023-03-01', value: 8, unit: 'lb' },
@@ -80,8 +80,7 @@ describe('growth-chart.utils', () => {
 
       const result = getPatientSeries(weights, birthDate, patientWeightLabel);
 
-      expect(result).toHaveLength(1);
-      expect(result[0].value).toBe(3.5);
+      expect(result.map((point) => point.value)).toEqual([3.5, 9]);
     });
 
     it('should sort observations by age', () => {
