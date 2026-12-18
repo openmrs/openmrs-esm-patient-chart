@@ -7,6 +7,7 @@ import {
   ArrowRightIcon,
   ResponsiveWrapper,
   ShoppingCartArrowDownIcon,
+  useConfig,
   useDebounce,
   useLayoutType,
   useSession,
@@ -14,6 +15,7 @@ import {
   type Workspace2DefinitionProps,
 } from '@openmrs/esm-framework';
 import { useOrderBasket, type TestOrderBasketItem } from '@openmrs/esm-patient-common-lib';
+import { type ConfigObject } from '../../config-schema';
 import { prepTestOrderPostData } from '../api';
 import { createEmptyLabOrder } from './test-order';
 import { useTestTypes, type TestType } from './useTestTypes';
@@ -216,6 +218,7 @@ const TestTypeSearchResultItem: React.FC<TestTypeSearchResultItemProps> = ({
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
   const session = useSession();
+  const { labTestsWithOrderReasons } = useConfig<ConfigObject>();
   const { orders, setOrders } = useOrderBasket<TestOrderBasketItem>(patient, orderTypeUuid, prepTestOrderPostData);
 
   const testTypeAlreadyInBasket = useMemo(
@@ -232,10 +235,13 @@ const TestTypeSearchResultItem: React.FC<TestTypeSearchResultItemProps> = ({
 
   const addToBasket = useCallback(() => {
     const labOrder = createLabOrder(testType);
-    labOrder.isOrderIncomplete = true;
+    // A new order already has a priority, so the form only has to be opened when an order reason is required
+    labOrder.isOrderIncomplete = Boolean(
+      labTestsWithOrderReasons?.some((c) => c.labTestUuid === testType.conceptUuid && c.required),
+    );
     setOrders([...orders, labOrder]);
     closeWorkspace({ discardUnsavedChanges: true });
-  }, [orders, setOrders, createLabOrder, testType, closeWorkspace]);
+  }, [orders, setOrders, createLabOrder, testType, closeWorkspace, labTestsWithOrderReasons]);
 
   const removeFromBasket = useCallback(() => {
     setOrders(orders.filter((order) => order.testType.conceptUuid !== testType.conceptUuid));
