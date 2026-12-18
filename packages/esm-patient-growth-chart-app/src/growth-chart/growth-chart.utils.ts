@@ -18,6 +18,13 @@ export const getPatientSeries = (weights: Array<Observation>, birthDate: dayjs.D
         return null;
       }
 
+      // The chart axis is in kilograms. Skip quantities whose units cannot be normalized.
+      const unit = observation.unit?.trim().toLowerCase();
+      const valueInKg = unit === 'kg' ? observation.value : unit === 'g' ? observation.value / 1000 : null;
+      if (valueInKg == null || !Number.isFinite(valueInKg)) {
+        return null;
+      }
+
       const observationDate = dayjs(observation.effectiveDateTime);
       if (!observationDate.isValid()) {
         return null;
@@ -31,7 +38,7 @@ export const getPatientSeries = (weights: Array<Observation>, birthDate: dayjs.D
       return {
         group: patientWeightLabel,
         age: ageInMonths,
-        value: observation.value,
+        value: valueInKg,
       };
     })
     .filter((item): item is ChartDatum => item !== null)

@@ -71,6 +71,19 @@ describe('growth-chart.utils', () => {
       expect(result).toHaveLength(0);
     });
 
+    it('converts grams to kilograms and skips unsupported or missing units', () => {
+      const weights: Observation[] = [
+        { id: '1', effectiveDateTime: '2023-02-01', value: 3500, unit: 'g' },
+        { id: '2', effectiveDateTime: '2023-03-01', value: 8, unit: 'lb' },
+        { id: '3', effectiveDateTime: '2023-04-01', value: 9 },
+      ];
+
+      const result = getPatientSeries(weights, birthDate, patientWeightLabel);
+
+      expect(result).toHaveLength(1);
+      expect(result[0].value).toBe(3.5);
+    });
+
     it('should sort observations by age', () => {
       const weights: Observation[] = [
         {
