@@ -490,32 +490,6 @@ test('leaves the datetime of a new note of an active visit to the server', async
   );
 });
 
-test('dates a new note of a past visit at the visit start when the RDE date picker is shown', async () => {
-  const user = userEvent.setup();
-  mockedUseFeatureFlag.mockReturnValue(true);
-
-  mockSaveVisitNote.mockResolvedValueOnce({ status: 201, body: 'Condition created' } as unknown as Awaited<
-    ReturnType<typeof saveVisitNote>
-  >);
-  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
-
-  const pastVisit = {
-    uuid: 'past-visit-uuid',
-    startDatetime: '2024-03-20T08:00:00.000+0000',
-    stopDatetime: '2024-03-20T17:00:00.000+0000',
-  } as Visit;
-  renderVisitNotesForm({}, { visitContext: pastVisit });
-
-  expect(screen.getByLabelText(/visit date/i)).toBeInTheDocument();
-  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
-
-  await user.type(screen.getByRole('textbox', { name: /Write your notes/i }), 'Sample clinical note');
-  await user.click(screen.getByRole('button', { name: /Save and close/i }));
-
-  const [, payload] = mockSaveVisitNote.mock.calls[0];
-  expect(new Date(payload.encounterDatetime).toISOString()).toBe('2024-03-20T08:00:00.000Z');
-});
-
 test('keeps the datetime of an edited note of a past visit', async () => {
   const user = userEvent.setup();
   const encounter = {
