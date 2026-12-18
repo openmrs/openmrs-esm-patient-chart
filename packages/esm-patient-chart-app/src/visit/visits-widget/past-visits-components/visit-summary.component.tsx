@@ -148,6 +148,7 @@ const VisitSummary: React.FC<VisitSummaryProps> = ({ visit, patientUuid, onEditE
         <TabPanels>
           <TabPanel>
             <VisitTimeline
+              key={visit.uuid}
               visit={visit}
               patientUuid={patientUuid}
               onEditEncounter={onEditEncounter}

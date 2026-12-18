@@ -153,6 +153,8 @@
   "selectLocation": "Select a location",
   "selectProgramType": "Select program type",
   "selectVisitType": "Please select a visit type",
+  "showFewerEncounters": "Show fewer encounters",
+  "showMoreEncounters": "Show more encounters",
   "startDate": "Start date",
   "startingVisit": "Starting visit",
   "startNewVisit": "Start new visit",

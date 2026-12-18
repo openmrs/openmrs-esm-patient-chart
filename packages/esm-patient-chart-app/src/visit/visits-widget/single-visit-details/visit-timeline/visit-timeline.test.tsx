@@ -271,14 +271,15 @@ describe('VisitTimeline', () => {
     expect(screen.queryByText(/recorded via poc consent form/i)).not.toBeInTheDocument();
   });
 
-  it('renders every encounter of a visit that fits on a single page, with the pager disabled', () => {
+  it('renders every encounter of a short visit, with no show more button', () => {
     renderVisitTimeline(buildEncounters(10));
 
     expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(10);
-    expect(screen.getByRole('button', { name: /next page/i })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: /show more encounters/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /show fewer encounters/i })).not.toBeInTheDocument();
   });
 
-  it('paginates a long visit, ten encounters to a page', async () => {
+  it('extends a long visit by ten encounters each time the user clicks show more', async () => {
     const user = userEvent.setup();
     renderVisitTimeline(buildEncounters(25));
 
@@ -286,26 +287,39 @@ describe('VisitTimeline', () => {
     expect(screen.getByText('Encounter 0')).toBeInTheDocument();
     expect(screen.queryByText('Encounter 10')).not.toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /next page/i }));
+    await user.click(screen.getByRole('button', { name: /show more encounters/i }));
 
-    expect(screen.queryByText('Encounter 0')).not.toBeInTheDocument();
-    expect(screen.getByText('Encounter 10')).toBeInTheDocument();
+    // The earlier encounters stay, and the next ten follow them
+    expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(20);
+    expect(screen.getByText('Encounter 0')).toBeInTheDocument();
     expect(screen.getByText('Encounter 19')).toBeInTheDocument();
 
-    await user.click(screen.getByRole('button', { name: /next page/i }));
+    await user.click(screen.getByRole('button', { name: /show more encounters/i }));
 
-    // The last page holds the remaining five encounters
-    expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(5);
+    expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(25);
     expect(screen.getByText('Encounter 24')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /show more encounters/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /show fewer encounters/i }));
+
+    // Show fewer goes back to the first ten encounters
+    expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(10);
+    expect(screen.queryByText('Encounter 10')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /show fewer encounters/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /show more encounters/i })).toBeInTheDocument();
   });
 
-  it('takes the number of encounters shown per page from the visitTimelinePageSize config', () => {
+  it('takes the number of encounters shown at first, and added on each click, from the visitTimelinePageSize config', async () => {
+    const user = userEvent.setup();
     mockUseConfig.mockReturnValue({ ...getDefaultsFromConfigSchema(esmPatientChartSchema), visitTimelinePageSize: 5 });
 
     renderVisitTimeline(buildEncounters(25));
 
     expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(5);
-    expect(screen.getByText(/5 \/ 25 items/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /show more encounters/i }));
+
+    expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(10);
   });
 
   // The config validator only logs, so these values still reach the component
@@ -314,7 +328,7 @@ describe('VisitTimeline', () => {
     [-5, 1],
     [2.5, 2],
     ['not-a-number', defaultVisitTimelinePageSize],
-  ])('renders a page of encounters when visitTimelinePageSize is %s', (visitTimelinePageSize, expectedPageSize) => {
+  ])('renders a batch of encounters when visitTimelinePageSize is %s', (visitTimelinePageSize, expectedPageSize) => {
     mockUseConfig.mockReturnValue({
       ...getDefaultsFromConfigSchema(esmPatientChartSchema),
       visitTimelinePageSize: visitTimelinePageSize as number,
@@ -323,6 +337,6 @@ describe('VisitTimeline', () => {
     renderVisitTimeline(buildEncounters(25));
 
     expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(expectedPageSize);
-    expect(screen.getByText(new RegExp(`${expectedPageSize} / 25 items`, 'i'))).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /show more encounters/i })).toBeInTheDocument();
   });
 });
