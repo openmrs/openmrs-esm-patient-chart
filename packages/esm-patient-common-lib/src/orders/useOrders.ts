@@ -18,6 +18,34 @@ export const drugCustomRepresentation =
 export const orderCustomRepresentation =
   'custom:(uuid,display,orderNumber,accessionNumber,patient,concept,action,careSetting,previousOrder,dateActivated,scheduledDate,dateStopped,autoExpireDate,encounter:(uuid,display,visit),orderer:ref,orderReason,orderReasonNonCoded,orderType,urgency,instructions,commentToFulfiller,fulfillerStatus)';
 
+/**
+ * The server rounds `activatedOnOrAfterDate` and `activatedOnOrBeforeDate` out to whole days in its own
+ * time zone, so when the bounds are datetimes its answer can hold orders activated just outside them.
+ * Returns whether the order was activated within the bounds. Date-only bounds are left to the server.
+ */
+export function isActivatedWithin(order: Pick<Order, 'dateActivated'>, startDate?: string, endDate?: string) {
+  const start = parseDateTime(startDate);
+  const end = parseDateTime(endDate);
+  const activated = parseDateTime(order.dateActivated);
+  if (start === null || end === null || activated === null) {
+    return true;
+  }
+  return activated >= start && activated <= end;
+}
+
+function parseDateTime(value?: string) {
+  if (!value?.includes('T')) {
+    return null;
+  }
+  // OpenMRS writes offsets as "+0200", which not every Date parser accepts; "+02:00" is always accepted
+  const time = new Date(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2')).getTime();
+  return Number.isNaN(time) ? null : time;
+}
+
+/**
+ * @param startDate With `endDate`, limits the orders to those activated in that period. Either a date
+ *   (`YYYY-MM-DD`, a day of the server's time zone) or a datetime with its UTC offset.
+ */
 export function usePatientOrders(
   patientUuid: string,
   status?: Status,
@@ -29,7 +57,7 @@ export function usePatientOrders(
   const activeStatusParams = status === 'ACTIVE' ? '&excludeCanceledAndExpired=true' : '';
   const baseOrdersUrl =
     startDate && endDate
-      ? `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&activatedOnOrAfterDate=${startDate}&activatedOnOrBeforeDate=${endDate}&excludeDiscontinueOrders=true${activeStatusParams}`
+      ? `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&activatedOnOrAfterDate=${encodeURIComponent(startDate)}&activatedOnOrBeforeDate=${encodeURIComponent(endDate)}&excludeDiscontinueOrders=true${activeStatusParams}`
       : `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&status=${status}&excludeDiscontinueOrders=true`;
   const ordersUrl = orderType ? `${baseOrdersUrl}&orderTypes=${orderType}` : baseOrdersUrl;
 
@@ -51,11 +79,11 @@ export function usePatientOrders(
   const orders = useMemo(
     () =>
       data?.data?.results
-        ? [...data.data.results]?.sort(
-            (a, b) => new Date(b.dateActivated).getTime() - new Date(a.dateActivated).getTime(),
-          )
+        ? data.data.results
+            .filter((order) => isActivatedWithin(order, startDate, endDate))
+            .sort((a, b) => new Date(b.dateActivated).getTime() - new Date(a.dateActivated).getTime())
         : null,
-    [data],
+    [data, startDate, endDate],
   );
 
   return {

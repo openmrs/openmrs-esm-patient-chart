@@ -69,6 +69,9 @@ import MedicationRecord from './medication-record.component';
 import PrintComponent from '../print/print.component';
 import styles from './order-details-table.scss';
 
+// The OpenMRS REST datetime format, for example 2026-11-18T00:00:00.000+0200
+const apiDateTimeFormat = 'YYYY-MM-DDTHH:mm:ss.SSSZZ';
+
 interface OrderDetailsProps {
   patientUuid: string;
   patient: fhir.Patient;
@@ -140,8 +143,16 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
   const [dateRange, setDateRange] = useState<[Date | null, Date | null]>([new Date(), new Date()]);
   // Derived API filter dates (ISO strings)
   const [startDate, endDate] = dateRange;
-  const selectedFromDate = useMemo(() => (startDate ? dayjs(startDate).format('YYYY-MM-DD') : null), [startDate]);
-  const selectedToDate = useMemo(() => (endDate ? dayjs(endDate).format('YYYY-MM-DD') : null), [endDate]);
+  // The first and last instants of the chosen local days, with their UTC offset. A date-only string is
+  // read as a day of the server's time zone, which can leave out orders placed close to local midnight.
+  const selectedFromDate = useMemo(
+    () => (startDate ? dayjs(startDate).startOf('day').format(apiDateTimeFormat) : null),
+    [startDate],
+  );
+  const selectedToDate = useMemo(
+    () => (endDate ? dayjs(endDate).endOf('day').format(apiDateTimeFormat) : null),
+    [endDate],
+  );
 
   const selectedOrderType = orderTypes?.find((x) => x.uuid === selectedOrderTypeUuid);
 

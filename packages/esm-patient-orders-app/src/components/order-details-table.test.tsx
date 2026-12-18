@@ -390,6 +390,25 @@ describe('OrderDetailsTable', () => {
     expect(screen.getByDisplayValue(/\d{2}\/\d{2}\/\d{4}–\d{2}\/\d{2}\/\d{4}/)).toBeInTheDocument();
   });
 
+  it("asks for the orders of today's local day, from its first to its last instant with the UTC offset", async () => {
+    renderOrderDetailsTable();
+
+    await screen.findByRole('table');
+
+    const [, , , startDate, endDate] = mockUsePatientOrders.mock.calls.at(-1);
+    const apiDateTime = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}[+-]\d{4}$/;
+    expect(startDate).toMatch(apiDateTime);
+    expect(endDate).toMatch(apiDateTime);
+
+    const toDate = (value: string) => new Date(value.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+    const startOfToday = new Date();
+    startOfToday.setHours(0, 0, 0, 0);
+    const endOfToday = new Date();
+    endOfToday.setHours(23, 59, 59, 999);
+    expect(toDate(startDate).getTime()).toBe(startOfToday.getTime());
+    expect(toDate(endDate).getTime()).toBe(endOfToday.getTime());
+  });
+
   it('renders priority tags for each urgency level', async () => {
     const ordersWithPriorities = [
       { ...mockOrders[0], uuid: 'routine-order', orderNumber: 'ORD-R', urgency: 'ROUTINE' },
