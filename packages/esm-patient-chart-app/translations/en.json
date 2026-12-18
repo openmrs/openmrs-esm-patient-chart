@@ -54,6 +54,8 @@
   "enable": "Enable",
   "encounter": "Encounter",
   "encounterDeleted": "Encounter deleted",
+  "encounterNotSupported": "This type of encounter is not supported",
+  "encounterNotSupportedContactAdmin": "No form is available to display this encounter. Please contact your system administrator.",
   "encountersForThisVisit": "encounters for this visit",
   "encounterSuccessfullyDeleted": "The encounter has been deleted successfully",
   "encounterTableActionsMenu": "Encounter table actions menu",

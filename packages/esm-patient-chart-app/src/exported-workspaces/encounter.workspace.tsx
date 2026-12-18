@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { InlineNotification } from '@carbon/react';
 import {
   type Encounter,
   ExtensionSlot,
@@ -112,8 +113,23 @@ const EncounterWorkspace: React.FC<Workspace2DefinitionProps<{}, WindowProps, Pa
           <VisitContextHeader visitContext={visitContext} mode={isEditing ? 'edit' : 'create'} />
         </div>
         <div className={styles.content}>
-          {/* TODO(O3-6087): show a message when no extension renders content for this encounter. */}
-          <ExtensionSlot name={encounterWorkspaceSlotName} state={slotState} />
+          <ExtensionSlot
+            name={encounterWorkspaceSlotName}
+            state={slotState}
+            fallback={
+              <InlineNotification
+                className={styles.unsupportedNotification}
+                kind="warning"
+                lowContrast
+                hideCloseButton
+                title={t('encounterNotSupported', 'This type of encounter is not supported')}
+                subtitle={t(
+                  'encounterNotSupportedContactAdmin',
+                  'No form is available to display this encounter. Please contact your system administrator.',
+                )}
+              />
+            }
+          />
         </div>
       </div>
     </Workspace2>

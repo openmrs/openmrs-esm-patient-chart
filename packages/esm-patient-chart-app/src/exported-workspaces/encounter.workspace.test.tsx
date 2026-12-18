@@ -61,6 +61,14 @@ describe('EncounterWorkspace', () => {
     );
   });
 
+  it('provides a fallback message for encounters that no app supports', () => {
+    renderEncounterWorkspace({ encounter });
+
+    // The ExtensionSlot mock always renders its fallback, as it models a slot without extensions
+    expect(screen.getByText('This type of encounter is not supported')).toBeInTheDocument();
+    expect(screen.getByText(/contact your system administrator/i)).toBeInTheDocument();
+  });
+
   it('hands the patient and the visit of its window props to the hosted workspaces as window props', () => {
     renderEncounterWorkspace({ encounter });
 
