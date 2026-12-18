@@ -41,6 +41,7 @@ import {
   calculateBodyMassIndex,
   extractNumbers,
   getMuacColorCode,
+  isDecimalNotAllowed,
   isValueWithinReferenceRange,
 } from './vitals-biometrics-form.utils';
 import {
@@ -89,7 +90,7 @@ const VitalsAndBiometricsForm: React.FC<
   const useMuacColorStatus = config.vitals.useMuacColors;
 
   const session = useSession();
-  const { conceptUnits, isLoading: isLoadingConceptUnits } = useConceptUnits();
+  const { conceptAllowDecimal, conceptUnits, isLoading: isLoadingConceptUnits } = useConceptUnits();
   const { conceptRanges, conceptRangeMap } = useVitalsConceptMetadata(patientUuid);
   const {
     getRefinedInitialValues,
@@ -98,6 +99,7 @@ const VitalsAndBiometricsForm: React.FC<
     vitalsAndBiometrics: initialFieldValuesMap,
   } = useEncounterVitalsAndBiometrics(formContext === 'editing' ? editEncounterUuid : null);
   const [hasInvalidVitals, setHasInvalidVitals] = useState(false);
+  const [fieldsWithDisallowedDecimals, setFieldsWithDisallowedDecimals] = useState<Array<string>>([]);
   const [muacColorCode, setMuacColorCode] = useState('');
   const [showErrorNotification, setShowErrorNotification] = useState(false);
   const [showErrorMessage, setShowErrorMessage] = useState(false);
@@ -179,6 +181,28 @@ const VitalsAndBiometricsForm: React.FC<
     }
   }
 
+  // The server rejects the whole encounter when a concept that only takes whole numbers gets a decimal,
+  // so catch it here, where the field can be named.
+  const decimalNotAllowed = useCallback(
+    (key: string, value: unknown) => isDecimalNotAllowed(conceptAllowDecimal, config.concepts[`${key}Uuid`], value),
+    [conceptAllowDecimal, config.concepts],
+  );
+
+  const fieldLabels: Record<string, string> = useMemo(
+    () => ({
+      temperature: t('temperature', 'Temperature'),
+      systolicBloodPressure: t('bloodPressure', 'Blood pressure'),
+      diastolicBloodPressure: t('bloodPressure', 'Blood pressure'),
+      pulse: t('heartRate', 'Heart rate'),
+      respiratoryRate: t('respirationRate', 'Respiration rate'),
+      oxygenSaturation: t('spo2', 'SpO2'),
+      weight: t('weight', 'Weight'),
+      height: t('height', 'Height'),
+      midUpperArmCircumference: t('muac', 'MUAC'),
+    }),
+    [t],
+  );
+
   const concepts = useMemo(
     () => ({
       midUpperArmCircumferenceRange: conceptRangeMap.get(config.concepts.midUpperArmCircumferenceUuid),
@@ -199,6 +223,14 @@ const VitalsAndBiometricsForm: React.FC<
       const formData = data;
       setShowErrorMessage(true);
       setShowErrorNotification(false);
+
+      const fieldsWithDecimals = Object.entries(formData)
+        .filter(([key, value]) => decimalNotAllowed(key, value))
+        .map(([key]) => key);
+      setFieldsWithDisallowedDecimals(fieldsWithDecimals);
+      if (fieldsWithDecimals.length > 0) {
+        return;
+      }
 
       const computedBodyMassIndex = data?.computedBodyMassIndex;
       if (data?.computedBodyMassIndex) {
@@ -284,6 +316,7 @@ const VitalsAndBiometricsForm: React.FC<
       closeWorkspace,
       config.concepts,
       config.vitals.encounterTypeUuid,
+      decimalNotAllowed,
       dirtyFields,
       editEncounterUuid,
       conceptRanges,
@@ -363,6 +396,7 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={decimalNotAllowed('temperature', temperature)}
                   fieldProperties={[
                     {
                       id: 'temperature',
@@ -393,6 +427,10 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={
+                    decimalNotAllowed('systolicBloodPressure', systolicBloodPressure) ||
+                    decimalNotAllowed('diastolicBloodPressure', diastolicBloodPressure)
+                  }
                   fieldProperties={[
                     {
                       name: t('systolic', 'systolic'),
@@ -442,6 +480,7 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={decimalNotAllowed('pulse', pulse)}
                   fieldProperties={[
                     {
                       name: t('pulse', 'Pulse'),
@@ -469,6 +508,7 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={decimalNotAllowed('respiratoryRate', respiratoryRate)}
                   fieldProperties={[
                     {
                       name: t('respirationRate', 'Respiration rate'),
@@ -503,6 +543,7 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={decimalNotAllowed('oxygenSaturation', oxygenSaturation)}
                   fieldProperties={[
                     {
                       name: t('oxygenSaturation', 'Oxygen saturation'),
@@ -562,6 +603,7 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={decimalNotAllowed('weight', weight)}
                   fieldProperties={[
                     {
                       name: t('weight', 'Weight'),
@@ -589,6 +631,7 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={decimalNotAllowed('height', height)}
                   fieldProperties={[
                     {
                       name: t('height', 'Height'),
@@ -633,6 +676,7 @@ const VitalsAndBiometricsForm: React.FC<
               <Column>
                 <VitalsAndBiometricsInput
                   control={control}
+                  decimalNotAllowed={decimalNotAllowed('midUpperArmCircumference', midUpperArmCircumference)}
                   fieldProperties={[
                     {
                       name: t('muac', 'MUAC'),
@@ -669,6 +713,21 @@ const VitalsAndBiometricsForm: React.FC<
               title={t('error', 'Error')}
               subtitle={t('pleaseFillField', 'Please fill at least one field') + '.'}
               onClose={() => setShowErrorNotification(false)}
+            />
+          </Column>
+        )}
+
+        {fieldsWithDisallowedDecimals.length > 0 && (
+          <Column className={styles.errorContainer}>
+            <InlineNotification
+              className={styles.errorNotification}
+              lowContrast={false}
+              onClose={() => setFieldsWithDisallowedDecimals([])}
+              title={t('vitalsAndBiometricsSaveError', 'Error saving Vitals and Biometrics')}
+              subtitle={t('decimalsNotAllowed', 'These fields only take whole numbers: {{fields}}', {
+                fields: [...new Set(fieldsWithDisallowedDecimals.map((key) => fieldLabels[key] ?? key))].join(', '),
+                interpolation: { escapeValue: false },
+              })}
             />
           </Column>
         )}

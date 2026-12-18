@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getMuacColorCode } from './vitals-biometrics-form.utils';
+import { getMuacColorCode, isDecimalNotAllowed } from './vitals-biometrics-form.utils';
 
 describe('getMuacColorCode', () => {
   it.each([
@@ -29,5 +29,28 @@ describe('getMuacColorCode', () => {
       result = color;
     });
     expect(result).toBe(expectedColor);
+  });
+});
+
+describe('isDecimalNotAllowed', () => {
+  const allowDecimal = new Map([
+    ['pulse-uuid', false],
+    ['temperature-uuid', true],
+  ]);
+
+  it('flags a decimal for a concept that only takes whole numbers', () => {
+    expect(isDecimalNotAllowed(allowDecimal, 'pulse-uuid', 72.5)).toBe(true);
+  });
+
+  it('accepts whole numbers, decimals where the concept allows them, and unknown concepts', () => {
+    expect(isDecimalNotAllowed(allowDecimal, 'pulse-uuid', 72)).toBe(false);
+    expect(isDecimalNotAllowed(allowDecimal, 'temperature-uuid', 37.5)).toBe(false);
+    expect(isDecimalNotAllowed(allowDecimal, 'unknown-uuid', 37.5)).toBe(false);
+    expect(isDecimalNotAllowed(undefined, 'pulse-uuid', 72.5)).toBe(false);
+  });
+
+  it('ignores empty and non-numeric values', () => {
+    expect(isDecimalNotAllowed(allowDecimal, 'pulse-uuid', undefined)).toBe(false);
+    expect(isDecimalNotAllowed(allowDecimal, 'pulse-uuid', 'a note')).toBe(false);
   });
 });

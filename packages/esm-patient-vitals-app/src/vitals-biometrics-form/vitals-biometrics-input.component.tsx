@@ -27,6 +27,8 @@ type FieldTypes = 'number' | 'textarea';
 
 interface VitalsAndBiometricsInputProps {
   control: Control<VitalsBiometricsFormData>;
+  /** The value has a fractional part but its concept only takes whole numbers. */
+  decimalNotAllowed?: boolean;
   fieldStyles?: React.CSSProperties;
   fieldWidth?: string;
   fieldProperties: Array<{
@@ -52,6 +54,7 @@ interface VitalsAndBiometricsInputProps {
 
 const VitalsAndBiometricsInput: React.FC<VitalsAndBiometricsInputProps> = ({
   control,
+  decimalNotAllowed = false,
   fieldProperties,
   fieldStyles,
   fieldWidth,
@@ -87,7 +90,7 @@ const VitalsAndBiometricsInput: React.FC<VitalsAndBiometricsInputProps> = ({
   }
 
   const isInvalidInput = !isValueWithinReferenceRange || invalid;
-  const showInvalidInputError = Boolean(showErrorMessage && isInvalidInput);
+  const showInvalidInputError = Boolean(showErrorMessage && isInvalidInput) || decimalNotAllowed;
   const errorMessageClass = showInvalidInputError ? styles.invalidInput : '';
 
   const containerClasses = classNames(styles.container, {
@@ -205,10 +208,12 @@ const VitalsAndBiometricsInput: React.FC<VitalsAndBiometricsInputProps> = ({
 
       {showInvalidInputError && (
         <FormLabel className={styles.invalidInputError}>
-          {t('validationInputError', `Value must be between {{min}} and {{max}}`, {
-            min: fieldProperties[0].min,
-            max: fieldProperties[0].max,
-          })}
+          {decimalNotAllowed
+            ? t('wholeNumberRequired', 'Enter a whole number')
+            : t('validationInputError', `Value must be between {{min}} and {{max}}`, {
+                min: fieldProperties[0].min,
+                max: fieldProperties[0].max,
+              })}
         </FormLabel>
       )}
     </>
