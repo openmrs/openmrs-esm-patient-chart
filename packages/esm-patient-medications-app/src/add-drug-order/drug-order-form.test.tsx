@@ -1025,6 +1025,76 @@ describe('DrugOrderForm - required field validation', () => {
       await waitFor(() => expect(screen.queryByText('Duration is required')).not.toBeInTheDocument());
     });
   });
+
+  describe('units of a duration and of a quantity to dispense', () => {
+    beforeEach(() => {
+      mockUseRequireOutpatientQuantity.mockReturnValue({
+        requireOutpatientQuantity: false,
+        error: null,
+        isLoading: false,
+      });
+    });
+
+    it('does not save a duration that has no duration unit', async () => {
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      renderDrugOrderForm(createNewOrderBasketItem({ ...completeMedicationOrderFields, durationUnit: null }), onSave);
+
+      fireEvent.submit(screen.getByRole('form', { name: /add drug order/i }));
+
+      expect(await screen.findByText('Duration unit is required')).toBeInTheDocument();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('does not save a quantity that has no quantity unit, even while other fields are invalid', async () => {
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      renderDrugOrderForm(
+        createNewOrderBasketItem({ ...completeMedicationOrderFields, quantityUnits: null, frequency: null }),
+        onSave,
+      );
+
+      fireEvent.submit(screen.getByRole('form', { name: /add drug order/i }));
+
+      expect(await screen.findByText('Quantity unit is required')).toBeInTheDocument();
+      expect(screen.getByText('Frequency is required')).toBeInTheDocument();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it('asks for the duration unit as soon as a duration is entered without one', async () => {
+      const user = userEvent.setup();
+      renderDrugOrderForm(
+        createNewOrderBasketItem({ ...completeMedicationOrderFields, duration: null, durationUnit: null }),
+      );
+      expect(screen.queryByText('Duration unit is required')).not.toBeInTheDocument();
+
+      await user.type(screen.getByLabelText('Duration'), '5');
+
+      expect(await screen.findByText('Duration unit is required')).toBeInTheDocument();
+
+      await user.clear(screen.getByLabelText('Duration'));
+
+      await waitFor(() => expect(screen.queryByText('Duration unit is required')).not.toBeInTheDocument());
+    });
+
+    it('saves a free-text dosage that has neither a duration nor a quantity', async () => {
+      const onSave = vi.fn().mockResolvedValue(undefined);
+      renderDrugOrderForm(
+        createNewOrderBasketItem({
+          ...completeMedicationOrderFields,
+          duration: null,
+          durationUnit: null,
+          pillsDispensed: null,
+          quantityUnits: null,
+          isFreeTextDosage: true,
+          freeTextDosage: 'Take one tablet twice daily',
+        }),
+        onSave,
+      );
+
+      fireEvent.submit(screen.getByRole('form', { name: /add drug order/i }));
+
+      await waitFor(() => expect(onSave).toHaveBeenCalledTimes(1));
+    });
+  });
 });
 
 describe('DrugOrderForm - patient header', () => {
