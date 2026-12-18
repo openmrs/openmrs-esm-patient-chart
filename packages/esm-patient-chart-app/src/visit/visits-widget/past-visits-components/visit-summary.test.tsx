@@ -229,6 +229,40 @@ describe('VisitSummary encounter editing', () => {
   });
 });
 
+describe('VisitSummary timeline', () => {
+  const mockVisitWithEncounters = visitOverviewDetailMockDataNotEmpty.data.results[0];
+  const [mockAdmissionEncounter] = mockVisitWithEncounters.encounters;
+
+  beforeEach(() => {
+    mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(esmPatientChartSchema));
+  });
+
+  function buildVisit(visitUuid: string, encounterCount: number) {
+    return {
+      ...mockVisitWithEncounters,
+      uuid: visitUuid,
+      encounters: Array.from({ length: encounterCount }, (_, index) => ({
+        ...mockAdmissionEncounter,
+        uuid: `${visitUuid}-encounter-${index}`,
+        encounterDatetime: new Date(Date.UTC(2024, 0, 1) - index * 24 * 60 * 60 * 1000).toISOString(),
+        diagnoses: [],
+      })),
+    };
+  }
+
+  it('goes back to the first batch of encounters when the visit changes', async () => {
+    const user = userEvent.setup();
+    const { rerender } = renderWithSwr(<VisitSummary patientUuid={mockPatient.id} visit={buildVisit('visit-1', 25)} />);
+
+    await user.click(screen.getByRole('button', { name: /show more encounters/i }));
+    expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(20);
+
+    rerender(<VisitSummary patientUuid={mockPatient.id} visit={buildVisit('visit-2', 25)} />);
+
+    expect(screen.getAllByRole('button', { name: /expand encounter/i })).toHaveLength(10);
+  });
+});
+
 describe('VisitSummary encounter deletion', () => {
   const mockVisitWithEncounters = visitOverviewDetailMockDataNotEmpty.data.results[0];
   const [mockAdmissionEncounter, mockVisitNoteEncounter] = mockVisitWithEncounters.encounters;
