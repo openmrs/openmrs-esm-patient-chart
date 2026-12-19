@@ -50,6 +50,10 @@
   flex: 1;
 }
 
+.numericObsCell {
+  padding: 0 !important;
+}
+
 .editButton {
   opacity: 0;
   transition: opacity 0.2s ease-in-out;

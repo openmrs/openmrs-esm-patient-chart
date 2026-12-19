@@ -14,6 +14,8 @@ import {
   userHasAccess,
   type Privilege,
   getCoreTranslation,
+  NumericObservation,
+  type OBSERVATION_INTERPRETATION,
 } from '@openmrs/esm-framework';
 import {
   Button,
@@ -60,7 +62,19 @@ interface CellData {
   obsUuid: string;
   dataType: string;
   display?: string;
+  interpretation?: OBSERVATION_INTERPRETATION;
 }
+
+// HL7 v3 ObservationInterpretation codes, as set by the FHIR module for numeric obs with reference ranges
+const interpretationByCode: Record<string, OBSERVATION_INTERPRETATION> = {
+  N: 'NORMAL',
+  H: 'HIGH',
+  HH: 'CRITICALLY_HIGH',
+  '>': 'OFF_SCALE_HIGH',
+  L: 'LOW',
+  LL: 'CRITICALLY_LOW',
+  '<': 'OFF_SCALE_LOW',
+};
 
 /**
  * This component displays a table of observations, where each column represents an encounter.
@@ -209,6 +223,7 @@ const ObsTableHorizontal: React.FC<ObsTableHorizontalProps> = ({ patientUuid }) 
               value: value,
               obsUuid: obs.id,
               dataType: 'Numeric',
+              interpretation: interpretationByCode[obs.interpretation?.[0]?.coding?.[0]?.code],
             };
 
             break;
@@ -551,10 +566,23 @@ const Cell: React.FC<{
     <TableCell
       key={cellKey}
       onClick={() => isTablet && editable && handleEditClick()}
-      className={classNames(editable ? styles.editableCell : undefined)}
+      className={classNames(editable ? styles.editableCell : undefined, {
+        [styles.numericObsCell]: cellData?.dataType === 'Numeric' && cellData.value != null,
+      })}
     >
       <div className={styles.cellContent}>
-        <div className={styles.cellValue}>{cellData?.display ?? cellData?.value ?? '--'}</div>
+        {cellData?.dataType === 'Numeric' && cellData.value != null ? (
+          <div className={styles.cellValue}>
+            <NumericObservation
+              value={cellData.value}
+              interpretation={cellData.interpretation}
+              variant="cell"
+              patientUuid={patientUuid}
+            />
+          </div>
+        ) : (
+          <div className={styles.cellValue}>{cellData?.display ?? cellData?.value ?? '--'}</div>
+        )}
         {editable && (
           <IconButton
             kind="ghost"
