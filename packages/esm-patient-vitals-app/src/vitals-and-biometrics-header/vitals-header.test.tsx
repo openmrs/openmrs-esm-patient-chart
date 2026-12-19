@@ -179,6 +179,23 @@ describe('VitalsHeader', () => {
     expect(getByTextWithMarkup(/These vitals are 5 days old/i)).toBeInTheDocument();
   });
 
+  it.each([
+    [7, /These vitals are 7 days old/i],
+    [8, /These vitals are over one week old/i],
+    [14, /These vitals are over one week old/i],
+    [15, /These vitals are out of date/i],
+  ])('displays correct overdue tag for vitals %i days old', async (daysAgo, expectedTag) => {
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      data: [{ ...formattedVitals[0], date: dayjs().subtract(daysAgo, 'days').toISOString() }],
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<VitalsHeader {...testProps} />);
+
+    await waitForLoadingToFinish();
+
+    expect(getByTextWithMarkup(expectedTag)).toBeInTheDocument();
+  });
+
   it('does not flag normal values that lie within the provided reference ranges', async () => {
     const normalVitals = [
       {
