@@ -27,11 +27,15 @@ export function usePatientOrders(
 ) {
   const { mutate } = useSWRConfig();
   const activeStatusParams = status === 'ACTIVE' ? '&excludeCanceledAndExpired=true' : '';
-  const baseOrdersUrl =
-    startDate && endDate
-      ? `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&activatedOnOrAfterDate=${startDate}&activatedOnOrBeforeDate=${endDate}&excludeDiscontinueOrders=true${activeStatusParams}`
-      : `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&status=${status}&excludeDiscontinueOrders=true`;
-  const ordersUrl = orderType ? `${baseOrdersUrl}&orderTypes=${orderType}` : baseOrdersUrl;
+  const hasDateRange = Boolean(startDate && endDate);
+  const baseOrdersUrl = hasDateRange
+    ? `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&activatedOnOrAfterDate=${startDate}&activatedOnOrBeforeDate=${endDate}&excludeDiscontinueOrders=true${activeStatusParams}`
+    : `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&status=${status}&excludeDiscontinueOrders=true`;
+  // The two searches take the order type under different names. The date-range search is served by
+  // OrderSearchHandler2_3, which reads `orderTypes`. The status search is not a search handler
+  // parameter, so OrderResource1_10#doSearch serves it, and that reads `orderType` only.
+  const orderTypeParam = hasDateRange ? 'orderTypes' : 'orderType';
+  const ordersUrl = orderType ? `${baseOrdersUrl}&${orderTypeParam}=${orderType}` : baseOrdersUrl;
 
   const { data, error, isLoading, isValidating } = useSWR<FetchResponse<PatientOrderFetchResponse>, Error>(
     patientUuid ? ordersUrl : null,
