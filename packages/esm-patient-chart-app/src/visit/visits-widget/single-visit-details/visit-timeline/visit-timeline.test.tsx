@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { type ComponentProps } from 'react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -67,11 +67,18 @@ function buildEncounters(count: number): Array<Encounter> {
 
 function renderVisitTimeline(
   encounters: Array<Encounter> = mockEncountersAlice,
-  onEditEncounter?: (encounter: Encounter, isVisitNote: boolean) => void,
+  onEncounterSaved?: ComponentProps<typeof VisitTimeline>['onEncounterSaved'],
+  encounterWorkspaceName?: ComponentProps<typeof VisitTimeline>['encounterWorkspaceName'],
 ) {
   const visit = { ...mockVisit, encounters } as Visit;
   return renderWithSwr(
-    <VisitTimeline visit={visit} patientUuid={mockPatientAlice.uuid} onEditEncounter={onEditEncounter} />,
+    <VisitTimeline
+      visit={visit}
+      patientUuid={mockPatientAlice.uuid}
+      patient={mockFhirPatient}
+      onEncounterSaved={onEncounterSaved}
+      encounterWorkspaceName={encounterWorkspaceName}
+    />,
   );
 }
 
@@ -175,29 +182,36 @@ describe('VisitTimeline', () => {
     expect(menuItems[1]).toHaveTextContent(/delete this encounter/i);
   });
 
-  it('calls onEditEncounter instead of launching a workspace when the prop is provided', async () => {
-    const onEditEncounter = vi.fn();
-
-    renderVisitTimeline([admissionEncounter], onEditEncounter);
-    await clickEditEncounter();
-
-    expect(onEditEncounter).toHaveBeenCalledTimes(1);
-    expect(onEditEncounter).toHaveBeenCalledWith(expect.objectContaining(admissionEncounter), false);
-    expect(mockLaunchWorkspace).not.toHaveBeenCalled();
-  });
-
-  it('launches the form entry workspace when no onEditEncounter prop is provided', async () => {
-    renderVisitTimeline([admissionEncounter]);
+  it('launches the encounter workspace when editing an encounter', async () => {
+    const onEncounterSaved = vi.fn();
+    renderVisitTimeline([admissionEncounter], onEncounterSaved);
     await clickEditEncounter();
 
     expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1);
     expect(mockLaunchWorkspace).toHaveBeenCalledWith(
-      'patient-form-entry-workspace',
-      {
-        form: admissionEncounter.form,
-        encounterUuid: admissionEncounter.uuid,
-      },
-      expect.objectContaining({ patientUuid: mockPatientAlice.uuid }),
+      'encounter-workspace',
+      {},
+      expect.objectContaining({
+        patient: mockFhirPatient,
+        encounter: expect.objectContaining({ uuid: admissionEncounter.uuid }),
+        visitContext: expect.objectContaining({ uuid: mockVisit.uuid }),
+        onEncounterSaved,
+      }),
+    );
+  });
+
+  it('launches the provided workspace when editing an encounter', async () => {
+    renderVisitTimeline([admissionEncounter], undefined, 'service-queues-patient-encounter-workspace');
+    await clickEditEncounter();
+
+    expect(mockLaunchWorkspace).toHaveBeenCalledTimes(1);
+    expect(mockLaunchWorkspace).toHaveBeenCalledWith(
+      'service-queues-patient-encounter-workspace',
+      {},
+      expect.objectContaining({
+        patient: mockFhirPatient,
+        encounter: expect.objectContaining({ uuid: admissionEncounter.uuid }),
+      }),
     );
   });
 

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef } from 'react';
 import {
+  type Encounter,
+  type ExportedWorkspaceWindowInfo,
   launchWorkspace2,
   navigate,
   showModal,
@@ -146,6 +148,40 @@ export function getPatientChartWindowProps(patientUuid?: string): PatientWorkspa
     visitContext: state?.activeVisit ?? null,
   };
 }
+
+/**
+ * Name of the extension slot rendered by the encounter workspace. Each app contributes an extension
+ * to this slot that renders its own exported workspace when it recognizes the encounter.
+ */
+export const encounterWorkspaceSlotName = 'encounter-workspace-slot';
+
+/**
+ * State passed to extensions in the encounter workspace slot. An extension should render nothing
+ * unless the encounter (or the explicitly requested `workspaceType`) is one it handles.
+ */
+export type EncounterWorkspaceSlotState = {
+  /** When set, explicitly selects the kind of encounter workspace to show, overriding detection from `encounter` */
+  workspaceType?: string;
+  /** The encounter being edited; undefined when creating a new one */
+  encounter?: Encounter;
+  /**
+   * The type of the encounter being edited, or of the one to create. Extensions use it to recognize the
+   * encounters they handle, which is the only way for them to do so when there is no `encounter` yet.
+   */
+  encounterType?: Pick<NonNullable<Encounter['encounterType']>, 'uuid'>;
+  additionalProps?: Record<string, unknown>;
+  /** Called after the hosted workspace saves the encounter */
+  onEncounterSaved?: (encounter?: Encounter) => void;
+  /** The patient and the visit of the encounter. Must be referentially stable, since `ExportedWorkspace` re-seeds when it changes */
+  windowProps: PatientWorkspaceWindowProps;
+  /**
+   * The patient banner setting of the group the encounter workspace belongs to. Hosted workspaces decide
+   * whether to render their own patient banner from it, so it must reach them or the host's banner is duplicated.
+   * Must be referentially stable, like `windowProps`.
+   */
+  groupProps?: PatientBannerGroupProps;
+  onWindowChanged: (windowInfo: ExportedWorkspaceWindowInfo) => void;
+};
 
 export interface PatientChartWorkspaceActionButtonProps {
   groupProps: PatientWorkspaceGroupProps;

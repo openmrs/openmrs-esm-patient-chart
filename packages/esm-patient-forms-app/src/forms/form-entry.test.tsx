@@ -9,8 +9,22 @@ import FormEntry, { type FormEntryProps } from './form-entry.component';
 import FormEntryWorkspace from './form-entry.workspace';
 
 vi.mock('../htmlformentry/html-form-entry-wrapper.component', () => ({
-  default: () => <iframe title="Legacy HTML form" />,
+  default: ({ closeWorkspaceWithSavedChanges }: { closeWorkspaceWithSavedChanges: () => void }) => (
+    <>
+      <iframe title="Legacy HTML form" />
+      <button onClick={closeWorkspaceWithSavedChanges}>Simulate HTML form saved</button>
+    </>
+  ),
 }));
+
+const htmlFormResources = [
+  {
+    uuid: 'html-form-engine-resource',
+    name: 'formEngine',
+    dataType: 'java.lang.String',
+    valueReference: 'htmlformentry',
+  },
+];
 
 const defaultProps: FormEntryProps = {
   form: {
@@ -92,6 +106,38 @@ describe('FormEntry', () => {
 
     expect(screen.queryByRole('button', { name: /Back to clinical forms/ })).not.toBeInTheDocument();
     expect(screen.getByTitle('Legacy HTML form')).toBeInTheDocument();
+  });
+
+  it('reports a saved legacy HTML form to handlePostResponse once, then closes the workspace', async () => {
+    const user = userEvent.setup();
+    const handlePostResponse = vi.fn();
+    const closeWorkspace = vi.fn();
+    render(
+      <FormEntry
+        {...defaultProps}
+        form={{ ...defaultProps.form, resources: htmlFormResources }}
+        handlePostResponse={handlePostResponse}
+        closeWorkspace={closeWorkspace}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /Simulate HTML form saved/ }));
+
+    expect(handlePostResponse).toHaveBeenCalledTimes(1);
+    expect(closeWorkspace).toHaveBeenCalledExactlyOnceWith({ discardUnsavedChanges: true });
+    expect(handlePostResponse.mock.invocationCallOrder[0]).toBeLessThan(closeWorkspace.mock.invocationCallOrder[0]);
+  });
+
+  it('leaves calling handlePostResponse to the form engine for forms it renders itself', () => {
+    const handlePostResponse = vi.fn();
+    const closeWorkspace = vi.fn();
+    render(<FormEntry {...defaultProps} handlePostResponse={handlePostResponse} closeWorkspace={closeWorkspace} />);
+
+    const { state } = mockExtensionSlot.mock.calls.find(([props]) => props.name === 'form-widget-slot')[0];
+    act(() => (state.closeWorkspaceWithSavedChanges as () => void)());
+
+    expect(closeWorkspace).toHaveBeenCalledExactlyOnceWith({ discardUnsavedChanges: true });
+    expect(handlePostResponse).not.toHaveBeenCalled();
   });
 
   it('uses the encounter visit when editing an existing encounter', async () => {

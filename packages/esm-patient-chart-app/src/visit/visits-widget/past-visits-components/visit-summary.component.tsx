@@ -27,13 +27,20 @@ import styles from './visit-summary.scss';
 interface VisitSummaryProps {
   visit: Visit;
   patientUuid: string;
-  onEditEncounter?: EncountersTableProps['onEditEncounter'];
-  patient?: EncountersTableProps['patient'];
+  patient: EncountersTableProps['patient'];
+  onEncounterSaved?: EncountersTableProps['onEncounterSaved'];
+  encounterWorkspaceName?: EncountersTableProps['encounterWorkspaceName'];
 }
 
 const visitSummaryPanelSlot = 'visit-summary-panels';
 
-const VisitSummary: React.FC<VisitSummaryProps> = ({ visit, patientUuid, onEditEncounter, patient }) => {
+const VisitSummary: React.FC<VisitSummaryProps> = ({
+  visit,
+  patientUuid,
+  patient,
+  onEncounterSaved,
+  encounterWorkspaceName,
+}) => {
   const config = useConfig<ChartConfig>();
   const { t } = useTranslation();
   const extensions = useAssignedExtensions(visitSummaryPanelSlot);
@@ -150,8 +157,9 @@ const VisitSummary: React.FC<VisitSummaryProps> = ({ visit, patientUuid, onEditE
             <VisitTimeline
               visit={visit}
               patientUuid={patientUuid}
-              onEditEncounter={onEditEncounter}
               patient={patient}
+              onEncounterSaved={onEncounterSaved}
+              encounterWorkspaceName={encounterWorkspaceName}
             />
           </TabPanel>
           <TabPanel>
@@ -167,8 +175,9 @@ const VisitSummary: React.FC<VisitSummaryProps> = ({ visit, patientUuid, onEditE
             <VisitCompletedFormsTable
               visit={visit}
               patientUuid={patientUuid}
-              onEditEncounter={onEditEncounter}
               patient={patient}
+              onEncounterSaved={onEncounterSaved}
+              encounterWorkspaceName={encounterWorkspaceName}
             />
           </TabPanel>
           <ExtensionSlot name={visitSummaryPanelSlot}>
