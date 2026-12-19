@@ -295,7 +295,11 @@ const OrderBasket: React.FC<OrderBasketProps> = ({
           {(creatingEncounterError || errorFetchingEncounterUuid) && (
             <InlineNotification
               kind="error"
-              title={t('tryReopeningTheWorkspaceAgain', 'Please try launching the workspace again')}
+              title={
+                creatingEncounterError
+                  ? t('couldNotSignOrders', "Couldn't sign orders")
+                  : t('tryReopeningTheWorkspaceAgain', 'Please try launching the workspace again')
+              }
               subtitle={creatingEncounterError}
               lowContrast={true}
               className={styles.inlineNotification}
