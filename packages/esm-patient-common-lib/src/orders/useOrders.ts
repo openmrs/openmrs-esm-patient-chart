@@ -27,11 +27,14 @@ export function usePatientOrders(
 ) {
   const { mutate } = useSWRConfig();
   const activeStatusParams = status === 'ACTIVE' ? '&excludeCanceledAndExpired=true' : '';
-  const baseOrdersUrl =
-    startDate && endDate
-      ? `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&activatedOnOrAfterDate=${startDate}&activatedOnOrBeforeDate=${endDate}&excludeDiscontinueOrders=true${activeStatusParams}`
-      : `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&status=${status}&excludeDiscontinueOrders=true`;
-  const ordersUrl = orderType ? `${baseOrdersUrl}&orderTypes=${orderType}` : baseOrdersUrl;
+  const hasDateRange = Boolean(startDate && endDate);
+  const baseOrdersUrl = hasDateRange
+    ? `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&activatedOnOrAfterDate=${startDate}&activatedOnOrBeforeDate=${endDate}&excludeDiscontinueOrders=true${activeStatusParams}`
+    : `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&status=${status}&excludeDiscontinueOrders=true`;
+  // The two searches take the order type under different names: the date-range search reads
+  // `orderTypes`, while the status search ignores it and reads `orderType` instead.
+  const orderTypeParam = hasDateRange ? 'orderTypes' : 'orderType';
+  const ordersUrl = orderType ? `${baseOrdersUrl}&${orderTypeParam}=${orderType}` : baseOrdersUrl;
 
   const { data, error, isLoading, isValidating } = useSWR<FetchResponse<PatientOrderFetchResponse>, Error>(
     patientUuid ? ordersUrl : null,
