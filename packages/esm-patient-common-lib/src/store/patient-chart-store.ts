@@ -68,6 +68,51 @@ export function getPatientChartStoreState(patientUuid?: string): PatientChartSto
 }
 
 /**
+ * Runs `callback` once the patient chart has an active visit and its workspace group has been relaunched
+ * with it, which is when a workspace launched into the group gets that visit. Waits on the store, not on
+ * a component, so it still runs after the relaunch has unmounted whoever asked. Gives up if the chart
+ * leaves the patient first, while ignoring a synchronous `setPatient(null)` -> `setPatient(patient)`
+ * clear-and-restore during a same-patient refresh.
+ */
+export function whenWorkspaceGroupHasVisit(patientUuid: string, callback: () => void) {
+  const groupHasVisit = (state: PatientChartStore) =>
+    state.patientUuid === patientUuid &&
+    Boolean(state.activeVisit) &&
+    state.workspaceGroupVisitUuid === state.activeVisit.uuid;
+
+  if (groupHasVisit(patientChartStore.getState())) {
+    callback();
+    return;
+  }
+
+  let settled = false;
+  let pendingClearCheck = false;
+
+  const unsubscribe = patientChartStore.subscribe((state) => {
+    if (groupHasVisit(state)) {
+      settled = true;
+      unsubscribe();
+      callback();
+    } else if (state.patientUuid && state.patientUuid !== patientUuid) {
+      settled = true;
+      unsubscribe();
+    } else if (!state.patientUuid && !pendingClearCheck) {
+      pendingClearCheck = true;
+      // `usePatientChartPatientAndVisit` runs `setPatient(null)` in effect cleanup before restoring the
+      // refreshed patient in the same commit. Defer the departure check by one microtask so a temporary
+      // same-patient clear doesn't drop the listener.
+      queueMicrotask(() => {
+        pendingClearCheck = false;
+        if (!settled && patientChartStore.getState().patientUuid !== patientUuid) {
+          settled = true;
+          unsubscribe();
+        }
+      });
+    }
+  });
+}
+
+/**
  * Hook to access the values and sets of the patient chart store.
  * Note: This hooks SHOULD only be used by components inside the patient chart app.
  *
