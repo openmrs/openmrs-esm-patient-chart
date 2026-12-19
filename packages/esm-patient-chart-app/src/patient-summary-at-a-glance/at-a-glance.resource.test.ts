@@ -1,11 +1,12 @@
 import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { renderHook, waitFor } from '@testing-library/react';
-import { SWRConfig } from 'swr';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { SWRConfig, useSWRConfig } from 'swr';
 import {
   getDefaultsFromConfigSchema,
   openmrsFetch,
   useConfig,
+  useEmrConfiguration,
   useFhirFetchAll,
   useOpenmrsFetchAll,
 } from '@openmrs/esm-framework';
@@ -22,6 +23,7 @@ const mockOpenmrsFetch = vi.mocked(openmrsFetch);
 const mockUseConfig = vi.mocked(useConfig<ChartConfig>);
 const mockUseFhirFetchAll = vi.mocked(useFhirFetchAll);
 const mockUseOpenmrsFetchAll = vi.mocked(useOpenmrsFetchAll);
+const mockUseEmrConfiguration = vi.mocked(useEmrConfiguration);
 
 const config = getDefaultsFromConfigSchema(esmPatientChartSchema) as ChartConfig;
 
@@ -105,17 +107,26 @@ describe('patient summary at a glance data', () => {
       await waitFor(() => expect(result.current.nextAppointment?.uuid).toBe('checked-in-today'));
     });
 
-    it('uses a key the appointments app refreshes after a change', async () => {
+    it('refetches when the appointments app refreshes its appointments', async () => {
       respond([]);
+      const { result } = renderHook(() => ({ appointment: useNextAppointment('patient-1'), swr: useSWRConfig() }), {
+        wrapper,
+      });
+      await waitFor(() => expect(result.current.appointment.isLoading).toBe(false));
+      expect(mockOpenmrsFetch).toHaveBeenCalledWith(
+        '/ws/rest/v1/appointments/search',
+        expect.objectContaining({ method: 'POST', body: expect.objectContaining({ patientUuid: 'patient-1' }) }),
+      );
+      mockOpenmrsFetch.mockClear();
 
-      renderHook(() => useNextAppointment('patient-1'), { wrapper });
-
-      await waitFor(() =>
-        expect(mockOpenmrsFetch).toHaveBeenCalledWith(
-          '/ws/rest/v1/appointments/search',
-          expect.objectContaining({ method: 'POST', body: expect.objectContaining({ patientUuid: 'patient-1' }) }),
+      // the same filter as the appointments app's useMutateAppointments
+      await act(() =>
+        result.current.swr.mutate(
+          (key) => Array.isArray(key) && typeof key[0] === 'string' && key[0].startsWith('/ws/rest/v1/appointment'),
         ),
       );
+
+      expect(mockOpenmrsFetch).toHaveBeenCalledTimes(1);
     });
   });
 
@@ -153,39 +164,39 @@ describe('patient summary at a glance data', () => {
   });
 
   describe('recent admissions', () => {
+    const emrConfiguration = (admissionEncounterType: { uuid: string } | null) =>
+      mockUseEmrConfiguration.mockReturnValue({
+        emrConfiguration: { admissionEncounterType },
+        isLoadingEmrConfiguration: false,
+        errorFetchingEmrConfiguration: undefined,
+        mutateEmrConfiguration: vi.fn(),
+      } as never);
+
     it('counts every admission on the server and gives the most recent one', async () => {
-      mockOpenmrsFetch.mockImplementation(((url: string) =>
-        Promise.resolve({
-          data: url.includes('/encountertype/')
-            ? { uuid: config.patientSummaryAtAGlance.admissionEncounterTypeUuid }
-            : { results: [{ uuid: 'e2', encounterDatetime: '2026-08-10T10:00:00.000+0000' }], totalCount: 73 },
-        })) as never);
+      emrConfiguration({ uuid: 'admission-type' });
+      respond({ results: [{ uuid: 'e2', encounterDatetime: '2026-08-10T10:00:00.000+0000' }], totalCount: 73 });
 
       const { result } = renderHook(() => useRecentAdmissions('patient-1'), { wrapper });
 
       await waitFor(() =>
         expect(result.current.admissions).toEqual({ count: 73, latest: '2026-08-10T10:00:00.000+0000' }),
       );
-      const encounterUrl = new URL(
-        String(mockOpenmrsFetch.mock.calls.find(([url]) => String(url).includes('/encounter?'))[0]),
-        'http://localhost',
-      );
-      expect(encounterUrl.searchParams.get('order')).toBe('desc');
-      expect(encounterUrl.searchParams.get('limit')).toBe('1');
-      expect(encounterUrl.searchParams.get('totalCount')).toBe('true');
+      const url = new URL(String(mockOpenmrsFetch.mock.calls[0][0]), 'http://localhost');
+      expect(url.pathname).toBe('/ws/rest/v1/encounter');
+      expect(url.searchParams.get('encounterType')).toBe('admission-type');
+      expect(url.searchParams.get('order')).toBe('desc');
+      expect(url.searchParams.get('limit')).toBe('1');
+      expect(url.searchParams.get('totalCount')).toBe('true');
     });
 
-    it('reports an error rather than "none" when the server has no admission encounter type', async () => {
-      mockOpenmrsFetch.mockImplementation(((url: string) =>
-        url.includes('/encountertype/')
-          ? Promise.reject(new Error('Not Found'))
-          : Promise.resolve({ data: { results: [] } })) as never);
+    it('reports an error rather than "none" when no admission encounter type is configured', () => {
+      emrConfiguration(null);
 
       const { result } = renderHook(() => useRecentAdmissions('patient-1'), { wrapper });
 
-      await waitFor(() => expect(result.current.error?.message).toBe('Not Found'));
+      expect(result.current.error).toBeInstanceOf(Error);
       expect(result.current.admissions).toBeNull();
-      expect(mockOpenmrsFetch.mock.calls.some(([url]) => String(url).includes('/encounter?'))).toBe(false);
+      expect(mockOpenmrsFetch).not.toHaveBeenCalled();
     });
   });
 });

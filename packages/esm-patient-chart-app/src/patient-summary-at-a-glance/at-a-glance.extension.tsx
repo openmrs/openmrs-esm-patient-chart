@@ -24,7 +24,8 @@ interface AtAGlanceProps {
 
 // Appointments come as epoch milliseconds, everything else as ISO strings;
 // `new Date` reads both.
-const formatDay = (date: string | number) => formatDate(new Date(date), { mode: 'standard', time: false });
+const formatDay = (date: string | number) =>
+  formatDate(new Date(date), { mode: 'standard', time: false, noToday: true });
 
 /** A date that never breaks across lines at its hyphens. */
 const Day = ({ date }: { date: string | number }) => <span className={styles.date}>{formatDay(date)}</span>;
@@ -100,6 +101,9 @@ const AtAGlance: React.FC<AtAGlanceProps> = ({ patientUuid }) => {
 
   const visit = lastVisit.lastVisit;
   const nextAppointment = appointment.nextAppointment;
+  const recentPeriod = t('lastMonths', 'the last {{count}} months', {
+    count: patientSummaryAtAGlance.recentAdmissionsMonths,
+  });
   const severeAllergies = allergies.allergies?.filter((allergy) => allergy.severe) ?? [];
 
   return (
@@ -172,16 +176,14 @@ const AtAGlance: React.FC<AtAGlanceProps> = ({ patientUuid }) => {
           error={admissions.error}
         >
           {admissions.admissions?.count && admissions.admissions.latest ? (
-            t('admissionsInMonths', '{{count}} in the last {{months}} months, most recently {{date}}', {
+            t('admissionsInPeriod', '{{count}} in {{period}}, most recently {{date}}', {
               count: admissions.admissions.count,
-              months: patientSummaryAtAGlance.recentAdmissionsMonths,
+              period: recentPeriod,
               date: formatDay(admissions.admissions.latest),
             })
           ) : (
             <span className={styles.muted}>
-              {t('noAdmissionsInMonths', 'None in the last {{months}} months', {
-                months: patientSummaryAtAGlance.recentAdmissionsMonths,
-              })}
+              {t('noAdmissionsInPeriod', 'None in {{period}}', { period: recentPeriod })}
             </span>
           )}
         </SummaryRow>

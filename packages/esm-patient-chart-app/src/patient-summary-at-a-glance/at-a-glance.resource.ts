@@ -1,21 +1,21 @@
 import { useMemo } from 'react';
 import useSWR from 'swr';
-import useSWRImmutable from 'swr/immutable';
 import dayjs from 'dayjs';
 import {
   fhirBaseUrl,
   openmrsFetch,
   restBaseUrl,
   useConfig,
+  useEmrConfiguration,
   useFhirFetchAll,
   useOpenmrsFetchAll,
   type Visit,
 } from '@openmrs/esm-framework';
 import { type ChartConfig } from '../config-schema';
 
-// The requests below use the same URLs (SWR keys) as the widgets and apps that
-// own this data, so SWR shares their cached responses, and the cache refreshes
-// those apps trigger after an edit also refresh this card.
+// Conditions and allergies use the same requests as their widgets, so the card shares their
+// cached responses. Visits, appointments and orders use URLs that the owning apps' refreshes
+// match (/visit?patient=, /appointment…, /order?patient=), so edits there update the card.
 
 interface FhirBundle<T> {
   total?: number;
@@ -46,7 +46,7 @@ export interface SummaryItem {
   display: string;
 }
 
-export interface Appointment {
+interface Appointment {
   uuid: string;
   /** epoch milliseconds, as the appointments module returns it */
   startDateTime: number | string;
@@ -130,6 +130,7 @@ export function useActiveConditions(patientUuid: string) {
             .filter((condition) => condition?.clinicalStatus?.coding?.[0]?.code === 'active')
             .sort((a, b) => (b.onsetDateTime ?? '').localeCompare(a.onsetDateTime ?? ''))
             .map((condition) => ({ id: condition.id, display: conceptText(condition.code) }))
+            .filter((condition) => condition.display)
         : null,
     [data],
   );
@@ -155,26 +156,27 @@ export function useAllergyList(patientUuid: string) {
               // FHIR2 maps a severe reaction to high criticality
               severe: allergy.criticality === 'high',
             }))
+            .filter((allergy) => allergy.display)
             .sort((a, b) => Number(b.severe) - Number(a.severe))
         : null,
     [data],
   );
 
-  // useFhirFetchAll keeps loading when a later page fails, so report the error instead.
-  return { allergies, error, isLoading: isLoading && !error };
+  return { allergies, error, isLoading };
 }
 
 /**
- * Active lab orders the lab may still act on, in every care setting (inpatient as well as
- * outpatient), following every page of results.
+ * Active lab orders the lab may still act on, newest first, in every care setting (inpatient as
+ * well as outpatient), following every page of results.
  */
 export function useOutstandingLabOrders(patientUuid: string) {
   const { patientSummaryAtAGlance } = useConfig<ChartConfig>();
   const { labOrderTypeUuid } = patientSummaryAtAGlance;
-  // The status search filters by `orderType` (it ignores `orderTypes`). The URL starts with
-  // /order?patient=<uuid>, so the order basket's refresh after an order change reaches it.
+  // The status search reads `orderType` (it ignores `orderTypes`) and already leaves out
+  // discontinuation orders. Like the medications list, this uses useOpenmrsFetchAll on a URL
+  // starting with /order?patient=, which the order basket refreshes after an order change.
   const url = patientUuid
-    ? `${restBaseUrl}/order?patient=${patientUuid}&status=ACTIVE&orderType=${labOrderTypeUuid}&excludeDiscontinueOrders=true&v=custom:(uuid,display,concept:(display),fulfillerStatus)`
+    ? `${restBaseUrl}/order?patient=${patientUuid}&status=ACTIVE&orderType=${labOrderTypeUuid}&sort=desc&v=custom:(uuid,display,concept:(display),fulfillerStatus)`
     : null;
   const { data, error, isLoading } = useOpenmrsFetchAll<LabOrder>(url);
 
@@ -191,30 +193,29 @@ export function useOutstandingLabOrders(patientUuid: string) {
   return { labOrders, error, isLoading };
 }
 
+/**
+ * How many admissions the patient had in the configured period, and the most recent one. The
+ * admission encounter type comes from the EMR API configuration, as in the ward app.
+ */
 export function useRecentAdmissions(patientUuid: string) {
   const { patientSummaryAtAGlance } = useConfig<ChartConfig>();
-  const { admissionEncounterTypeUuid, recentAdmissionsMonths } = patientSummaryAtAGlance;
+  const { recentAdmissionsMonths } = patientSummaryAtAGlance;
   const fromDate = useMemo(
     () => dayjs().subtract(recentAdmissionsMonths, 'month').format('YYYY-MM-DD'),
     [recentAdmissionsMonths],
   );
 
-  // The encounter search returns nothing for an unknown encounter type, which would read as
-  // "no admissions" on a server without it, so check that the type exists first.
-  const {
-    data: encounterType,
-    error: encounterTypeError,
-    isLoading: isLoadingEncounterType,
-  } = useSWRImmutable<unknown, Error>(
-    patientUuid ? `${restBaseUrl}/encountertype/${admissionEncounterTypeUuid}?v=custom:(uuid)` : null,
-    openmrsFetch,
-    { shouldRetryOnError: false },
-  );
+  const { emrConfiguration, isLoadingEmrConfiguration, errorFetchingEmrConfiguration } = useEmrConfiguration();
+  const admissionEncounterTypeUuid = emrConfiguration?.admissionEncounterType?.uuid;
+  // Without an admission encounter type there is nothing to search for; saying "none" would be wrong.
+  const configurationError =
+    errorFetchingEmrConfiguration ??
+    (emrConfiguration && !admissionEncounterTypeUuid ? new Error('No admission encounter type is configured') : null);
 
   // One request answers both questions: the server counts every match (totalCount) and,
   // sorted newest first, returns the most recent one.
   const url =
-    patientUuid && encounterType
+    patientUuid && admissionEncounterTypeUuid
       ? `${restBaseUrl}/encounter?patient=${patientUuid}&encounterType=${admissionEncounterTypeUuid}&fromdate=${fromDate}&order=desc&limit=1&totalCount=true&v=custom:(uuid,encounterDatetime)`
       : null;
   const { data, error, isLoading } = useSWR<{ data: { results: Array<Encounter>; totalCount?: number } }, Error>(
@@ -231,7 +232,7 @@ export function useRecentAdmissions(patientUuid: string) {
 
   return {
     admissions,
-    error: encounterTypeError ?? error,
-    isLoading: isLoadingEncounterType || isLoading,
+    error: configurationError ?? error,
+    isLoading: isLoadingEmrConfiguration || isLoading,
   };
 }
