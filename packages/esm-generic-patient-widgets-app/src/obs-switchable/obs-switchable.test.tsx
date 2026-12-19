@@ -466,12 +466,21 @@ describe('ObsSwitchable', () => {
     render(<ObsSwitchable patientUuid="123" />);
 
     const user = userEvent.setup();
-    await user.click(screen.getByText('Encounter type'));
+    const encounterTypeHeader = screen.getByText('Encounter type');
 
+    // First click: ASC. The row without an encounter comes first, as blank cells do in the other columns.
+    await user.click(encounterTypeHeader);
     await waitFor(() => {
-      expect(screen.getAllByRole('row')).toHaveLength(3);
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('--');
     });
-    expect(screen.getAllByRole('row')[1]).toHaveTextContent('Outpatient Visit');
+    expect(screen.getAllByRole('row')).toHaveLength(3);
+    expect(screen.getAllByRole('row')[2]).toHaveTextContent('Outpatient Visit');
+
+    // Second click: DESC
+    await user.click(encounterTypeHeader);
+    await waitFor(() => {
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('Outpatient Visit');
+    });
     expect(screen.getAllByRole('row')[2]).toHaveTextContent('--');
   });
 
@@ -557,5 +566,60 @@ describe('ObsSwitchable', () => {
       expect(screen.getAllByRole('row')[1]).toHaveTextContent('12.50');
     });
     expect(screen.getAllByRole('row')[2]).toHaveTextContent('9.50');
+  });
+
+  it('sorts the encounter type column from A to Z on the first click, like the other columns', async () => {
+    const observations = [
+      {
+        id: 'obs-a',
+        code: { text: 'Height' },
+        conceptUuid: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        dataType: 'Numeric',
+        effectiveDateTime: '2021-02-01T00:00:00Z',
+        valueQuantity: { value: 182 },
+        encounter: { reference: 'Encounter/234', name: 'Vitals' },
+      },
+      {
+        id: 'obs-b',
+        code: { text: 'Height' },
+        conceptUuid: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA',
+        dataType: 'Numeric',
+        effectiveDateTime: '2021-01-01T00:00:00Z',
+        valueQuantity: { value: 180 },
+        encounter: { reference: 'Encounter/123', name: 'Adult Visit' },
+      },
+    ] as Array<ObsResult>;
+    mockUseObs.mockReturnValue({
+      data: { observations, concepts: mockConceptData, encounters: mockEncounters },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaSwitchable) as object),
+      title: 'My Stats',
+      showEncounterType: true,
+      data: [{ concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }],
+    });
+
+    render(<ObsSwitchable patientUuid="123" />);
+
+    const user = userEvent.setup();
+    const encounterTypeHeader = screen.getByText('Encounter type');
+
+    // First click: ASC, A to Z
+    await user.click(encounterTypeHeader);
+    await waitFor(() => {
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('Adult Visit');
+    });
+    expect(screen.getAllByRole('row')[2]).toHaveTextContent('Vitals');
+
+    // Second click: DESC, Z to A
+    await user.click(encounterTypeHeader);
+    await waitFor(() => {
+      expect(screen.getAllByRole('row')[1]).toHaveTextContent('Vitals');
+    });
+    expect(screen.getAllByRole('row')[2]).toHaveTextContent('Adult Visit');
   });
 });
