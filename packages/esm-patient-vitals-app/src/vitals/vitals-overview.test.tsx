@@ -1,11 +1,11 @@
 import React from 'react';
-import { vi, describe, it, expect, afterEach, onTestFinished } from 'vitest';
+import { vi, describe, it, expect, afterEach, beforeEach, onTestFinished } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen, waitFor, within } from '@testing-library/react';
-import { getDefaultsFromConfigSchema, useConfig } from '@openmrs/esm-framework';
+import { getDefaultsFromConfigSchema, useConfig, useSession, userHasAccess } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { type ConfigObject, configSchema } from '../config-schema';
-import { formattedVitals, mockConceptUnits, mockVitalsConfig } from '__mocks__';
+import { formattedVitals, mockConceptUnits, mockSessionDataResponse, mockVitalsConfig } from '__mocks__';
 import { capturePrintJobs, mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import { useVitalsAndBiometrics } from '../common';
 import VitalsOverview from './vitals-overview.component';
@@ -19,6 +19,8 @@ const testProps = {
 };
 
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 const mockUseVitalsAndBiometrics = vi.mocked(useVitalsAndBiometrics);
 
 global.ResizeObserver = class ResizeObserver {
@@ -41,11 +43,6 @@ vi.mock('../common', async () => {
   };
 });
 
-mockUseConfig.mockReturnValue({
-  ...getDefaultsFromConfigSchema(configSchema),
-  ...mockVitalsConfig,
-} as ConfigObject);
-
 const getRowDates = (container: HTMLElement = document.body) =>
   within(container)
     .getAllByRole('row')
@@ -54,6 +51,75 @@ const getRowDates = (container: HTMLElement = document.body) =>
     .filter(Boolean);
 
 describe('VitalsOverview', () => {
+  beforeEach(() => {
+    mockUseConfig.mockReturnValue({
+      ...getDefaultsFromConfigSchema(configSchema),
+      ...mockVitalsConfig,
+    } as ConfigObject);
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as ReturnType<typeof useSession>);
+    mockUserHasAccess.mockReturnValue(true);
+  });
+
+  it('shows Add when recording access is granted and checks both required privileges for the current user', async () => {
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      data: formattedVitals,
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<VitalsOverview {...testProps} />);
+
+    await waitForLoadingToFinish();
+
+    expect(mockUserHasAccess).toHaveBeenCalledWith(
+      ['Add Encounters', 'Add Observations'],
+      mockSessionDataResponse.data.user,
+    );
+    expect(screen.getByRole('button', { name: /^add\b/i })).toBeInTheDocument();
+  });
+
+  it.each([false, true])(
+    'hides Add when recording access is denied and preserves the configured Print action (showPrintButton=%s)',
+    async (showPrintButton) => {
+      mockUserHasAccess.mockReturnValue(false);
+      mockUseConfig.mockReturnValue({
+        ...getDefaultsFromConfigSchema(configSchema),
+        ...mockVitalsConfig,
+        vitals: { ...mockVitalsConfig.vitals, showPrintButton },
+      } as ConfigObject);
+      mockUseVitalsAndBiometrics.mockReturnValue({
+        data: formattedVitals,
+      } as ReturnType<typeof useVitalsAndBiometrics>);
+
+      renderWithSwr(<VitalsOverview {...testProps} />);
+
+      await waitForLoadingToFinish();
+
+      expect(screen.getByRole('table', { name: /vitals/i })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^add\b/i })).not.toBeInTheDocument();
+      if (showPrintButton) {
+        expect(screen.getByRole('button', { name: /print/i })).toBeInTheDocument();
+        expect(screen.getByText('|')).toBeInTheDocument();
+      } else {
+        expect(screen.queryByRole('button', { name: /print/i })).not.toBeInTheDocument();
+        expect(screen.queryByText('|')).not.toBeInTheDocument();
+      }
+    },
+  );
+
+  it('keeps the empty-state message but hides Record vital signs when recording access is denied', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      data: [],
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<VitalsOverview {...testProps} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('heading', { name: /vitals/i })).toBeInTheDocument();
+    expect(screen.getByText(/There are no vital signs to display for this patient/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /record vital signs/i })).not.toBeInTheDocument();
+  });
+
   it('renders an empty state view if vitals data is unavailable', async () => {
     mockUseVitalsAndBiometrics.mockReturnValue({
       data: [],
@@ -65,7 +131,7 @@ describe('VitalsOverview', () => {
     await screen.findByRole('heading', { name: /vitals/i });
     expect(screen.queryByRole('table')).not.toBeInTheDocument();
     expect(screen.getByText(/There are no vital signs to display for this patient/i)).toBeInTheDocument();
-    expect(screen.getByText(/record vital signs/i)).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /record vital signs/i })).toBeInTheDocument();
   });
 
   it('renders an error state view if there is a problem fetching allergies data', async () => {
