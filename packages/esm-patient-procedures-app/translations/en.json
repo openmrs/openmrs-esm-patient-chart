@@ -36,6 +36,7 @@
   "estimatedStartDate": "Estimated start date",
   "expandRow": "Expand row",
   "february": "February",
+  "invalidTime": "Enter a time between 01:00 and 12:59",
   "isStartDateKnown": "Is start date known?",
   "january": "January",
   "july": "July",

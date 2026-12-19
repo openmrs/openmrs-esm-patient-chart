@@ -102,6 +102,12 @@ const fillRequiredFields = async (user: ReturnType<typeof userEvent.setup>) => {
   await user.paste('2026-04-27');
 };
 
+const enterTime = async (user: ReturnType<typeof userEvent.setup>, group: HTMLElement, time: string) => {
+  const timeInput = within(group).getByLabelText(/^time$/i);
+  await user.clear(timeInput);
+  await user.type(timeInput, time);
+};
+
 const mockExistingProcedure: Procedure = {
   uuid: 'existing-proc-uuid',
   display: 'Appendectomy',
@@ -464,7 +470,7 @@ describe('ProceduresForm', () => {
     const startGroup = screen.getByRole('group', { name: /start date and time/i });
     await user.click(within(startGroup).getByLabelText(/^date$/i));
     await user.paste('2026-04-27');
-    await user.type(within(startGroup).getByLabelText(/^time$/i), '02:30');
+    await enterTime(user, startGroup, '02:30');
     await user.selectOptions(within(startGroup).getByLabelText(/am\/pm/i), 'PM');
 
     await user.click(screen.getByRole('button', { name: /save & close/i }));
@@ -489,7 +495,7 @@ describe('ProceduresForm', () => {
     await fillRequiredFields(user);
 
     const startGroup = screen.getByRole('group', { name: /start date and time/i });
-    await user.type(within(startGroup).getByLabelText(/^time$/i), '09:15');
+    await enterTime(user, startGroup, '09:15');
 
     await user.click(screen.getByRole('button', { name: /save & close/i }));
 
@@ -500,6 +506,35 @@ describe('ProceduresForm', () => {
         }),
       ),
     );
+  });
+
+  it.each(['Start', 'End'])('blocks save while the %s time is invalid', async (field) => {
+    const user = userEvent.setup();
+
+    mockUseConceptSearch.mockReturnValue({ searchResults: searchedProcedure, isSearching: false, error: undefined });
+    mockSaveProcedure.mockClear();
+    mockSaveProcedure.mockResolvedValue({ status: 201 } as unknown as FetchResponse);
+
+    renderProceduresForm();
+
+    await fillRequiredFields(user);
+    const group = screen.getByRole('group', { name: new RegExp(`${field} date and time`, 'i') });
+    const dateInput = within(group).getByLabelText(/^date$/i);
+    if (!(dateInput as HTMLInputElement).value) {
+      await user.click(dateInput);
+      await user.paste('2026-04-27');
+    }
+    await enterTime(user, group, '14:30');
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    expect(within(group).getByText(/enter a time between 01:00 and 12:59/i)).toBeInTheDocument();
+    expect(mockSaveProcedure).not.toHaveBeenCalled();
+
+    await enterTime(user, group, '02:30');
+    await user.selectOptions(within(group).getByLabelText(/am\/pm/i), 'PM');
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => expect(mockSaveProcedure).toHaveBeenCalledTimes(1));
   });
 
   it('shows an error notification when saving fails', async () => {
@@ -802,7 +837,7 @@ describe('ProceduresForm', () => {
     const endGroup = screen.getByRole('group', { name: /end date and time/i });
     await user.click(within(endGroup).getByLabelText(/^date$/i));
     await user.paste('2026-04-28');
-    await user.type(within(endGroup).getByLabelText(/^time$/i), '03:00');
+    await enterTime(user, endGroup, '03:00');
     await user.selectOptions(within(endGroup).getByLabelText(/am\/pm/i), 'PM');
 
     await user.click(screen.getByRole('button', { name: /save & close/i }));
