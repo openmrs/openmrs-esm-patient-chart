@@ -7,9 +7,28 @@ import { type VitalsBiometricsFormData } from '../vitals-biometrics-form/schema'
 import { type VitalsAndBiometricsFieldValuesMap } from './data.resource';
 import { type BiometricsConfigObject } from '../config-schema';
 
-export function calculateBodyMassIndex(weight: number, height: number) {
+/**
+ * Calculates the BMI, rounded to one decimal place, from a weight and a height in the units of
+ * their concepts. A weight in lb, lbs or g and a height in m or in are converted first, like the
+ * vitals form does; any other unit is read as kg for the weight and cm for the height.
+ */
+export function calculateBodyMassIndex(weight: number, height: number, weightUnit?: string, heightUnit?: string) {
   if (weight > 0 && height > 0) {
-    return Number((weight / (height / 100) ** 2).toFixed(1));
+    let weightInKg = weight;
+    if (weightUnit === 'lb' || weightUnit === 'lbs') {
+      weightInKg = weight * 0.45359237;
+    } else if (weightUnit === 'g') {
+      weightInKg = weight / 1000;
+    }
+
+    let heightInM = height / 100;
+    if (heightUnit === 'm') {
+      heightInM = height;
+    } else if (heightUnit === 'in') {
+      heightInM = height * 0.0254;
+    }
+
+    return Number((weightInKg / heightInM ** 2).toFixed(1));
   }
   return null;
 }

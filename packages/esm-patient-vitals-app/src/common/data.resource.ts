@@ -227,6 +227,9 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
   const conceptUuids = useVitalsOrBiometricsConcepts(mode);
   const { concepts } = useConfig<ConfigObject>();
   const { conceptRanges } = useVitalsConceptMetadata(patientUuid);
+  const { conceptUnits } = useConceptUnits();
+  const weightUnit = conceptUnits.get(concepts.weightUuid);
+  const heightUnit = conceptUnits.get(concepts.heightUuid);
 
   const getPage = useCallback(
     (page: number, prevPageData: FHIRSearchBundleResponse): VitalsAndBiometricsSwrKey => ({
@@ -360,7 +363,12 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
         // Prefer the persisted BMI obs (value + interpretation from the backend) when present.
         // Fall back to client-side calculation for historical encounters that don't have one.
         if (vitalSigns.bmi == null) {
-          result.bmi = calculateBodyMassIndex(Number(vitalSigns.weight), Number(vitalSigns.height));
+          result.bmi = calculateBodyMassIndex(
+            Number(vitalSigns.weight),
+            Number(vitalSigns.height),
+            weightUnit,
+            heightUnit,
+          );
         }
       }
 
@@ -381,7 +389,7 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
 
       return result;
     });
-  }, [conceptRanges, concepts, data, getVitalsMapKey, mode, notes]);
+  }, [conceptRanges, concepts, data, getVitalsMapKey, heightUnit, mode, notes, weightUnit]);
 
   return {
     data: data ? formattedObs : undefined,

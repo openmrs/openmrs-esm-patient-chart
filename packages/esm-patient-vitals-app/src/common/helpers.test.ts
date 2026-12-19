@@ -1,7 +1,36 @@
-import { assessValue, interpretBloodPressure, prepareObsForSubmission } from './helpers';
+import { assessValue, calculateBodyMassIndex, interpretBloodPressure, prepareObsForSubmission } from './helpers';
 import { vi, describe, it, expect } from 'vitest';
 import type { ObsReferenceRanges } from './types';
 import type { VitalsAndBiometricsFieldValuesMap } from './data.resource';
+
+describe('calculateBodyMassIndex', () => {
+  it('reads the weight as kg and the height as cm when no units are given', () => {
+    expect(calculateBodyMassIndex(70, 175)).toBe(22.9);
+  });
+
+  it.each([
+    { weight: 70, weightUnit: 'kg', height: 175, heightUnit: 'cm' },
+    { weight: 70, weightUnit: 'kg', height: 1.75, heightUnit: 'm' },
+    { weight: 70000, weightUnit: 'g', height: 175, heightUnit: 'cm' },
+    { weight: 154.32, weightUnit: 'lb', height: 175, heightUnit: 'cm' },
+    { weight: 154.32, weightUnit: 'lbs', height: 68.9, heightUnit: 'in' },
+  ])('converts a weight in $weightUnit and a height in $heightUnit', ({ weight, weightUnit, height, heightUnit }) => {
+    expect(calculateBodyMassIndex(weight, height, weightUnit, heightUnit)).toBe(22.9);
+  });
+
+  it('reads an unknown unit as kg or cm', () => {
+    expect(calculateBodyMassIndex(70, 175, 'kilograms', 'centimetres')).toBe(22.9);
+  });
+
+  it.each([
+    [0, 175],
+    [70, 0],
+    [NaN, 175],
+    [70, -1],
+  ])('returns null for a weight of %s and a height of %s', (weight, height) => {
+    expect(calculateBodyMassIndex(weight, height, 'kg', 'cm')).toBeNull();
+  });
+});
 
 const temperatureRange: ObsReferenceRanges = {
   hiAbsolute: 43,
