@@ -1,11 +1,8 @@
-import { type OBSERVATION_INTERPRETATION } from '@openmrs/esm-patient-common-lib';
 import {
-  type Concept,
-  type ConceptMeta,
-  type FHIRObservationResource,
-  type ObsRecord,
-  observationInterpretation,
-} from '../../types';
+  assessValue as assessAgainstReferenceRanges,
+  type OBSERVATION_INTERPRETATION,
+} from '@openmrs/esm-patient-common-lib';
+import { type Concept, type ConceptMeta, type FHIRObservationResource, type ObsRecord } from '../../types';
 import styles from './lab-set-panel.scss';
 
 export const getConceptUuid = (obs: FHIRObservationResource | ObsRecord) => obs?.code?.coding?.[0]?.code;
@@ -46,39 +43,9 @@ export function exist(...args: any[]): boolean {
   return true;
 }
 
-export const assessValue: (any) => (value: string) => OBSERVATION_INTERPRETATION =
-  (meta) =>
-  (value: string): observationInterpretation => {
-    const valueQuantity = parseFloat(value);
-    if (isNaN(valueQuantity)) {
-      return observationInterpretation.NORMAL;
-    }
-    if (exist(meta.hiAbsolute) && valueQuantity > meta.hiAbsolute) {
-      return observationInterpretation.OFF_SCALE_HIGH;
-    }
-
-    if (exist(meta.hiCritical) && valueQuantity > meta.hiCritical) {
-      return observationInterpretation.CRITICALLY_HIGH;
-    }
-
-    if (exist(meta.hiNormal) && valueQuantity > meta.hiNormal) {
-      return observationInterpretation.HIGH;
-    }
-
-    if (exist(meta.lowAbsolute) && valueQuantity < meta.lowAbsolute) {
-      return observationInterpretation.OFF_SCALE_LOW;
-    }
-
-    if (exist(meta.lowCritical) && valueQuantity < meta.lowCritical) {
-      return observationInterpretation.CRITICALLY_LOW;
-    }
-
-    if (exist(meta.lowNormal) && valueQuantity < meta.lowNormal) {
-      return observationInterpretation.LOW;
-    }
-
-    return observationInterpretation.NORMAL;
-  };
+// Uses the shared `assessValue`, so this table flags values the same way as the rest of the chart.
+export const assessValue: (any) => (value: string) => OBSERVATION_INTERPRETATION = (meta) => (value: string) =>
+  assessAgainstReferenceRanges(parseFloat(value), meta);
 
 export function extractMetaInformation(concept: Concept): ConceptMeta {
   const { display, hiAbsolute, hiCritical, hiNormal, lowAbsolute, lowCritical, lowNormal, units } = concept;
