@@ -347,12 +347,34 @@ describe('ObsTableHorizontal editable mode', () => {
     expect(input).toHaveValue(182);
   });
 
-  it('should update existing observation when value is changed and saved', async () => {
+  it('shows an error instead of an editable table when a later page fails', () => {
+    mockUseObs.mockReturnValue({
+      data: { observations: [], concepts: mockConceptData, encounters: [] },
+      error: new Error('Next page failed'),
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(configSchemaHorizontal));
+
+    render(<ObsTableHorizontal patientUuid="patient-123" />);
+
+    expect(screen.getByText('Error State')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Add encounter' })).not.toBeInTheDocument();
+  });
+
+  it('displays and updates the latest observation for a repeated concept in an encounter', async () => {
     const user = userEvent.setup();
     const mockMutate = vi.fn().mockResolvedValue(undefined);
+    const earlierHeight = {
+      ...mockObsData[0],
+      id: 'earlier-height',
+      effectiveDateTime: '2020-12-31T00:00:00Z',
+      valueQuantity: { value: 181 },
+    };
 
     mockUseObs.mockReturnValue({
-      data: { observations: mockObsData, concepts: mockConceptData, encounters: mockEncounters },
+      data: { observations: [...mockObsData, earlierHeight], concepts: mockConceptData, encounters: mockEncounters },
       error: null,
       isLoading: false,
       isValidating: false,
@@ -396,6 +418,45 @@ describe('ObsTableHorizontal editable mode', () => {
         title: 'Observation saved successfully',
       }),
     );
+  });
+
+  it('displays and updates the last created observation when repeated observations share a date', async () => {
+    const user = userEvent.setup();
+    const laterHeight = { ...mockObsData[0], id: 'later-height', valueQuantity: { value: 183 } };
+
+    mockUseObs.mockReturnValue({
+      data: {
+        observations: [mockObsData[0], laterHeight, ...mockObsData.slice(1)],
+        concepts: mockConceptData,
+        encounters: mockEncounters,
+      },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn().mockResolvedValue(undefined),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaHorizontal) as object),
+      title: 'Vitals',
+      editable: true,
+      data: [
+        { concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Height' },
+        { concept: '5089AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Weight' },
+      ],
+    });
+
+    render(<ObsTableHorizontal patientUuid="patient-123" />);
+
+    expect(screen.queryByText('182')).not.toBeInTheDocument();
+    const heightCell = screen.getByRole('cell', { name: /183/ });
+    await user.hover(heightCell);
+    await user.click(within(heightCell).getByRole('button', { name: 'Edit' }));
+    const input = await screen.findByRole('spinbutton');
+    await user.clear(input);
+    await user.type(input, '185');
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() => expect(mockUpdateObservation).toHaveBeenCalledWith('later-height', 185));
   });
 
   it('should create new observation when editing empty cell', async () => {
