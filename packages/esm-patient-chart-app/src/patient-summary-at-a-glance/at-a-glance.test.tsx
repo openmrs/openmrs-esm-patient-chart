@@ -51,7 +51,7 @@ function mockSummary(overrides: Partial<Record<keyof typeof resource, object>> =
   });
   mocked.useRecentAdmissions.mockReturnValue({
     ...loaded,
-    admissions: [{ uuid: 'e1', encounterDatetime: '2026-08-10T12:00:00.000+0000' }],
+    admissions: { count: 2, latest: '2026-08-10T12:00:00.000+0000' },
     ...overrides.useRecentAdmissions,
   });
 }
@@ -74,7 +74,27 @@ describe('AtAGlance', () => {
     expect(rowValue('Allergies')).toHaveTextContent('Penicillin, Peanuts');
     expect(rowValue('Allergies')).toHaveTextContent('1 severe');
     expect(rowValue('Outstanding lab orders')).toHaveTextContent('Viral load');
-    expect(rowValue('Recent admissions')).toHaveTextContent('1 in the last 12 months, most recently 10-Aug-2026');
+    expect(rowValue('Recent admissions')).toHaveTextContent('2 in the last 12 months, most recently 10-Aug-2026');
+  });
+
+  it('names every severe allergy, even past the usual limit', () => {
+    const allergy = (display: string, severe: boolean) => ({ id: display, display, severe });
+    mockSummary({
+      useAllergyList: {
+        allergies: [
+          allergy('Penicillin', true),
+          allergy('Sulfonamides', true),
+          allergy('Aspirin', true),
+          allergy('Latex', true),
+          allergy('Peanuts', false),
+          allergy('Dust', false),
+        ],
+      },
+    });
+    render(<AtAGlance patientUuid={mockPatient.id} />);
+
+    expect(rowValue('Allergies')).toHaveTextContent('Penicillin, Sulfonamides, Aspirin, Latex +2 more');
+    expect(rowValue('Allergies')).toHaveTextContent('4 severe');
   });
 
   it('says plainly when there is nothing to show', () => {
@@ -84,7 +104,7 @@ describe('AtAGlance', () => {
       useActiveConditions: { conditions: [] },
       useAllergyList: { allergies: [] },
       useOutstandingLabOrders: { labOrders: [] },
-      useRecentAdmissions: { admissions: [] },
+      useRecentAdmissions: { admissions: { count: 0, latest: null } },
     });
     render(<AtAGlance patientUuid={mockPatient.id} />);
 

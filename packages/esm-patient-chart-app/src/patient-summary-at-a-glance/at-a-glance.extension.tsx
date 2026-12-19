@@ -59,12 +59,21 @@ function SummaryRow({ label, isLoading, error, children }: SummaryRowProps) {
   );
 }
 
-function NameList({ items, emptyText }: { items: Array<SummaryItem> | null; emptyText: string }) {
+interface NameListProps<T extends SummaryItem> {
+  items: Array<T> | null;
+  emptyText: string;
+  /** Items that are always named, however many there are; the limit applies to the rest. */
+  alwaysShow?: (item: T) => boolean;
+}
+
+function NameList<T extends SummaryItem>({ items, emptyText, alwaysShow = () => false }: NameListProps<T>) {
   const { t } = useTranslation();
   if (!items?.length) {
     return <span className={styles.muted}>{emptyText}</span>;
   }
-  const shown = items.slice(0, MAX_LISTED).map((item) => item.display);
+  const pinned = items.filter(alwaysShow);
+  const others = items.filter((item) => !alwaysShow(item));
+  const shown = [...pinned, ...others.slice(0, Math.max(0, MAX_LISTED - pinned.length))].map((item) => item.display);
   const hidden = items.length - shown.length;
   return (
     <>
@@ -137,7 +146,11 @@ const AtAGlance: React.FC<AtAGlanceProps> = ({ patientUuid }) => {
         </SummaryRow>
 
         <SummaryRow label={t('allergies', 'Allergies')} isLoading={allergies.isLoading} error={allergies.error}>
-          <NameList items={allergies.allergies} emptyText={t('noneRecorded', 'None recorded')} />
+          <NameList
+            items={allergies.allergies}
+            emptyText={t('noneRecorded', 'None recorded')}
+            alwaysShow={(allergy) => allergy.severe}
+          />
           {severeAllergies.length > 0 && (
             <Tag type="red" size="sm" className={styles.tag}>
               {t('severeAllergyCount', '{{count}} severe', { count: severeAllergies.length })}
@@ -158,11 +171,11 @@ const AtAGlance: React.FC<AtAGlanceProps> = ({ patientUuid }) => {
           isLoading={admissions.isLoading}
           error={admissions.error}
         >
-          {admissions.admissions?.length ? (
+          {admissions.admissions?.count && admissions.admissions.latest ? (
             t('admissionsInMonths', '{{count}} in the last {{months}} months, most recently {{date}}', {
-              count: admissions.admissions.length,
+              count: admissions.admissions.count,
               months: patientSummaryAtAGlance.recentAdmissionsMonths,
-              date: formatDay(admissions.admissions[0].encounterDatetime),
+              date: formatDay(admissions.admissions.latest),
             })
           ) : (
             <span className={styles.muted}>

@@ -2,8 +2,15 @@ import { useMemo } from 'react';
 import useSWR from 'swr';
 import useSWRImmutable from 'swr/immutable';
 import dayjs from 'dayjs';
-import { fhirBaseUrl, openmrsFetch, restBaseUrl, useConfig, useFhirFetchAll, type Visit } from '@openmrs/esm-framework';
-import { usePatientOrders } from '@openmrs/esm-patient-common-lib';
+import {
+  fhirBaseUrl,
+  openmrsFetch,
+  restBaseUrl,
+  useConfig,
+  useFhirFetchAll,
+  useOpenmrsFetchAll,
+  type Visit,
+} from '@openmrs/esm-framework';
 import { type ChartConfig } from '../config-schema';
 
 // The requests below use the same URLs (SWR keys) as the widgets and apps that
@@ -50,6 +57,13 @@ export interface Appointment {
 interface Encounter {
   uuid: string;
   encounterDatetime: string;
+}
+
+interface LabOrder {
+  uuid: string;
+  display?: string;
+  concept?: { display?: string };
+  fulfillerStatus?: string | null;
 }
 
 /** Appointment statuses that mean the patient is still expected to come. */
@@ -150,22 +164,28 @@ export function useAllergyList(patientUuid: string) {
   return { allergies, error, isLoading: isLoading && !error };
 }
 
+/**
+ * Active lab orders the lab may still act on, in every care setting (inpatient as well as
+ * outpatient), following every page of results.
+ */
 export function useOutstandingLabOrders(patientUuid: string) {
   const { patientSummaryAtAGlance } = useConfig<ChartConfig>();
   const { labOrderTypeUuid } = patientSummaryAtAGlance;
-  const { data, error, isLoading } = usePatientOrders(patientUuid, 'ACTIVE', labOrderTypeUuid);
+  // The status search filters by `orderType` (it ignores `orderTypes`). The URL starts with
+  // /order?patient=<uuid>, so the order basket's refresh after an order change reaches it.
+  const url = patientUuid
+    ? `${restBaseUrl}/order?patient=${patientUuid}&status=ACTIVE&orderType=${labOrderTypeUuid}&excludeDiscontinueOrders=true&v=custom:(uuid,display,concept:(display),fulfillerStatus)`
+    : null;
+  const { data, error, isLoading } = useOpenmrsFetchAll<LabOrder>(url);
 
   const labOrders: Array<SummaryItem> | null = useMemo(
     () =>
       data
         ? data
-            // Without a date range the order endpoint ignores the order type it is sent,
-            // so it also returns drug orders: keep only lab orders here.
-            .filter((order) => order.orderType?.uuid === labOrderTypeUuid)
             .filter((order) => !closedFulfillerStatuses.includes(order.fulfillerStatus))
             .map((order) => ({ id: order.uuid, display: order.concept?.display ?? order.display }))
         : null,
-    [data, labOrderTypeUuid],
+    [data],
   );
 
   return { labOrders, error, isLoading };
@@ -191,21 +211,23 @@ export function useRecentAdmissions(patientUuid: string) {
     { shouldRetryOnError: false },
   );
 
+  // One request answers both questions: the server counts every match (totalCount) and,
+  // sorted newest first, returns the most recent one.
   const url =
     patientUuid && encounterType
-      ? `${restBaseUrl}/encounter?patient=${patientUuid}&encounterType=${admissionEncounterTypeUuid}&fromdate=${fromDate}&v=custom:(uuid,encounterDatetime)`
+      ? `${restBaseUrl}/encounter?patient=${patientUuid}&encounterType=${admissionEncounterTypeUuid}&fromdate=${fromDate}&order=desc&limit=1&totalCount=true&v=custom:(uuid,encounterDatetime)`
       : null;
-  const { data, error, isLoading } = useSWR<{ data: { results: Array<Encounter> } }, Error>(url, openmrsFetch);
-
-  const admissions = useMemo(
-    () =>
-      data
-        ? [...(data.data?.results ?? [])].sort(
-            (a, b) => new Date(b.encounterDatetime).getTime() - new Date(a.encounterDatetime).getTime(),
-          )
-        : null,
-    [data],
+  const { data, error, isLoading } = useSWR<{ data: { results: Array<Encounter>; totalCount?: number } }, Error>(
+    url,
+    openmrsFetch,
   );
+
+  const admissions = data
+    ? {
+        count: data.data?.totalCount ?? data.data?.results?.length ?? 0,
+        latest: data.data?.results?.[0]?.encounterDatetime ?? null,
+      }
+    : null;
 
   return {
     admissions,

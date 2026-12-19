@@ -2,8 +2,13 @@ import React from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
-import { getDefaultsFromConfigSchema, openmrsFetch, useConfig, useFhirFetchAll } from '@openmrs/esm-framework';
-import { usePatientOrders } from '@openmrs/esm-patient-common-lib';
+import {
+  getDefaultsFromConfigSchema,
+  openmrsFetch,
+  useConfig,
+  useFhirFetchAll,
+  useOpenmrsFetchAll,
+} from '@openmrs/esm-framework';
 import { type ChartConfig, esmPatientChartSchema } from '../config-schema';
 import {
   useActiveConditions,
@@ -13,15 +18,10 @@ import {
   useRecentAdmissions,
 } from './at-a-glance.resource';
 
-vi.mock('@openmrs/esm-patient-common-lib', async () => ({
-  ...((await vi.importActual('@openmrs/esm-patient-common-lib')) as object),
-  usePatientOrders: vi.fn(),
-}));
-
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
 const mockUseConfig = vi.mocked(useConfig<ChartConfig>);
 const mockUseFhirFetchAll = vi.mocked(useFhirFetchAll);
-const mockUsePatientOrders = vi.mocked(usePatientOrders);
+const mockUseOpenmrsFetchAll = vi.mocked(useOpenmrsFetchAll);
 
 const config = getDefaultsFromConfigSchema(esmPatientChartSchema) as ChartConfig;
 
@@ -119,22 +119,18 @@ describe('patient summary at a glance data', () => {
     });
   });
 
-  it('lists only lab orders the lab may still act on', () => {
-    const lab = { uuid: config.patientSummaryAtAGlance.labOrderTypeUuid };
-    const order = (uuid: string, display: string, fulfillerStatus: string, orderType = lab) => ({
+  it('lists active lab orders from every care setting that the lab may still act on', () => {
+    const order = (uuid: string, display: string, fulfillerStatus: string) => ({
       uuid,
-      orderType,
       concept: { display },
       fulfillerStatus,
     });
-    mockUsePatientOrders.mockReturnValue({
+    mockUseOpenmrsFetchAll.mockReturnValue({
       data: [
         order('o1', 'Viral load', 'IN_PROGRESS'),
         order('o2', 'CD4 count', 'COMPLETED'),
         order('o3', 'Hemoglobin', null),
         order('o4', 'Malaria smear', 'DECLINED'),
-        // the order endpoint can return other order types too
-        order('o5', 'Metoprolol', null, { uuid: 'drug-order-type' }),
       ],
       error: undefined,
       isLoading: false,
@@ -146,30 +142,37 @@ describe('patient summary at a glance data', () => {
       { id: 'o1', display: 'Viral load' },
       { id: 'o3', display: 'Hemoglobin' },
     ]);
-    expect(mockUsePatientOrders).toHaveBeenCalledWith(
-      'patient-1',
-      'ACTIVE',
-      config.patientSummaryAtAGlance.labOrderTypeUuid,
-    );
+    const url = new URL(String(mockUseOpenmrsFetchAll.mock.calls[0][0]), 'http://localhost');
+    expect(url.pathname).toBe('/ws/rest/v1/order');
+    expect(url.searchParams.get('patient')).toBe('patient-1');
+    expect(url.searchParams.get('status')).toBe('ACTIVE');
+    // the status search filters on orderType; it ignores orderTypes
+    expect(url.searchParams.get('orderType')).toBe(config.patientSummaryAtAGlance.labOrderTypeUuid);
+    // no care setting, so inpatient lab orders are included
+    expect(url.searchParams.has('careSetting')).toBe(false);
   });
 
   describe('recent admissions', () => {
-    it('lists admissions newest first', async () => {
+    it('counts every admission on the server and gives the most recent one', async () => {
       mockOpenmrsFetch.mockImplementation(((url: string) =>
         Promise.resolve({
           data: url.includes('/encountertype/')
             ? { uuid: config.patientSummaryAtAGlance.admissionEncounterTypeUuid }
-            : {
-                results: [
-                  { uuid: 'e1', encounterDatetime: '2026-03-01T10:00:00.000+0000' },
-                  { uuid: 'e2', encounterDatetime: '2026-08-10T10:00:00.000+0000' },
-                ],
-              },
+            : { results: [{ uuid: 'e2', encounterDatetime: '2026-08-10T10:00:00.000+0000' }], totalCount: 73 },
         })) as never);
 
       const { result } = renderHook(() => useRecentAdmissions('patient-1'), { wrapper });
 
-      await waitFor(() => expect(result.current.admissions?.map((admission) => admission.uuid)).toEqual(['e2', 'e1']));
+      await waitFor(() =>
+        expect(result.current.admissions).toEqual({ count: 73, latest: '2026-08-10T10:00:00.000+0000' }),
+      );
+      const encounterUrl = new URL(
+        String(mockOpenmrsFetch.mock.calls.find(([url]) => String(url).includes('/encounter?'))[0]),
+        'http://localhost',
+      );
+      expect(encounterUrl.searchParams.get('order')).toBe('desc');
+      expect(encounterUrl.searchParams.get('limit')).toBe('1');
+      expect(encounterUrl.searchParams.get('totalCount')).toBe('true');
     });
 
     it('reports an error rather than "none" when the server has no admission encounter type', async () => {
