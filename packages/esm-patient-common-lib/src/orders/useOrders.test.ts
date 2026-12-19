@@ -2,7 +2,7 @@ import React from 'react';
 import { renderHook, waitFor } from '@testing-library/react';
 import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { openmrsFetch } from '@openmrs/esm-framework';
+import { type FetchResponse, openmrsFetch } from '@openmrs/esm-framework';
 import { usePatientOrders } from './useOrders';
 
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
@@ -19,7 +19,7 @@ const requestedUrl = async (...args: Parameters<typeof usePatientOrders>) => {
 describe('usePatientOrders', () => {
   beforeEach(() => {
     mockOpenmrsFetch.mockReset();
-    mockOpenmrsFetch.mockResolvedValue({ data: { results: [] } } as never);
+    mockOpenmrsFetch.mockResolvedValue({ data: { results: [] } } as FetchResponse);
   });
 
   // Without a date range the server answers with its status search, which ignores

@@ -31,8 +31,9 @@ export function usePatientOrders(
   const baseOrdersUrl = hasDateRange
     ? `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&activatedOnOrAfterDate=${startDate}&activatedOnOrBeforeDate=${endDate}&excludeDiscontinueOrders=true${activeStatusParams}`
     : `${restBaseUrl}/order?patient=${patientUuid}&careSetting=${careSettingUuid}&v=${orderCustomRepresentation}&status=${status}&excludeDiscontinueOrders=true`;
-  // The two searches take the order type under different names: the date-range search reads
-  // `orderTypes`, while the status search ignores it and reads `orderType` instead.
+  // The two searches take the order type under different names. The date-range search is served by
+  // OrderSearchHandler2_3, which reads `orderTypes`. The status search is not a search handler
+  // parameter, so OrderResource1_10#doSearch serves it, and that reads `orderType` only.
   const orderTypeParam = hasDateRange ? 'orderTypes' : 'orderType';
   const ordersUrl = orderType ? `${baseOrdersUrl}&${orderTypeParam}=${orderType}` : baseOrdersUrl;
 
