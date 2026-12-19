@@ -17,42 +17,31 @@ import {
   TableExpandedRow,
 } from '@carbon/react';
 import { orderBy } from 'lodash-es';
-import {
-  AddIcon,
-  formatDate,
-  parseDate,
-  useConfig,
-  useLayoutType,
-  usePagination,
-  launchWorkspace2,
-} from '@openmrs/esm-framework';
+import { AddIcon, formatDate, parseDate, useConfig, useLayoutType, usePagination } from '@openmrs/esm-framework';
 import {
   CardHeader,
   EmptyState,
   ErrorState,
   PatientChartPagination,
-  usePatientChartStore,
+  useLaunchWorkspaceRequiringVisit,
 } from '@openmrs/esm-patient-common-lib';
 import { type ImmunizationConfigObject } from '../config-schema';
-import { immunizationFormSub, latestFirst, linkConfiguredSequences } from './utils';
+import { type ImmunizationFormState } from '../types';
+import { type ImmunizationsFormProps } from './immunizations-form.workspace';
+import { latestFirst, linkConfiguredSequences } from './utils';
 import { useImmunizations } from '../hooks/useImmunizations';
 import SequenceTable from './components/immunizations-sequence-table.component';
 import styles from './immunizations-detailed-summary.scss';
 
 interface ImmunizationsDetailedSummaryProps {
   patientUuid: string;
-  launchStartVisitPrompt: () => void;
 }
 
-const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> = ({
-  patientUuid,
-  launchStartVisitPrompt,
-}) => {
+const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> = ({ patientUuid }) => {
   const { t } = useTranslation();
   const { sequenceDefinitions } = useConfig<ImmunizationConfigObject>();
   const displayText = t('immunizations__lower', 'immunizations');
   const headerTitle = t('immunizations', 'Immunizations');
-  const { activeVisit } = usePatientChartStore(patientUuid);
   const isTablet = useLayoutType() === 'tablet';
 
   const { data: existingImmunizations, isLoading, error, isValidating } = useImmunizations(patientUuid);
@@ -61,13 +50,15 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
     return linkConfiguredSequences(existingImmunizations, sequenceDefinitions);
   }, [existingImmunizations, sequenceDefinitions]);
 
-  const launchImmunizationsForm = useCallback(() => {
-    if (!activeVisit) {
-      launchStartVisitPrompt();
-      return;
-    }
-    launchWorkspace2('immunization-form-workspace');
-  }, [activeVisit, launchStartVisitPrompt]);
+  const launchImmunizationsFormWorkspace = useLaunchWorkspaceRequiringVisit<ImmunizationsFormProps>(
+    patientUuid,
+    'immunization-form-workspace',
+  );
+
+  const launchImmunizationsForm = useCallback(
+    (initialImmunization?: ImmunizationFormState) => launchImmunizationsFormWorkspace({ initialImmunization }),
+    [launchImmunizationsFormWorkspace],
+  );
 
   const sortedImmunizations = useMemo(() => {
     return orderBy(
@@ -129,7 +120,7 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
               iconDescription={t('add', 'Add')}
               kind="ghost"
               onClick={() => {
-                immunizationFormSub.next({
+                launchImmunizationsForm({
                   vaccineUuid: immunization.vaccineUuid,
                   immunizationId: null,
                   vaccinationDate: null,
@@ -140,7 +131,6 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
                   lotNumber: null,
                   manufacturer: null,
                 });
-                launchImmunizationsForm();
               }}
               renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
               size="sm"
@@ -176,7 +166,7 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
             iconDescription={t('addImmunizations', 'Add immunizations')}
             kind="ghost"
             renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
-            onClick={launchImmunizationsForm}
+            onClick={() => launchImmunizationsForm()}
           >
             {t('add', 'Add')}
           </Button>
@@ -251,7 +241,9 @@ const ImmunizationsDetailedSummary: React.FC<ImmunizationsDetailedSummaryProps> 
     );
   }
 
-  return <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchImmunizationsForm} />;
+  return (
+    <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={() => launchImmunizationsForm()} />
+  );
 };
 
 export default ImmunizationsDetailedSummary;

@@ -14,8 +14,14 @@ import {
   TableHeader,
   TableRow,
 } from '@carbon/react';
-import { AddIcon, formatDate, launchWorkspace2, parseDate, usePagination } from '@openmrs/esm-framework';
-import { CardHeader, EmptyState, ErrorState, PatientChartPagination } from '@openmrs/esm-patient-common-lib';
+import { AddIcon, formatDate, parseDate, usePagination } from '@openmrs/esm-framework';
+import {
+  CardHeader,
+  EmptyState,
+  ErrorState,
+  PatientChartPagination,
+  useLaunchWorkspaceRequiringVisit,
+} from '@openmrs/esm-patient-common-lib';
 import { useImmunizations } from '../hooks/useImmunizations';
 import styles from './immunizations-overview.scss';
 
@@ -36,7 +42,7 @@ const ImmunizationsOverview: React.FC<ImmunizationsOverviewProps> = ({ patient, 
   const { data: immunizations, error, isLoading, isValidating } = useImmunizations(patientUuid);
   const { results: paginatedImmunizations, goTo, currentPage } = usePagination(immunizations ?? [], immunizationsCount);
 
-  const launchImmunizationsForm = React.useCallback(() => launchWorkspace2('immunization-form-workspace'), []);
+  const launchImmunizationsForm = useLaunchWorkspaceRequiringVisit(patientUuid, 'immunization-form-workspace');
 
   const tableHeaders = [
     {
@@ -78,7 +84,7 @@ const ImmunizationsOverview: React.FC<ImmunizationsOverviewProps> = ({ patient, 
             kind="ghost"
             renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
             iconDescription={t('addImmunizations', 'Add immunizations')}
-            onClick={launchImmunizationsForm}
+            onClick={() => launchImmunizationsForm({})}
           >
             {t('add', 'Add')}
           </Button>
@@ -128,7 +134,9 @@ const ImmunizationsOverview: React.FC<ImmunizationsOverviewProps> = ({ patient, 
       </div>
     );
   }
-  return <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchImmunizationsForm} />;
+  return (
+    <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={() => launchImmunizationsForm({})} />
+  );
 };
 
 export default ImmunizationsOverview;

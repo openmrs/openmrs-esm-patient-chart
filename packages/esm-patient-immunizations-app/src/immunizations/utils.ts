@@ -1,9 +1,6 @@
 import { find, map } from 'lodash-es';
-import { BehaviorSubject } from 'rxjs';
-import { type ExistingDoses, type ImmunizationFormState, type ImmunizationGrouped } from '../types';
+import { type ExistingDoses, type ImmunizationGrouped } from '../types';
 import { type ImmunizationSequenceDefinition } from '../types/fhir-immunization-domain';
-
-export const immunizationFormSub = new BehaviorSubject<ImmunizationFormState | null>(null);
 
 export const linkConfiguredSequences = (
   existingImmunizations: Array<ImmunizationGrouped>,
