@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import {
@@ -34,7 +34,10 @@ const PaginatedNotes: React.FC<PaginatedNotes> = ({ notes, pageSize, pageUrl, ur
   const layout = useLayoutType();
   const isTablet = layout === 'tablet';
 
-  const [sortParams, setSortParams] = useState({ key: '', order: 'none' });
+  const [sortParams, setSortParams] = useState<{ key: string; sortDirection: DataTableSortState }>({
+    key: '',
+    sortDirection: 'NONE',
+  });
 
   const tableHeaders = [
     {
@@ -47,36 +50,30 @@ const PaginatedNotes: React.FC<PaginatedNotes> = ({ notes, pageSize, pageUrl, ur
     },
   ];
 
-  const sortDate = (myArray, order) =>
-    order === 'ASC'
-      ? orderBy(myArray, [(obj) => new Date(obj.encounterDate).getTime()], ['desc'])
-      : orderBy(myArray, [(obj) => new Date(obj.encounterDate).getTime()], ['asc']);
+  // Sort all of the notes, not just the ones on the current page
+  const sortedData = useMemo(() => {
+    const { key, sortDirection } = sortParams;
 
-  const { key, order } = sortParams;
+    if (!key || sortDirection === 'NONE') {
+      return notes;
+    }
 
-  const sortedData =
-    key === 'encounterDate'
-      ? sortDate(notes, order)
-      : order === 'DESC'
-        ? orderBy(notes, [key], ['desc'])
-        : orderBy(notes, [key], ['asc']);
+    const order = sortDirection === 'DESC' ? 'desc' : 'asc';
+    return key === 'encounterDate'
+      ? orderBy(notes, [(note) => parseDate(note.encounterDate).getTime()], [order])
+      : orderBy(notes, [key], [order]);
+  }, [notes, sortParams]);
 
-  function customSortRow(
-    cellA,
-    cellB,
-    {
-      sortDirection,
-      sortStates,
-    }: {
-      sortDirection: string;
-      sortStates: any;
-      locale: string;
+  // Carbon calls this once per click with the sort state it moves to
+  const handleSortHeaderClick = useCallback(
+    (
+      _event: unknown,
+      { sortHeaderKey, sortDirection }: { sortHeaderKey: string; sortDirection: DataTableSortState },
+    ) => {
+      setSortParams({ key: sortHeaderKey, sortDirection });
     },
-  ) {
-    const key = Object.keys(sortStates).find((k) => sortStates[k] === sortDirection);
-    setSortParams({ key: key ?? '', order: sortDirection });
-    return 0;
-  }
+    [],
+  );
 
   const { results: paginatedNotes, goTo, currentPage } = usePagination(sortedData, pageSize);
   const tableRows = React.useMemo(
@@ -94,7 +91,8 @@ const PaginatedNotes: React.FC<PaginatedNotes> = ({ notes, pageSize, pageUrl, ur
     <>
       <DataTable
         rows={tableRows}
-        sortRow={customSortRow}
+        // The notes are already sorted, so Carbon keeps their order
+        sortRow={() => 0}
         headers={tableHeaders}
         isSortable
         size={isTablet ? 'lg' : 'sm'}
@@ -121,6 +119,7 @@ const PaginatedNotes: React.FC<PaginatedNotes> = ({ notes, pageSize, pageUrl, ur
                       className={classNames(styles.productiveHeading01, styles.text02)}
                       {...getHeaderProps({
                         header,
+                        onClick: handleSortHeaderClick,
                       })}
                     >
                       {header.header}
