@@ -2,6 +2,7 @@ import { useCallback, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { type DataTableSortState } from '@carbon/react';
 import { fhirBaseUrl, openmrsFetch, restBaseUrl, useConfig } from '@openmrs/esm-framework';
+import { type ConfigObject } from '../config-schema';
 
 export interface FHIRConditionResponse {
   entry: Array<{
@@ -151,18 +152,40 @@ export function useConditions(patientUuid: string) {
   };
 }
 
-export function useConditionsSearch(conditionToLookup: string) {
-  const config = useConfig();
-  const conditionConceptClassUuid = config?.conditionConceptClassUuid;
-  const conditionsSearchUrl = `${restBaseUrl}/concept?name=${conditionToLookup}&searchType=fuzzy&class=${conditionConceptClassUuid}&v=custom:(uuid,display)`;
+/**
+ * Builds the concept search URL for the conditions form. When a condition concept set is configured,
+ * the search is restricted to its members using the REST `memberOf` filter, which also includes members
+ * of nested sets. That filter is only supported by the `q` concept search, not by `name`/`searchType`.
+ */
+function buildConditionsSearchUrl(searchTerm: string, conceptClassUuid: string, conceptSetUuid: string) {
+  const params = new URLSearchParams({ v: 'custom:(uuid,display)' });
+  if (conceptSetUuid) {
+    params.set('q', searchTerm);
+    params.set('memberOf', conceptSetUuid);
+  } else {
+    params.set('name', searchTerm);
+    params.set('searchType', 'fuzzy');
+    params.set('class', conceptClassUuid);
+  }
+  return `${restBaseUrl}/concept?${params.toString()}`;
+}
 
-  const { data, error, isLoading } = useSWR<{ data: { results: Array<CodedCondition> } }, Error>(
-    conditionToLookup ? conditionsSearchUrl : null,
-    openmrsFetch,
-  );
+export function useConditionsSearch(conditionToLookup: string) {
+  const { conditionConceptClassUuid, conditionConceptSetUuid } = useConfig<ConfigObject>() ?? ({} as ConfigObject);
+  const url = conditionToLookup
+    ? buildConditionsSearchUrl(conditionToLookup, conditionConceptClassUuid, conditionConceptSetUuid)
+    : null;
+
+  const { data, error, isLoading } = useSWR<{ data: { results: Array<CodedCondition> } }, Error>(url, openmrsFetch);
+
+  const searchResults = useMemo(() => {
+    const results = data?.data?.results ?? [];
+    // TODO: RESTWS-1035: the concept search can return duplicates; remove once fixed
+    return Array.from(new Map(results.map((concept) => [concept.uuid, concept])).values());
+  }, [data]);
 
   return {
-    searchResults: data?.data?.results ?? [],
+    searchResults,
     error,
     isSearching: isLoading,
   };
