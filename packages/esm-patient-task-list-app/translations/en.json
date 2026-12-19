@@ -22,6 +22,7 @@
   "errorDeletingTask": "Error deleting task",
   "markComplete": "Mark complete",
   "markIncomplete": "Mark incomplete",
+  "markTaskComplete": "Mark {{taskName}} as complete",
   "name": "Name",
   "nextVisit": "Next visit",
   "noAssignment": "No assignment",
