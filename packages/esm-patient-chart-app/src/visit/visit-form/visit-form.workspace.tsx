@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { Controller, FormProvider, useForm, useWatch } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
@@ -182,7 +182,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
     blockSavingForm: boolean;
   } | null>(null);
   const { visitAttributeTypes } = useVisitAttributeTypes();
-  const [visitFormCallbacks, setVisitFormCallbacks] = useVisitFormCallbacks();
+  const { visitFormCallbacks, registerVisitFormCallback } = useVisitFormCallbacks();
   const [extraVisitInfo, setExtraVisitInfo] = useState<ExtraVisitInfo | null>(null);
   const { visitFormSchema, defaultValues, firstEncounterDateTime, lastEncounterDateTime } =
     useVisitFormSchemaAndDefaultValues(visitToEdit, earliestAllowedStartDate);
@@ -403,7 +403,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
               })
             : Promise.resolve();
 
-          const onVisitCreatedOrUpdatedRequests = [...visitFormCallbacks.values()].map((callbacks) =>
+          const onVisitCreatedOrUpdatedRequests = [...visitFormCallbacks.current.values()].map((callbacks) =>
             callbacks.onVisitCreatedOrUpdated(visit),
           );
 
@@ -515,7 +515,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
                           name="visit-form-top-slot"
                           patientUuid={patientUuid}
                           visitFormOpenedFrom={openedFrom}
-                          setVisitFormCallbacks={setVisitFormCallbacks}
+                          registerVisitFormCallback={registerVisitFormCallback}
                         />
                       </div>
                     </section>
@@ -629,7 +629,7 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
                         name="visit-form-bottom-slot"
                         patientUuid={patientUuid}
                         visitFormOpenedFrom={openedFrom}
-                        setVisitFormCallbacks={setVisitFormCallbacks}
+                        registerVisitFormCallback={registerVisitFormCallback}
                       />
                     </div>
                   </section>
@@ -683,7 +683,7 @@ interface VisitFormExtensionSlotProps {
   name: string;
   patientUuid: string;
   visitFormOpenedFrom: string;
-  setVisitFormCallbacks: React.Dispatch<React.SetStateAction<Map<string, VisitFormCallbacks>>>;
+  registerVisitFormCallback: (extensionId: string, callbacks: VisitFormCallbacks) => void;
 }
 
 type VisitFormExtensionState = {
@@ -696,26 +696,38 @@ type VisitFormExtensionState = {
    * @param callback
    * @returns
    */
-  setVisitFormCallbacks(callbacks: VisitFormCallbacks);
+  setVisitFormCallbacks(callbacks: VisitFormCallbacks): void;
 
   visitFormOpenedFrom: string;
   patientChartConfig: ChartConfig;
 };
 
 const VisitFormExtensionSlot: React.FC<VisitFormExtensionSlotProps> = React.memo(
-  ({ name, patientUuid, visitFormOpenedFrom, setVisitFormCallbacks }) => {
+  ({ name, patientUuid, visitFormOpenedFrom, registerVisitFormCallback }) => {
     const config = useConfig<ChartConfig>();
+    const settersCacheRef = useRef<{
+      register: VisitFormExtensionSlotProps['registerVisitFormCallback'];
+      setters: Map<string, (callbacks: VisitFormCallbacks) => void>;
+    }>({ register: registerVisitFormCallback, setters: new Map() });
+
+    if (settersCacheRef.current.register !== registerVisitFormCallback) {
+      settersCacheRef.current = { register: registerVisitFormCallback, setters: new Map() };
+    }
 
     return (
       <ExtensionSlot name={name}>
         {(extension: AssignedExtension) => {
+          let setVisitFormCallbacks = settersCacheRef.current.setters.get(extension.id);
+          if (!setVisitFormCallbacks) {
+            setVisitFormCallbacks = (callbacks) => {
+              registerVisitFormCallback(extension.id, callbacks);
+            };
+            settersCacheRef.current.setters.set(extension.id, setVisitFormCallbacks);
+          }
+
           const state: VisitFormExtensionState = {
             patientUuid,
-            setVisitFormCallbacks: (callbacks) => {
-              setVisitFormCallbacks((old) => {
-                return new Map(old).set(extension.id, callbacks);
-              });
-            },
+            setVisitFormCallbacks,
             visitFormOpenedFrom,
             patientChartConfig: config,
           };
