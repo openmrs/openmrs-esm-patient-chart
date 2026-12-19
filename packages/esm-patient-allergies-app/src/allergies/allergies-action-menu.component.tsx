@@ -1,7 +1,7 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layer, OverflowMenu, OverflowMenuItem } from '@carbon/react';
-import { launchWorkspace2, showModal, useLayoutType } from '@openmrs/esm-framework';
+import { launchWorkspace2, showModal, useLayoutType, userHasAccess, useSession } from '@openmrs/esm-framework';
 import { getPatientChartWindowProps } from '@openmrs/esm-patient-common-lib';
 import { type Allergy } from '../types';
 import { patientAllergiesFormWorkspace } from '../constants';
@@ -15,6 +15,8 @@ interface allergiesActionMenuProps {
 export const AllergiesActionMenu = ({ allergy, patientUuid }: allergiesActionMenuProps) => {
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
+  const session = useSession();
+  const canEditAllergies = !!session?.user && userHasAccess('Edit Allergies', session.user);
 
   const launchEditAllergiesForm = useCallback(() => {
     launchWorkspace2(
@@ -34,6 +36,10 @@ export const AllergiesActionMenu = ({ allergy, patientUuid }: allergiesActionMen
       patientUuid,
     });
   };
+
+  if (!canEditAllergies) {
+    return null;
+  }
 
   return (
     <Layer className={styles.layer}>
