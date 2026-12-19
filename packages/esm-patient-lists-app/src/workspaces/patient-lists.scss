@@ -13,6 +13,11 @@
   margin: layout.$spacing-05;
 }
 
+.errorStateContainer {
+  @extend .container;
+  margin: layout.$spacing-05;
+}
+
 .dataTableSkeleton {
   background-color: transparent;
   padding: 0;

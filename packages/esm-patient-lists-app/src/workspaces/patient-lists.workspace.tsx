@@ -18,7 +18,11 @@ import {
   TableToolbarSearch,
   Tile,
 } from '@carbon/react';
-import { EmptyDataIllustration, type PatientWorkspace2DefinitionProps } from '@openmrs/esm-patient-common-lib';
+import {
+  EmptyDataIllustration,
+  ErrorState,
+  type PatientWorkspace2DefinitionProps,
+} from '@openmrs/esm-patient-common-lib';
 import { useLayoutType, Workspace2 } from '@openmrs/esm-framework';
 import { usePatientLists } from '../patient-lists.resource';
 import styles from './patient-lists.scss';
@@ -28,7 +32,7 @@ function PatientListsWorkspace({ launchChildWorkspace }: PatientWorkspace2Defini
   const layout = useLayoutType();
   const responsiveSize = layout === 'tablet' ? 'lg' : 'sm';
   const [searchTerm, setSearchTerm] = useState('');
-  const { patientLists, isLoading } = usePatientLists();
+  const { patientLists, isLoading, error } = usePatientLists();
 
   const launchListDetailsWorkspace = useCallback(
     (list) => {
@@ -75,6 +79,16 @@ function PatientListsWorkspace({ launchChildWorkspace }: PatientWorkspace2Defini
         </div>
       </Workspace2>
     );
+
+  if (error) {
+    return (
+      <Workspace2 title={t('patientListsWorkspaceTitle', 'Patient Lists')} hasUnsavedChanges={false}>
+        <div className={styles.errorStateContainer}>
+          <ErrorState error={error} headerTitle={t('patientLists', 'Patient lists')} />
+        </div>
+      </Workspace2>
+    );
+  }
 
   if (patientLists?.length > 0) {
     return (
