@@ -28,7 +28,7 @@ import {
   isDesktop as desktopLayout,
 } from '@openmrs/esm-framework';
 import { type ConfigurableProgram } from '../types';
-import { findLastState, usePrograms } from './programs.resource';
+import { findLastState, usePrograms, useProgramPrivileges } from './programs.resource';
 import { ProgramsActionMenu } from './programs-action-menu.component';
 import styles from './programs-overview.scss';
 
@@ -59,6 +59,7 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
     [paginatedEnrollments],
   );
 
+  const { canAddPrograms } = useProgramPrivileges();
   const launchProgramsForm = useCallback(() => launchWorkspace2('programs-form-workspace'), []);
 
   const tableHeaders = [
@@ -117,7 +118,7 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
       <div className={styles.widgetCard}>
         <CardHeader title={headerTitle}>
           <span>{isValidating ? <InlineLoading /> : null}</span>
-          {config.hideAddProgramButton ? null : (
+          {config.hideAddProgramButton || !canAddPrograms ? null : (
             <Button
               kind="ghost"
               renderIcon={(props: ComponentProps<typeof AddIcon>) => <AddIcon size={16} {...props} />}
@@ -191,7 +192,13 @@ const ProgramsOverview: React.FC<ProgramsOverviewProps> = ({ basePath, patientUu
     );
   }
 
-  return <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchProgramsForm} />;
+  return (
+    <EmptyState
+      displayText={displayText}
+      headerTitle={headerTitle}
+      launchForm={canAddPrograms ? launchProgramsForm : undefined}
+    />
+  );
 };
 
 export default ProgramsOverview;

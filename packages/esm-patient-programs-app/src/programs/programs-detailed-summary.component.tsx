@@ -26,7 +26,7 @@ import {
   launchWorkspace2,
 } from '@openmrs/esm-framework';
 import { CardHeader, EmptyState, ErrorState } from '@openmrs/esm-patient-common-lib';
-import { findLastState, usePrograms } from './programs.resource';
+import { findLastState, usePrograms, useProgramPrivileges } from './programs.resource';
 import { ProgramsActionMenu } from './programs-action-menu.component';
 import styles from './programs-detailed-summary.scss';
 
@@ -96,6 +96,7 @@ const ProgramsDetailedSummary: React.FC<ProgramsDetailedSummaryProps> = ({ patie
     [enrollments],
   );
 
+  const { canAddPrograms } = useProgramPrivileges();
   const launchProgramsForm = useCallback(() => launchWorkspace2('programs-form-workspace'), []);
 
   const isEnrolledInAllPrograms = useMemo(() => {
@@ -120,7 +121,7 @@ const ProgramsDetailedSummary: React.FC<ProgramsDetailedSummaryProps> = ({ patie
       <div className={styles.widgetCard}>
         <CardHeader title={headerTitle}>
           <span>{isValidating ? <InlineLoading /> : null}</span>
-          {hideAddProgramButton ? null : (
+          {hideAddProgramButton || !canAddPrograms ? null : (
             <Button
               disabled={isEnrolledInAllPrograms}
               kind="ghost"
@@ -185,7 +186,13 @@ const ProgramsDetailedSummary: React.FC<ProgramsDetailedSummaryProps> = ({ patie
     );
   }
 
-  return <EmptyState displayText={displayText} headerTitle={headerTitle} launchForm={launchProgramsForm} />;
+  return (
+    <EmptyState
+      displayText={displayText}
+      headerTitle={headerTitle}
+      launchForm={canAddPrograms ? launchProgramsForm : undefined}
+    />
+  );
 };
 
 export default ProgramsDetailedSummary;
