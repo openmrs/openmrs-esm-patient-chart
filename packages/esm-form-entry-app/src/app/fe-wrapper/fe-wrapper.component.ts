@@ -1,4 +1,4 @@
-import { NgZone, Component, HostListener, OnDestroy, OnInit } from '@angular/core';
+import { ChangeDetectorRef, Component, HostListener, OnDestroy, OnInit } from '@angular/core';
 import { registerLocaleData } from '@angular/common';
 import { Form } from '@openmrs/ngx-formentry';
 import { Observable, forkJoin, from, throwError, of, Subscription } from 'rxjs';
@@ -63,7 +63,7 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
     private readonly formCreationService: FormCreationService,
     private readonly singleSpaPropsService: SingleSpaPropsService,
     private readonly translateService: TranslateService,
-    private readonly ngZone: NgZone,
+    private readonly changeDetectorRef: ChangeDetectorRef,
     private readonly programService: ProgramResourceService,
     private readonly formDataSourceService: FormDataSourceService,
     private readonly patientResourceService: PatientResourceService,
@@ -74,6 +74,7 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
   public ngOnInit() {
     this.unsubscribeStore = store.subscribe((value) => {
       this.formState = value[this.formUuid];
+      this.changeDetectorRef?.markForCheck();
     });
     this.changeState('initial');
     this.launchForm();
@@ -109,6 +110,7 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
           this.referenceRangesSubscription = this.conceptReferenceRangeFormService.connect(
             form,
             this.singleSpaPropsService.getPropOrThrow('patientUuid'),
+            () => this.changeDetectorRef?.markForCheck(),
           );
           if (Boolean(form.schema?.conceptReferences)) {
             this.labelMap = Object.entries(
@@ -123,6 +125,7 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
             }, {});
           }
           this.changeState('ready');
+          this.changeDetectorRef?.markForCheck();
           this.setupWorkspaceDirtyStateListener();
         },
         error: (err) => {
@@ -130,6 +133,7 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
           this.loadingError = this.translateService.instant('errorLoadingForm');
           console.error('Error rendering form', err);
           this.changeState('loadingError');
+          this.changeDetectorRef?.markForCheck();
         },
       });
   }
@@ -316,6 +320,7 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
       this.form.markInvalidControls(this.form.rootNode);
       this.form.showErrors = true;
       this.changeState('readyWithValidationErrors');
+      this.changeDetectorRef?.markForCheck();
     }
 
     this.onValidate(this.form.valid);
@@ -359,22 +364,20 @@ export class FeWrapperComponent implements OnInit, OnDestroy {
 
   @HostListener('window:ampath-form-action', ['$event'])
   onFormAction(event) {
-    this.ngZone.run(() => {
-      const formUuid = this.singleSpaPropsService.getPropOrThrow('formUuid');
-      const patientUuid = this.singleSpaPropsService.getPropOrThrow('patientUuid');
-      if (event.detail?.formUuid === formUuid && event.detail?.patientUuid === patientUuid) {
-        switch (event.detail?.action) {
-          case 'onSubmit':
-            this.onSubmit();
-            break;
-          case 'validateForm':
-            this.validateForm();
-            break;
-          default:
-            break;
-        }
+    const formUuid = this.singleSpaPropsService.getPropOrThrow('formUuid');
+    const patientUuid = this.singleSpaPropsService.getPropOrThrow('patientUuid');
+    if (event.detail?.formUuid === formUuid && event.detail?.patientUuid === patientUuid) {
+      switch (event.detail?.action) {
+        case 'onSubmit':
+          this.onSubmit();
+          break;
+        case 'validateForm':
+          this.validateForm();
+          break;
+        default:
+          break;
       }
-    });
+    }
   }
 
   private changeState(state) {

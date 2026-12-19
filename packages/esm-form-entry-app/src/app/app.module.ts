@@ -1,6 +1,6 @@
 import { BrowserModule } from '@angular/platform-browser';
 import { BrowserAnimationsModule } from '@angular/platform-browser/animations';
-import { LOCALE_ID, NgModule } from '@angular/core';
+import { LOCALE_ID, NgModule, provideZonelessChangeDetection } from '@angular/core';
 import { TranslateLoader, TranslateModule, TranslateService, TranslateStore } from '@ngx-translate/core';
 import { HttpClient } from '@angular/common/http';
 import { ReactiveFormsModule } from '@angular/forms';
@@ -41,6 +41,7 @@ import { ProgramResourceService } from './openmrs-api/program-resource.service';
     OpenmrsApiModule,
   ],
   providers: [
+    provideZonelessChangeDetection(),
     FormSchemaService,
     LocalStorageService,
     FormDataSourceService,
@@ -53,7 +54,7 @@ import { ProgramResourceService } from './openmrs-api/program-resource.service';
     TranslateStore,
     {
       provide: LOCALE_ID,
-      useValue: (window as any).i18next.language.toLowerCase() ? (window as any).i18next.language.toLowerCase() : 'en',
+      useFactory: () => (window as any).i18next?.language?.toLowerCase() || 'en',
     },
     ProgramResourceService,
   ],
