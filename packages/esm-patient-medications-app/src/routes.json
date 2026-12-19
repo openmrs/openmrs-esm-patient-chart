@@ -80,6 +80,19 @@
     {
       "name": "drug-search-combobox",
       "component": "drugSearchComboBox"
+    },
+    {
+      "name": "renew-order-omnibar-provider",
+      "slot": "omnibar-providers-slot",
+      "component": "renewOrderOmnibarProvider",
+      "meta": {
+        "lane": "navigate",
+        "scopes": ["patient"],
+        "order": 9,
+        "contract": 1,
+        "defaultInChart": true,
+        "command": { "id": "renew", "aliases": ["renew"] }
+      }
     }
   ],
   "workspaces2": [
