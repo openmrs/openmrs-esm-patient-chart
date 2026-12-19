@@ -123,13 +123,16 @@ const mockExistingProcedure: Procedure = {
   voided: false,
 };
 
-const renderEditForm = () => {
-  render(
-    <ProceduresFormWorkspace
-      {...defaultProps}
-      workspaceProps={{ procedure: mockExistingProcedure, formContext: 'editing' }}
-    />,
-  );
+// The backend calculates startDateTime from estimatedStartDate and returns both
+const mockProcedureWithEstimatedStart: Procedure = {
+  ...mockExistingProcedure,
+  startDateTime: '2020-03-01T00:00:00.000+0000',
+  estimatedStartDate: '2020-03',
+  endDateTime: '2020-06-15T00:00:00.000+0000',
+};
+
+const renderEditForm = (procedure = mockExistingProcedure) => {
+  render(<ProceduresFormWorkspace {...defaultProps} workspaceProps={{ procedure, formContext: 'editing' }} />);
 };
 
 beforeEach(() => {
@@ -566,7 +569,7 @@ describe('ProceduresForm', () => {
     await user.click(screen.getByRole('button', { name: /save & close/i }));
     await waitFor(() =>
       expect(mockSaveProcedure).toHaveBeenCalledWith(
-        expect.objectContaining({ startDateTime: null, estimatedStartDate: '2023-05' }),
+        expect.objectContaining({ startDateTime: undefined, estimatedStartDate: '2023-05' }),
       ),
     );
   });
@@ -617,6 +620,111 @@ describe('ProceduresForm', () => {
     expect(mockShowSnackbar).toHaveBeenCalledWith(
       expect.objectContaining({ kind: 'success', title: 'Procedure updated' }),
     );
+  });
+
+  describe('when the procedure has an estimated start date', () => {
+    const clearYear = (user: ReturnType<typeof userEvent.setup>) => {
+      const estimatedStartGroup = screen.getByRole('group', { name: /estimated start date/i });
+      return user.click(within(estimatedStartGroup).getAllByRole('button', { name: /clear selected item/i })[0]);
+    };
+
+    const changeYear = async (user: ReturnType<typeof userEvent.setup>, year: string) => {
+      await clearYear(user);
+      await user.click(screen.getByRole('combobox', { name: /year/i }));
+      await user.click(screen.getByRole('option', { name: year }));
+    };
+
+    beforeEach(() => {
+      mockUseConceptSearch.mockReturnValue({ searchResults: searchedProcedure, isSearching: false, error: undefined });
+      mockUpdateProcedure.mockResolvedValue({ status: 200 } as unknown as FetchResponse);
+    });
+
+    it('keeps the estimate when another field is edited', async () => {
+      const user = userEvent.setup();
+      renderEditForm(mockProcedureWithEstimatedStart);
+
+      expect(screen.getByRole('combobox', { name: /year/i })).toHaveValue('2020');
+      expect(screen.getByRole('combobox', { name: /month/i })).toHaveValue('March');
+
+      await user.type(screen.getByDisplayValue('Test clinical notes'), ' updated');
+      await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateProcedure).toHaveBeenCalledWith(
+          'existing-proc-uuid',
+          expect.objectContaining({
+            startDateTime: undefined,
+            estimatedStartDate: '2020-03',
+            notes: 'Test clinical notes updated',
+          }),
+        ),
+      );
+    });
+
+    it('compares the end date with the start date from the backend while the estimate is unchanged', async () => {
+      const user = userEvent.setup();
+      // The tests run in UTC, where this end date is still in February
+      renderEditForm({
+        ...mockProcedureWithEstimatedStart,
+        startDateTime: '2020-03-01T00:00:00.000+0530',
+        endDateTime: '2020-03-01T00:30:00.000+0530',
+      });
+
+      await user.type(screen.getByDisplayValue('Test clinical notes'), ' updated');
+      await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateProcedure).toHaveBeenCalledWith(
+          'existing-proc-uuid',
+          expect.objectContaining({ estimatedStartDate: '2020-03', notes: 'Test clinical notes updated' }),
+        ),
+      );
+    });
+
+    it('requires a start date when the estimated year is cleared', async () => {
+      const user = userEvent.setup();
+      renderEditForm(mockProcedureWithEstimatedStart);
+
+      await clearYear(user);
+      await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+      expect(await screen.findByText(/start date is required/i)).toBeInTheDocument();
+      expect(mockUpdateProcedure).not.toHaveBeenCalled();
+    });
+
+    it('accepts an end date that is after the new estimate but before the old one', async () => {
+      const user = userEvent.setup();
+      renderEditForm(mockProcedureWithEstimatedStart);
+
+      await changeYear(user, '2018');
+      const endDate = within(screen.getByRole('group', { name: /end date and time/i })).getByLabelText(/^date$/i);
+      await user.tripleClick(endDate);
+      await user.paste('2018-06-15');
+      await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateProcedure).toHaveBeenCalledWith(
+          'existing-proc-uuid',
+          expect.objectContaining({
+            startDateTime: undefined,
+            estimatedStartDate: '2018-03',
+            endDateTime: expect.stringContaining('2018-06-15'),
+          }),
+        ),
+      );
+      expect(screen.queryByText(/end date must be on or after start date/i)).not.toBeInTheDocument();
+    });
+
+    it('blocks save when the new estimate is after the end date', async () => {
+      const user = userEvent.setup();
+      renderEditForm(mockProcedureWithEstimatedStart);
+
+      await changeYear(user, '2022');
+      await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+      expect(await screen.findByText(/end date must be on or after start date/i)).toBeInTheDocument();
+      expect(mockUpdateProcedure).not.toHaveBeenCalled();
+    });
   });
 
   // ── Missing required field validations ────────────────────────────────────
