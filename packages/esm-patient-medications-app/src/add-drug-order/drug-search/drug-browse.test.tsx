@@ -231,6 +231,37 @@ describe('DrugBrowse', () => {
 
     expect(screen.getByRole('combobox')).toBeDisabled();
   });
+
+  test('filters category options by search term and returns empty list when no match exists', async () => {
+    const user = userEvent.setup();
+    renderDrugBrowse();
+
+    const combobox = screen.getByRole('combobox');
+    await user.click(combobox);
+
+    // Empty search field displays all available options
+    expect(screen.getAllByRole('option')).toHaveLength(mockConceptSets.length);
+
+    // Partial and case-insensitive matching displays only matching concepts
+    await user.type(combobox, 'analg');
+    const matchingOptions = screen.getAllByRole('option');
+    expect(matchingOptions).toHaveLength(1);
+    expect(matchingOptions[0]).toHaveTextContent('Analgesics');
+
+    // Non-matching search term returns an empty list
+    await user.clear(combobox);
+    await user.type(combobox, 'ABC');
+    expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+    // Clearing search field displays all available options again
+    await user.clear(combobox);
+    expect(screen.getAllByRole('option')).toHaveLength(mockConceptSets.length);
+
+    // Reopening the ComboBox with an already-selected item displays all options
+    await user.click(screen.getByRole('option', { name: 'Analgesics' }));
+    await user.click(combobox);
+    expect(screen.getAllByRole('option')).toHaveLength(mockConceptSets.length);
+  });
 });
 
 function renderDrugBrowse(overrides = {}) {

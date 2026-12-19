@@ -171,6 +171,31 @@ describe('AllergyForm', () => {
         kind: 'error',
       });
     });
+
+    it('filters allergen options by search term and returns empty list when no match exists', async () => {
+      renderAllergyForm();
+
+      const allergenInput = screen.getByRole('combobox', { name: /allergen/i });
+      await user.click(allergenInput);
+
+      const allOptions = screen.getAllByRole('option');
+      expect(allOptions.length).toBe(mockAllergens.length + 1);
+
+      await user.type(allergenInput, 'inhibitor');
+      const partialMatches = screen.getAllByRole('option');
+      expect(partialMatches).toHaveLength(1);
+      expect(partialMatches[0]).toHaveTextContent(aceInhibitorsAllergen.display);
+      await user.clear(allergenInput);
+      await user.type(allergenInput, 'ABC');
+      expect(screen.queryAllByRole('option')).toHaveLength(0);
+
+      await user.clear(allergenInput);
+      expect(screen.getAllByRole('option').length).toBe(mockAllergens.length + 1);
+
+      await user.click(screen.getByRole('option', { name: aceInhibitorsAllergen.display }));
+      await user.click(allergenInput);
+      expect(screen.getAllByRole('option').length).toBe(mockAllergens.length + 1);
+    });
   });
 
   describe('Editing an existing allergy', () => {

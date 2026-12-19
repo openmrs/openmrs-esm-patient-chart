@@ -480,6 +480,12 @@ export function AllergyForm({
                         readOnly={inEditMode}
                         placeholder={t('selectAllergen', 'Select the allergen')}
                         selectedItem={value as unknown as Allergen}
+                        shouldFilterItem={({ inputValue, item, itemToString }) => {
+                          if (!inputValue || inputValue === (value as Allergen)?.display) {
+                            return true;
+                          }
+                          return itemToString?.(item)?.toLowerCase().includes(inputValue.toLowerCase()) ?? false;
+                        }}
                         titleText={t('allergen', 'Allergen')}
                       />
                     )}

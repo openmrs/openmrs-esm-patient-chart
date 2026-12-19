@@ -96,6 +96,12 @@ export default function DrugBrowse({
           items={conceptSets}
           selectedItem={rootConceptSet}
           itemToString={(item) => item?.display ?? ''}
+          shouldFilterItem={({ inputValue, item, itemToString }) => {
+            if (!inputValue || inputValue === rootConceptSet?.display) {
+              return true;
+            }
+            return itemToString?.(item)?.toLowerCase().includes(inputValue.toLowerCase()) ?? false;
+          }}
           placeholder={t('selectCategory', 'Search and select a category (e.g. Mental Health)')}
           aria-label={t('selectCategory', 'Search and select a category (e.g. Mental Health)')}
           titleText={t('browseDrugsByCategory', 'Browse drugs by category')}
