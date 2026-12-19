@@ -160,7 +160,9 @@ const AddDrugOrder: React.FC<AddDrugOrderProps> = ({
   const submitDrugOrderToServer = useCallback(
     async (finalizedOrder: DrugOrderBasketItem) => {
       const handleSuccess = () => {
-        clearOrders();
+        // The revised order was posted on its own, so only basket items for the order it
+        // replaces are now out of date. Keep the rest of the basket, which is not signed yet.
+        clearOrders({ exceptThoseMatching: (order) => order.previousOrder !== finalizedOrder.previousOrder });
         mutateOrders();
 
         /* Translation keys used by showOrderSuccessToast:

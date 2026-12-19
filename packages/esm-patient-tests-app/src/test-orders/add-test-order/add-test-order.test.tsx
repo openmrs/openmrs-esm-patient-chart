@@ -1,7 +1,7 @@
 import React from 'react';
 import { vi, describe, it, expect, test, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
-import { render, renderHook, screen, waitFor } from '@testing-library/react';
+import { act, render, renderHook, screen, waitFor } from '@testing-library/react';
 import { _resetOrderBasketStore } from '@openmrs/esm-patient-common-lib/src/orders/store';
 import { type PostDataPrepLabOrderFunction } from '../api';
 import {
@@ -13,8 +13,11 @@ import {
   useSession,
 } from '@openmrs/esm-framework';
 import {
+  type OrderBasketItem,
   type OrderBasketWindowProps,
   type PostDataPrepFunction,
+  postOrder,
+  type TestOrderBasketItem,
   useOrderBasket,
   useOrderType,
 } from '@openmrs/esm-patient-common-lib';
@@ -31,6 +34,7 @@ const mockUseSession = vi.mocked(useSession);
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
 const mockUseOrderType = vi.mocked(useOrderType);
 const mockUsePatient = vi.mocked(usePatient);
+const mockPostOrder = vi.mocked(postOrder);
 
 const mockTestTypes = [
   // {
@@ -62,6 +66,7 @@ vi.mock('./useTestTypes', () => ({
 vi.mock('@openmrs/esm-patient-common-lib', async () => ({
   ...((await vi.importActual('@openmrs/esm-patient-common-lib')) as object),
   useOrderType: vi.fn(),
+  postOrder: vi.fn(),
 }));
 
 function renderAddLabOrderWorkspace() {
@@ -267,6 +272,64 @@ describe('AddLabOrder', () => {
     await user.click(screen.getByRole('button', { name: /discard/i }));
 
     expect(mockCloseWorkspace).toHaveBeenCalled();
+  });
+
+  test('modifying an active order keeps the other unsigned orders in the order basket', async () => {
+    const user = userEvent.setup();
+    mockPostOrder.mockResolvedValueOnce({ ok: true } as Awaited<ReturnType<typeof postOrder>>);
+
+    const revisedOrder: TestOrderBasketItem = {
+      ...createEmptyLabOrder(mockTestTypes[0], mockSessionDataResponse.data.currentProvider.uuid, null),
+      action: 'REVISE',
+      previousOrder: 'active-order-uuid',
+    };
+    // A pending change to the same active order, which the modification replaces
+    const staleItem: TestOrderBasketItem = { ...revisedOrder, action: 'DISCONTINUE' };
+    const newLabOrder = createEmptyLabOrder(
+      { conceptUuid: 'test-lab-uuid-3', label: 'HEMOGLOBIN', synonyms: [] },
+      mockSessionDataResponse.data.currentProvider.uuid,
+      null,
+    );
+    const drugOrder = { action: 'NEW', display: 'Aspirin 81mg' } as OrderBasketItem;
+
+    const identity = ((x) => x) as unknown as PostDataPrepFunction;
+    const { result: medications } = renderHook(() => useOrderBasket(mockPatient, 'medications', identity));
+    const { result: labs } = renderHook(() => useOrderBasket(mockPatient, 'test-lab-order-type-uuid', identity));
+    const { result: basket } = renderHook(() => useOrderBasket(mockPatient));
+    act(() => {
+      medications.current.setOrders([drugOrder]);
+      labs.current.setOrders([newLabOrder, staleItem]);
+    });
+    expect(basket.current.orders).toHaveLength(3);
+
+    render(
+      <AddTestOrderWorkspace
+        closeWorkspace={mockCloseWorkspace}
+        workspaceProps={{
+          orderTypeUuid: 'test-lab-order-type-uuid',
+          orderToEditOrdererUuid: '',
+          order: revisedOrder,
+        }}
+        groupProps={{}}
+        workspaceName={''}
+        launchChildWorkspace={vi.fn()}
+        windowName={''}
+        windowProps={{
+          patientUuid: mockPatient.id,
+          patient: mockPatient,
+          visitContext: null,
+        }}
+        isRootWorkspace={false}
+        showActionMenu={true}
+      />,
+    );
+    await user.click(screen.getByRole('button', { name: /save order/i }));
+
+    await waitFor(() => expect(mockCloseWorkspace).toHaveBeenCalled());
+    expect(mockPostOrder).toHaveBeenCalledWith(
+      expect.objectContaining({ action: 'REVISE', previousOrder: 'active-order-uuid' }),
+    );
+    expect(basket.current.orders).toEqual([drugOrder, newLabOrder]);
   });
 
   test('save order button is disabled while submitting', async () => {

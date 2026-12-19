@@ -135,7 +135,9 @@ export function OrderForm({
         prepOrderPostData(finalizedOrder, patient.id, finalizedOrder?.encounterUuid, orderToEditOrdererUuid),
       )
         .then(() => {
-          clearOrders();
+          // The revised order was posted on its own, so only basket items for the order it
+          // replaces are now out of date. Keep the rest of the basket, which is not signed yet.
+          clearOrders({ exceptThoseMatching: (order) => order.previousOrder !== finalizedOrder.previousOrder });
           mutateOrders();
           showSnackbar({
             isLowContrast: false,
