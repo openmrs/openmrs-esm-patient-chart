@@ -255,6 +255,7 @@ const ProceduresFormComponent: React.FC<ProceduresFormComponentProps> = ({
 
                 if (!isKnown) {
                   setValue('startDateTime', null);
+                  setValue('isStartTimeValid', true);
                 }
 
                 setEstimatedYear('');
@@ -276,6 +277,7 @@ const ProceduresFormComponent: React.FC<ProceduresFormComponentProps> = ({
                     idPrefix="startDateTime"
                     value={field.value}
                     onChange={field.onChange}
+                    onTimeValidityChange={(isValid) => setValue('isStartTimeValid', isValid, { shouldDirty: true })}
                     invalid={Boolean(fieldState.error?.message)}
                     invalidText={fieldState.error?.message}
                     maxDate={today}
@@ -329,6 +331,7 @@ const ProceduresFormComponent: React.FC<ProceduresFormComponentProps> = ({
                   idPrefix="endDateTime"
                   value={field.value}
                   onChange={field.onChange}
+                  onTimeValidityChange={(isValid) => setValue('isEndTimeValid', isValid, { shouldDirty: true })}
                   invalid={Boolean(fieldState.error?.message)}
                   invalidText={fieldState.error?.message}
                   minDate={endDateMin}

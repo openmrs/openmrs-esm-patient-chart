@@ -21,6 +21,9 @@ const createSchema = (t: (key: string, fallback: string) => string) =>
       bodySite: z.string().min(1, t('bodySiteRequired', 'Body site is required')),
       startDateTime: z.date().optional().nullable(),
       endDateTime: z.date().optional().nullable(),
+      // The time fields show their own errors. These only block saving.
+      isStartTimeValid: z.boolean().refine(Boolean),
+      isEndTimeValid: z.boolean().refine(Boolean),
       status: z.string().min(1, t('statusRequired', 'Status is required')),
       notes: z.string().optional(),
       estimatedStartDate: z.string().optional(),
@@ -83,6 +86,8 @@ const ProceduresFormWorkspace: React.FC<PatientWorkspace2DefinitionProps<Procedu
       bodySite: procedure?.bodySite?.uuid ?? '',
       startDateTime: procedure?.startDateTime ? new Date(procedure.startDateTime) : null,
       endDateTime: procedure?.endDateTime ? new Date(procedure.endDateTime) : null,
+      isStartTimeValid: true,
+      isEndTimeValid: true,
       status: procedure?.status?.uuid ?? '',
       notes: procedure?.notes ?? '',
       estimatedStartDate: procedure?.estimatedStartDate ?? '',
