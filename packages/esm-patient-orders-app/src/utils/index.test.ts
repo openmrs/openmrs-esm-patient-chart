@@ -1,6 +1,12 @@
 import type { Order } from '@openmrs/esm-patient-common-lib';
 import { describe, it, expect } from 'vitest';
-import { buildGeneralOrder, buildLabOrder, buildMedicationOrder } from './index';
+import {
+  buildGeneralOrder,
+  buildLabOrder,
+  buildMedicationOrder,
+  getObservationDisplayValue,
+  interpretObservation,
+} from './index';
 
 const medicationOrder = {
   uuid: 'order-uuid',
@@ -203,5 +209,28 @@ describe('buildGeneralOrder', () => {
         visit: null,
       }),
     );
+  });
+});
+
+describe('getObservationDisplayValue', () => {
+  it('shows a numeric value of 0', () => {
+    expect(getObservationDisplayValue(0)).toBe('0');
+  });
+
+  it.each([[null], [undefined], ['']])('shows a placeholder for %j', (value) => {
+    expect(getObservationDisplayValue(value)).toBe('--');
+  });
+});
+
+describe('interpretObservation', () => {
+  it('shows a numeric value of 0 with its units', () => {
+    const { displayValue } = interpretObservation(
+      { value: 0 } as Parameters<typeof interpretObservation>[0],
+      {
+        units: 'mg/dL',
+      } as Parameters<typeof interpretObservation>[1],
+    );
+
+    expect(displayValue).toBe('0 mg/dL');
   });
 });
