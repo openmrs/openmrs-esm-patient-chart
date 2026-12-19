@@ -983,4 +983,28 @@ describe('ObsTableHorizontal editable mode', () => {
       );
     });
   });
+
+  it('renders without crashing when a coded observation has no coding array', () => {
+    mockUseObs.mockReturnValue({
+      data: {
+        observations: mockObsData.map((obs) =>
+          obs.dataType === 'Coded' ? ({ ...obs, valueCodeableConcept: {} } as any) : obs,
+        ),
+        concepts: mockConceptData,
+        encounters: mockEncounters,
+      },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaHorizontal) as object),
+      title: 'Diagnosis',
+      data: [{ concept: '1284AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Diagnosis' }],
+    });
+
+    render(<ObsTableHorizontal patientUuid="patient-123" />);
+    expect(screen.getByRole('heading', { name: 'Diagnosis' })).toBeInTheDocument();
+  });
 });

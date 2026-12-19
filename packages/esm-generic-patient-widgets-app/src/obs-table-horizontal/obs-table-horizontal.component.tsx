@@ -216,8 +216,8 @@ const ObsTableHorizontal: React.FC<ObsTableHorizontalProps> = ({ patientUuid }) 
 
           case 'Coded':
             columnData.obs[obs.conceptUuid] = {
-              value: obs.valueCodeableConcept?.coding[0]?.code,
-              display: obs.valueCodeableConcept?.coding[0]?.display,
+              value: obs.valueCodeableConcept?.coding?.[0]?.code,
+              display: obs.valueCodeableConcept?.coding?.[0]?.display,
               obsUuid: obs.id,
               dataType: 'Coded',
             };
