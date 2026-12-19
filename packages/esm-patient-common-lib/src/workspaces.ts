@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback } from 'react';
 import {
   launchWorkspace2,
   navigate,
@@ -7,7 +7,11 @@ import {
   type Visit,
   type Workspace2DefinitionProps,
 } from '@openmrs/esm-framework';
-import { getPatientChartStoreState, usePatientChartStore } from './store/patient-chart-store';
+import {
+  getPatientChartStoreState,
+  usePatientChartStore,
+  whenWorkspaceGroupHasVisit,
+} from './store/patient-chart-store';
 import { useSystemVisitSetting } from './useSystemVisitSetting';
 
 export interface PatientWorkspaceGroupProps {
@@ -244,20 +248,8 @@ export function useActionMenuButtonLaunchProps<T extends object>(
 }
 
 export function useStartVisitIfNeeded(patientUuid: string) {
-  const { activeVisit, workspaceGroupVisitUuid } = usePatientChartStore(patientUuid);
+  const { activeVisit } = usePatientChartStore(patientUuid);
   const { systemVisitEnabled } = useSystemVisitSetting();
-  // Setting a new active visit makes the patient chart relaunch its workspace group, which closes
-  // any workspace opened before the relaunch. So a pending prompt resolves only once the workspace
-  // group has the new active visit.
-  const pendingPromptResolvers = useRef<Array<() => void>>([]);
-
-  useEffect(() => {
-    if (activeVisit && workspaceGroupVisitUuid === activeVisit.uuid) {
-      const resolvers = pendingPromptResolvers.current;
-      pendingPromptResolvers.current = [];
-      resolvers.forEach((resolvePrompt) => resolvePrompt());
-    }
-  }, [activeVisit, workspaceGroupVisitUuid]);
 
   const startVisitIfNeeded = useCallback(async (): Promise<boolean> => {
     if (!systemVisitEnabled || activeVisit) {
@@ -266,11 +258,14 @@ export function useStartVisitIfNeeded(patientUuid: string) {
       return new Promise<boolean>((resolve) => {
         const resolveOnceWorkspaceGroupHasVisit = (visit: Visit) => {
           // A visit created in the past never becomes the active visit, so there's nothing to wait for
-          if (visit.stopDatetime) {
+          if (visit?.stopDatetime) {
             resolve(false);
             return;
           }
-          pendingPromptResolvers.current.push(() => resolve(true));
+          // Setting a new active visit makes the patient chart relaunch its workspace group, which closes
+          // any workspace opened before the relaunch, possibly the one that asked. So a started visit
+          // resolves only once the workspace group has it, waiting on the store rather than on the caller.
+          whenWorkspaceGroupHasVisit(patientUuid, () => resolve(true));
         };
 
         const dispose = showModal('start-visit-dialog', {
