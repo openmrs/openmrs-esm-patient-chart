@@ -18,6 +18,30 @@ export const getPatientSeries = (weights: Array<Observation>, birthDate: dayjs.D
         return null;
       }
 
+      // Preserve the existing kilogram assumption when no unit is supplied.
+      const unit = observation.unit?.trim().toLowerCase();
+      let valueInKg: number | null;
+      switch (unit) {
+        case undefined:
+        case '':
+        case 'kg':
+          valueInKg = observation.value;
+          break;
+        case 'g':
+          valueInKg = observation.value / 1000;
+          break;
+        case 'lb':
+        case 'lbs':
+        case '[lb_av]':
+          valueInKg = observation.value * 0.45359237;
+          break;
+        default:
+          valueInKg = null;
+      }
+      if (valueInKg == null || !Number.isFinite(valueInKg)) {
+        return null;
+      }
+
       const observationDate = dayjs(observation.effectiveDateTime);
       if (!observationDate.isValid()) {
         return null;
@@ -31,7 +55,7 @@ export const getPatientSeries = (weights: Array<Observation>, birthDate: dayjs.D
       return {
         group: patientWeightLabel,
         age: ageInMonths,
-        value: observation.value,
+        value: valueInKg,
       };
     })
     .filter((item): item is ChartDatum => item !== null)
