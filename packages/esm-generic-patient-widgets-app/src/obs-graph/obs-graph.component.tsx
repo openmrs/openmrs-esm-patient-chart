@@ -32,11 +32,15 @@ const ObsGraph: React.FC<ObsGraphProps> = ({ patientUuid }) => {
     );
   }, [config.data, observations]);
 
-  const configByConceptUuid = useMemo(() => {
+  // The chart matches colors to lines by name, so the chart data and the color scale must use the same names
+  const lineNameByConceptUuid = useMemo(() => {
     return Object.fromEntries(
-      observations.map((o) => [o.conceptUuid, config.data.find((c) => c.concept === o.conceptUuid)]),
+      config.data.map(({ concept, label }) => [
+        concept,
+        label ? t(label, label) : obsByConceptUuid[concept][0]?.code.text,
+      ]),
     );
-  }, [observations, config.data]);
+  }, [config.data, obsByConceptUuid, t]);
 
   const groupedConfigData = useMemo(
     () =>
@@ -72,9 +76,7 @@ const ObsGraph: React.FC<ObsGraphProps> = ({ patientUuid }) => {
         .map((c) => obsByConceptUuid[c.concept])
         .flat()
         .map((obs) => ({
-          group: configByConceptUuid[obs.conceptUuid].label
-            ? t(configByConceptUuid[obs.conceptUuid].label, configByConceptUuid[obs.conceptUuid].label)
-            : obs.code.text,
+          group: lineNameByConceptUuid[obs.conceptUuid],
           key: new Date(obs.effectiveDateTime),
           value: obs.valueQuantity.value,
         }));
@@ -85,12 +87,12 @@ const ObsGraph: React.FC<ObsGraphProps> = ({ patientUuid }) => {
 
       return chartRecords;
     },
-    [obsByConceptUuid, configByConceptUuid, config.graphOldestFirst, t],
+    [obsByConceptUuid, lineNameByConceptUuid, config.graphOldestFirst],
   );
 
   const chartColors = useMemo(
-    () => Object.fromEntries(selectedMenuItem.concepts.map((d) => [d.label, d.color])),
-    [selectedMenuItem.concepts],
+    () => Object.fromEntries(selectedMenuItem.concepts.map((d) => [lineNameByConceptUuid[d.concept], d.color])),
+    [selectedMenuItem.concepts, lineNameByConceptUuid],
   );
 
   const chartOptions: LineChartOptions = useMemo(() => {
