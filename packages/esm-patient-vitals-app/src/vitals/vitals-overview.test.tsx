@@ -89,6 +89,21 @@ describe('VitalsOverview', () => {
     expect(ErrorState).toHaveBeenCalledWith(expect.objectContaining({ error: mockError, headerTitle: 'Vitals' }), {});
   });
 
+  it.each([true, false])('only offers encounter actions for linked readings (notes shown: %s)', async (withNotes) => {
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      data: [
+        { ...formattedVitals[0], encounterUuid: '0', note: withNotes ? 'Follow up' : undefined },
+        { ...formattedVitals[2], id: 'Observation/standalone' },
+      ],
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<VitalsOverview {...testProps} />);
+
+    const menus = await screen.findAllByRole('button', { name: /edit or delete vitals/i });
+    expect(menus).toHaveLength(1);
+    expect(menus[0]).toHaveAttribute('id', '0');
+  });
+
   it("renders a tabular overview of the patient's vital signs", async () => {
     const user = userEvent.setup();
 

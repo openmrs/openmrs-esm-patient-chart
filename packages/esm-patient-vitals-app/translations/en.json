@@ -31,6 +31,8 @@
   "encounterUuidRequired": "Encounter UUID is required to delete vitals or biometrics",
   "error": "Error",
   "errorDeleting": "Error deleting vitals and biometrics",
+  "errorLoadingVitalsAndBiometrics": "Could not load vitals and biometrics",
+  "errorLoadingWeight": "Could not load weight",
   "female": "Female",
   "goToSummary": "Go to Summary",
   "heartRate": "Heart rate",

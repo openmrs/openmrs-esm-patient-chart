@@ -10,7 +10,6 @@ import {
   type OpenmrsResource,
 } from '@openmrs/esm-framework';
 import useSWRImmutable from 'swr/immutable';
-import useSWRInfinite from 'swr/infinite';
 import { type ConfigObject } from '../config-schema';
 import {
   assessValue,
@@ -18,18 +17,10 @@ import {
   interpretBloodPressure,
   mapFhirInterpretationToObservationInterpretation,
 } from './helpers';
-import type {
-  FHIRObservationResource,
-  FHIRSearchBundleResponse,
-  MappedVitals,
-  PatientVitalsAndBiometrics,
-  VitalsResponse,
-} from './types';
+import type { FHIRObservationResource, MappedVitals, PatientVitalsAndBiometrics, VitalsResponse } from './types';
 
 const pageSize = 100;
 
-/** We use this as the first value to the SWR key to be able to invalidate all relevant cached entries */
-const swrKeyNeedle = Symbol('vitalsAndBiometrics');
 const encounterRepresentation =
   'custom:(uuid,encounterDatetime,encounterType:(uuid,display),obs:(uuid,concept:(uuid,display),value,interpretation))';
 
@@ -46,15 +37,6 @@ type ConceptRange = {
 };
 
 type VitalsAndBiometricsMode = 'vitals' | 'biometrics' | 'both';
-
-type VitalsAndBiometricsSwrKey = {
-  swrKeyNeedle: typeof swrKeyNeedle;
-  mode: VitalsAndBiometricsMode;
-  patientUuid: string;
-  conceptUuids: string;
-  page: number;
-  prevPageData: FHIRSearchBundleResponse;
-};
 
 type VitalsFetchResponse = FetchResponse<VitalsResponse>;
 
@@ -172,10 +154,8 @@ export const withUnit = (label: string, unit: string | null | undefined) => {
   return `${label} ${unit ? `(${unit})` : ''}`;
 };
 
-// We need to track a bound mutator for basically every hook, because there does not appear to be
-// a way to invalidate an SWRInfinite key that works other than using the bound mutator
-// Each hook stores one function that reloads both its vitals and its notes in the vitalsHooksMutates
-// map, and removes it (via a useEffect hook) when the hook is unmounted.
+// Each mounted hook stores one function that reloads both its vitals and its notes, so the save and
+// delete callbacks can refresh every mounted collection. It is removed when the hook unmounts.
 let vitalsHooksCounter = 0;
 const vitalsHooksMutates = new Map<number, () => Promise<unknown>>();
 
@@ -228,22 +208,18 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
   const { concepts } = useConfig<ConfigObject>();
   const { conceptRanges } = useVitalsConceptMetadata(patientUuid);
 
-  const getPage = useCallback(
-    (page: number, prevPageData: FHIRSearchBundleResponse): VitalsAndBiometricsSwrKey => ({
-      swrKeyNeedle,
-      mode,
-      patientUuid,
-      conceptUuids: conceptUuids.join(','),
-      page,
-      prevPageData,
-    }),
-    [mode, conceptUuids, patientUuid],
-  );
+  const searchParams = new URLSearchParams({
+    code: conceptUuids.join(','),
+    _summary: 'data',
+    _sort: '-date',
+    _count: pageSize.toString(),
+  });
+  const url =
+    patientUuid && conceptUuids.length
+      ? `${fhirBaseUrl}/Observation?subject:Patient=${patientUuid}&${searchParams}`
+      : null;
 
-  const { data, isLoading, isValidating, setSize, error, size, mutate } = useSWRInfinite<VitalsFetchResponse, Error>(
-    getPage,
-    handleFetch,
-  );
+  const { data, isLoading, isValidating, error, mutate } = useFhirFetchAll<FHIRObservationResource>(url);
 
   // Fetch note observations separately so that note-only encounters are never included
   // as standalone vitals entries. Notes are merged into existing vitals encounters below.
@@ -264,97 +240,61 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
     };
   }, [mutate, mutateNotes]);
 
-  const getVitalsMapKey = useCallback(
-    (conceptUuid: string): string => {
-      switch (conceptUuid) {
-        case concepts.systolicBloodPressureUuid:
-          return 'systolic';
-        case concepts.diastolicBloodPressureUuid:
-          return 'diastolic';
-        case concepts.pulseUuid:
-          return 'pulse';
-        case concepts.temperatureUuid:
-          return 'temperature';
-        case concepts.oxygenSaturationUuid:
-          return 'spo2';
-        case concepts.respiratoryRateUuid:
-          return 'respiratoryRate';
-        case concepts.heightUuid:
-          return 'height';
-        case concepts.weightUuid:
-          return 'weight';
-        case concepts.midUpperArmCircumferenceUuid:
-          return 'muac';
-        case concepts.bodyMassIndexUuid:
-          return 'bmi';
-        default:
-          return ''; // or throw an error for unknown conceptUuid
-      }
-    },
-    [
-      concepts.bodyMassIndexUuid,
-      concepts.heightUuid,
-      concepts.midUpperArmCircumferenceUuid,
-      concepts.systolicBloodPressureUuid,
-      concepts.oxygenSaturationUuid,
-      concepts.diastolicBloodPressureUuid,
-      concepts.pulseUuid,
-      concepts.respiratoryRateUuid,
-      concepts.temperatureUuid,
-      concepts.weightUuid,
-    ],
-  );
+  const fieldByConcept = useMemo(() => {
+    const fields: Array<[string, keyof PatientVitalsAndBiometrics]> = [
+      [concepts.systolicBloodPressureUuid, 'systolic'],
+      [concepts.diastolicBloodPressureUuid, 'diastolic'],
+      [concepts.pulseUuid, 'pulse'],
+      [concepts.temperatureUuid, 'temperature'],
+      [concepts.oxygenSaturationUuid, 'spo2'],
+      [concepts.respiratoryRateUuid, 'respiratoryRate'],
+      [concepts.heightUuid, 'height'],
+      [concepts.weightUuid, 'weight'],
+      [concepts.midUpperArmCircumferenceUuid, 'muac'],
+      [concepts.bodyMassIndexUuid, 'bmi'],
+    ];
+    // Keep the first match if two fields share a concept UUID.
+    return new Map(fields.reverse());
+  }, [concepts]);
 
   const formattedObs: Array<PatientVitalsAndBiometrics> = useMemo(() => {
-    const vitalsHashTable: Map<string, Partial<PatientVitalsAndBiometrics>> = data?.[0]?.data?.entry
-      ?.map((entry) => entry.resource)
-      .filter(Boolean)
-      .map(mapVitalsAndBiometrics)
-      ?.reduce((vitalsHashTable, vitalSign) => {
-        const encounterId = vitalSign.encounterId;
-        if (vitalsHashTable.has(encounterId) && vitalsHashTable.get(encounterId)) {
-          vitalsHashTable.set(encounterId, {
-            ...vitalsHashTable.get(encounterId),
-            [getVitalsMapKey(vitalSign.code)]: vitalSign.value,
-            [getInterpretationKey(getVitalsMapKey(vitalSign.code))]: vitalSign.interpretation,
-          });
-        } else {
-          if (vitalSign.value != null) {
-            vitalsHashTable.set(encounterId, {
-              date:
-                typeof vitalSign.recordedDate === 'string'
-                  ? vitalSign.recordedDate
-                  : vitalSign.recordedDate.toDateString(),
-              [getVitalsMapKey(vitalSign.code)]: vitalSign.value,
-              [getInterpretationKey(getVitalsMapKey(vitalSign.code))]: vitalSign.interpretation,
-            });
-          }
-        }
-        return vitalsHashTable;
-      }, new Map<string, Partial<PatientVitalsAndBiometrics>>()) ??
-    new Map<string, Partial<PatientVitalsAndBiometrics>>();
+    const vitalsHashTable = new Map<string, PatientVitalsAndBiometrics>();
+    const readingDates = new Map<string, string>();
+    data?.filter(Boolean).forEach((resource) => {
+      const { code, encounterUuid, interpretation, recordedDate, value } = mapVitalsAndBiometrics(resource);
+      const key = fieldByConcept.get(code);
+      const id = encounterUuid ?? `Observation/${resource.id}`;
+      const existing = vitalsHashTable.get(id);
+      const readingKey = `${id}\n${key}`;
 
-    // Attach notes to their existing vitals encounters. Encounters that contain only
-    // a note observation (no numeric vitals) are intentionally skipped so they never
-    // surface as standalone entries in the vitals list.
-    // A bundle with no results has no `entry` field, which useFhirFetchAll returns as
-    // `[undefined]`, so drop empty entries.
+      // Pages are sorted newest first, and the server lists readings with the same date in the order they
+      // were created. Keep the newest reading, or the last one created when dates match, with its interpretation.
+      if (!key || value == null || (existing?.[key] != null && readingDates.get(readingKey) !== recordedDate)) {
+        return;
+      }
+
+      readingDates.set(readingKey, recordedDate);
+      vitalsHashTable.set(id, {
+        ...(existing ?? { id, encounterUuid, date: recordedDate }),
+        [key]: value,
+        [getInterpretationKey(key)]: interpretation,
+      });
+    });
+
+    // Only attach notes to existing rows so note-only encounters stay out of the vitals list.
+    // Like the readings above, keep the newest note, or the last one created when dates match.
+    const noteDates = new Map<string, string>();
     notes?.filter(Boolean).forEach((resource) => {
-      const encounterId = extractEncounterUuid(resource.encounter);
-      if (encounterId && vitalsHashTable.has(encounterId)) {
-        vitalsHashTable.set(encounterId, {
-          ...vitalsHashTable.get(encounterId),
-          note: resource.valueString,
-        });
+      const encounterUuid = extractEncounterUuid(resource.encounter);
+      const row = encounterUuid && vitalsHashTable.get(encounterUuid);
+      if (row && (row.note == null || noteDates.get(encounterUuid) === resource.effectiveDateTime)) {
+        row.note = resource.valueString;
+        noteDates.set(encounterUuid, resource.effectiveDateTime);
       }
     });
 
-    return Array.from(vitalsHashTable).map(([encounterId, vitalSigns]) => {
-      const result = {
-        id: encounterId,
-        date: vitalSigns.date,
-        ...vitalSigns,
-      };
+    return Array.from(vitalsHashTable.values()).map((vitalSigns) => {
+      const result = { ...vitalSigns };
 
       if (mode === 'both' || mode === 'biometrics') {
         // Prefer the persisted BMI obs (value + interpretation from the backend) when present.
@@ -373,28 +313,17 @@ export function useVitalsAndBiometrics(patientUuid: string, mode: VitalsAndBiome
           vitalSigns.systolicRenderInterpretation,
           vitalSigns.diastolicRenderInterpretation,
         );
-        result.pulseRenderInterpretation = vitalSigns.pulseRenderInterpretation;
-        result.temperatureRenderInterpretation = vitalSigns.temperatureRenderInterpretation;
-        result.spo2RenderInterpretation = vitalSigns.spo2RenderInterpretation;
-        result.respiratoryRateRenderInterpretation = vitalSigns.respiratoryRateRenderInterpretation;
       }
 
       return result;
     });
-  }, [conceptRanges, concepts, data, getVitalsMapKey, mode, notes]);
+  }, [conceptRanges, concepts, data, fieldByConcept, mode, notes]);
 
   return {
     data: data ? formattedObs : undefined,
-    isLoading,
+    isLoading: isLoading && !error,
     error,
-    hasMore: data?.length
-      ? !!data[data.length - 1].data?.link?.some((link: { relation?: string }) => link.relation === 'next')
-      : false,
     isValidating,
-    loadingNewData: isValidating,
-    setPage: setSize,
-    currentPage: size,
-    totalResults: data?.[0]?.data?.total ?? undefined,
     mutate,
   };
 }
@@ -448,30 +377,6 @@ export function useEncounterVitalsAndBiometrics(encounterUuid: string) {
 }
 
 /**
- * Fetcher for the useVitalsAndBiometricsHook
- * @internal
- */
-function handleFetch({ patientUuid, conceptUuids, page, prevPageData }: VitalsAndBiometricsSwrKey) {
-  if (prevPageData && !prevPageData?.data?.link.some((link) => link.relation === 'next')) {
-    return null;
-  }
-
-  let url = `${fhirBaseUrl}/Observation?subject:Patient=${patientUuid}&`;
-  let urlSearchParams = new URLSearchParams();
-
-  urlSearchParams.append('code', conceptUuids);
-  urlSearchParams.append('_summary', 'data');
-  urlSearchParams.append('_sort', '-date');
-  urlSearchParams.append('_count', pageSize.toString());
-
-  if (page) {
-    urlSearchParams.append('_getpagesoffset', (page * pageSize).toString());
-  }
-
-  return openmrsFetch<VitalsResponse>(url + urlSearchParams.toString());
-}
-
-/**
  * Mapper that converts a FHIR Observation resource into a MappedVitals object.
  * @internal
  */
@@ -508,7 +413,7 @@ function mapVitalsAndBiometrics(resource: FHIRObservationResource): MappedVitals
 
   return {
     code: resource?.code?.coding?.[0]?.code,
-    encounterId: extractEncounterUuid(resource.encounter),
+    encounterUuid: extractEncounterUuid(resource.encounter),
     // Use Observation.interpretation from FHIR when available (preferred).
     // Fallback to calculation for backward compatibility: existing observations may not have
     // interpretation set if they were created before interpretation was added, or if reference
@@ -556,11 +461,8 @@ export function deleteEncounter(encounterUuid: string) {
   });
 }
 
-function extractEncounterUuid(encounter: FHIRResource['resource']['encounter']): string {
-  if (!encounter || !encounter.reference) {
-    return '';
-  }
-  return encounter.reference.split('/')[1];
+function extractEncounterUuid(encounter: FHIRResource['resource']['encounter']): string | undefined {
+  return encounter?.reference?.split('/')[1] || undefined;
 }
 
 /**

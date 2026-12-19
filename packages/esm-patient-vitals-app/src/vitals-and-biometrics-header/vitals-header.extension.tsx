@@ -42,7 +42,7 @@ const VitalsHeader: React.FC<VitalsHeaderProps> = ({
   const { t } = useTranslation();
   const config = useConfig<ConfigObject>();
   const { conceptUnits } = useConceptUnits();
-  const { data: vitals, isLoading, isValidating } = useVitalsAndBiometrics(patientUuid, 'both');
+  const { data: vitals, error, isLoading, isValidating } = useVitalsAndBiometrics(patientUuid, 'both');
   const { conceptRanges, conceptRangeMap } = useVitalsConceptMetadata(patientUuid);
   const latestVitals = vitals?.[0];
   const [showDetailsPanel, setShowDetailsPanel] = useState(false);
@@ -322,7 +322,13 @@ const VitalsHeader: React.FC<VitalsHeaderProps> = ({
     <div className={styles.emptyStateVitalsHeader}>
       <div className={styles.container}>
         <span className={styles.heading}>{t('vitalsAndBiometrics', 'Vitals and biometrics')}</span>
-        <span className={styles.bodyText}>{t('noDataRecorded', 'No data has been recorded for this patient')}</span>
+        {error ? (
+          <span className={styles.bodyText} role="alert">
+            {t('errorLoadingVitalsAndBiometrics', 'Could not load vitals and biometrics')}
+          </span>
+        ) : (
+          <span className={styles.bodyText}>{t('noDataRecorded', 'No data has been recorded for this patient')}</span>
+        )}
       </div>
 
       {!hideLinks && (

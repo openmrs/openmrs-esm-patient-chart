@@ -40,40 +40,37 @@ function pulseObservation(encounterId: string, index: number) {
   };
 }
 
-function noteObservation(encounterId: string, text: string) {
+function noteObservation(encounterId: string, text: string, effectiveDateTime?: string) {
   return {
     resourceType: 'Observation',
     id: `note-${encounterId}`,
     code: { coding: [{ code: generalPatientNoteUuid, display: 'General patient note' }], text: 'General patient note' },
     encounter: { reference: `Encounter/${encounterId}`, type: 'Encounter' },
+    effectiveDateTime,
     valueString: text,
   };
 }
 
 const mockMutateNotes = vi.fn().mockResolvedValue(undefined);
+const mockMutateVitals = vi.fn().mockResolvedValue(undefined);
+
+const vitals = encounterIds.map((encounterId, index) => pulseObservation(encounterId, index));
 
 function mockNotes(notes: Array<ReturnType<typeof noteObservation> | undefined> | undefined) {
-  mockUseFhirFetchAll.mockReturnValue({ data: notes, mutate: mockMutateNotes } as unknown as ReturnType<
-    typeof useFhirFetchAll
-  >);
+  mockUseFhirFetchAll.mockImplementation(
+    (url: string | null) =>
+      (url === notesUrl
+        ? { data: notes, mutate: mockMutateNotes }
+        : { data: url ? vitals : undefined, mutate: mockMutateVitals }) as unknown as ReturnType<
+        typeof useFhirFetchAll
+      >,
+  );
 }
-
-const vitalsBundle = {
-  resourceType: 'Bundle',
-  total: encounterIds.length,
-  link: [{ relation: 'self', url: '' }],
-  entry: encounterIds.map((encounterId, index) => ({ resource: pulseObservation(encounterId, index) })),
-};
 
 describe('useVitalsAndBiometrics', () => {
   beforeEach(() => {
     mockUseConfig.mockReturnValue(config);
-    mockOpenmrsFetch.mockImplementation((url: string) => {
-      if (url.includes('conceptreferencerange')) {
-        return Promise.resolve({ data: { results: [] } } as Awaited<ReturnType<typeof openmrsFetch>>);
-      }
-      return Promise.resolve({ data: vitalsBundle } as Awaited<ReturnType<typeof openmrsFetch>>);
-    });
+    mockOpenmrsFetch.mockResolvedValue({ data: { results: [] } } as Awaited<ReturnType<typeof openmrsFetch>>);
   });
 
   it('fetches every page of notes for the patient', () => {
@@ -96,15 +93,40 @@ describe('useVitalsAndBiometrics', () => {
     });
   });
 
-  it('shows vitals entries without notes when the patient has no notes', async () => {
-    // A FHIR bundle with no results has no `entry` field, which useFhirFetchAll returns as `[undefined]`.
-    mockNotes([undefined]);
+  it('keeps the newest note when an encounter has multiple notes', async () => {
+    mockNotes([
+      noteObservation('encounter-1', 'Latest note', '2024-03-02T10:00:00+00:00'),
+      { ...noteObservation('encounter-1', 'Earlier note', '2024-03-01T10:00:00+00:00'), id: 'earlier-note' },
+    ]);
 
-    const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id, 'vitals'), { wrapper });
+    const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id), { wrapper });
 
-    await waitFor(() => expect(result.current.data).toHaveLength(11));
-    expect(result.current.data.every((row) => row.note === undefined)).toBe(true);
+    await waitFor(() => expect(result.current.data[0].note).toBe('Latest note'));
   });
+
+  it('keeps the last created note when notes in an encounter share a date', async () => {
+    const date = '2024-03-01T10:00:00+00:00';
+    mockNotes([
+      { ...noteObservation('encounter-1', 'Older note', date), id: 'older-note' },
+      { ...noteObservation('encounter-1', 'Newer note', date), id: 'newer-note' },
+    ]);
+
+    const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id), { wrapper });
+
+    await waitFor(() => expect(result.current.data[0].note).toBe('Newer note'));
+  });
+
+  it.each([{ notes: [] }, { notes: [undefined] }])(
+    'shows vitals without notes when the response is $notes',
+    async ({ notes }) => {
+      mockNotes(notes);
+
+      const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id, 'vitals'), { wrapper });
+
+      await waitFor(() => expect(result.current.data).toHaveLength(11));
+      expect(result.current.data.every((row) => row.note === undefined)).toBe(true);
+    },
+  );
 
   it('does not add an entry for an encounter that only has a note', async () => {
     mockNotes([
@@ -124,13 +146,13 @@ describe('useVitalsAndBiometrics', () => {
 
     const { result } = renderHook(() => useVitalsAndBiometrics(mockPatient.id, 'vitals'), { wrapper });
     await waitFor(() => expect(result.current.data).toHaveLength(11));
-    mockOpenmrsFetch.mockClear();
     mockMutateNotes.mockClear();
+    mockMutateVitals.mockClear();
 
     await invalidateCachedVitalsAndBiometrics();
 
     expect(mockMutateNotes).toHaveBeenCalledTimes(1);
-    await waitFor(() => expect(mockOpenmrsFetch).toHaveBeenCalledWith(expect.stringContaining('_count=100')));
+    expect(mockMutateVitals).toHaveBeenCalledTimes(1);
   });
 
   it('does not fetch notes without a patient', () => {

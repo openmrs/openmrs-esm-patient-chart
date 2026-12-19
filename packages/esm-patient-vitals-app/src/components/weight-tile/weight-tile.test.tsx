@@ -47,6 +47,20 @@ describe('WeightTile', () => {
     expect(screen.getByText(/--/i)).toBeInTheDocument();
   });
 
+  it('renders an error instead of the empty state when the biometrics fail to load', async () => {
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      data: undefined,
+      error: new Error('Next page failed'),
+      isLoading: false,
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<WeightTile patientUuid={mockPatient.id} />);
+
+    expect(screen.getByText('Weight')).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not load weight/i);
+    expect(screen.queryByText('--')).not.toBeInTheDocument();
+  });
+
   it("renders a summary of the patient's weight data when available", async () => {
     mockUseVitalsAndBiometrics.mockReturnValue({
       data: formattedBiometrics,

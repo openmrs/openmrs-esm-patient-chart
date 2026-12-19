@@ -106,6 +106,18 @@ describe('VitalsHeader', () => {
     expect(screen.getByRole('button', { name: /record vitals/i })).toBeInTheDocument();
   });
 
+  it('distinguishes a failed page request from an empty vitals history', () => {
+    mockUseVitalsAndBiometrics.mockReturnValue({
+      error: new Error('Next page failed'),
+      isLoading: false,
+    } as ReturnType<typeof useVitalsAndBiometrics>);
+
+    renderWithSwr(<VitalsHeader {...testProps} />);
+
+    expect(screen.getByRole('alert')).toHaveTextContent(/could not load vitals and biometrics/i);
+    expect(screen.queryByText(/no data has been recorded/i)).not.toBeInTheDocument();
+  });
+
   it('renders the most recently recorded values in the vitals header', async () => {
     mockUseVitalsAndBiometrics.mockReturnValue({
       data: [
