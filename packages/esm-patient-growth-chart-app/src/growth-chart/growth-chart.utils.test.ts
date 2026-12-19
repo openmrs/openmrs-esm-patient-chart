@@ -71,16 +71,22 @@ describe('growth-chart.utils', () => {
       expect(result).toHaveLength(0);
     });
 
-    it('converts grams, preserves missing units and skips unsupported units', () => {
+    it('converts supported weights, preserves missing units and skips unsupported units', () => {
       const weights: Observation[] = [
         { id: '1', effectiveDateTime: '2023-02-01', value: 3500, unit: 'g' },
         { id: '2', effectiveDateTime: '2023-03-01', value: 8, unit: 'lb' },
         { id: '3', effectiveDateTime: '2023-04-01', value: 9 },
+        { id: '4', effectiveDateTime: '2023-05-01', value: 10, unit: '[lb_av]' },
+        { id: '5', effectiveDateTime: '2023-06-01', value: 12, unit: 'stone' },
       ];
 
       const result = getPatientSeries(weights, birthDate, patientWeightLabel);
 
-      expect(result.map((point) => point.value)).toEqual([3.5, 9]);
+      expect(result).toHaveLength(4);
+      expect(result[0].value).toBe(3.5);
+      expect(result[1].value).toBeCloseTo(8 * 0.45359237);
+      expect(result[2].value).toBe(9);
+      expect(result[3].value).toBeCloseTo(10 * 0.45359237);
     });
 
     it('should sort observations by age', () => {
