@@ -67,6 +67,7 @@ import { ORDER_TYPES, getOrderGrouping, isValidOmrsOrderType } from '../constant
 import GeneralOrderTable from './general-order-table.component';
 import MedicationRecord from './medication-record.component';
 import PrintComponent from '../print/print.component';
+import { noopSortRow, useOrdersSorting } from './use-orders-sorting';
 import styles from './order-details-table.scss';
 
 interface OrderDetailsProps {
@@ -198,6 +199,8 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
   } = usePatientOrders(patientUuid, 'ACTIVE', selectedOrderTypeUuid, selectedFromDate, selectedToDate);
 
   const displayedOrders = useMemo(() => allOrders ?? [], [allOrders]);
+  const isTableShown = !isLoading && !error && displayedOrders.length > 0;
+  const { handleSortHeaderClick, sortedOrders } = useOrdersSorting(displayedOrders, isTableShown);
 
   const launchOrderBasketForNewItem = useCallback(
     () => _launchOrderBasket(null, { encounterUuid: '' }),
@@ -244,7 +247,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
 
   const tableRows = useMemo(
     () =>
-      displayedOrders?.map((order) => ({
+      sortedOrders.map((order) => ({
         id: order.uuid,
         dateActivated: order.dateActivated,
         orderNumber: order.orderNumber,
@@ -278,8 +281,8 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
         ) : (
           '--'
         ),
-      })) ?? [],
-    [displayedOrders, t],
+      })),
+    [sortedOrders, t],
   );
 
   const { results: paginatedOrders, goTo, currentPage } = usePagination(tableRows, defaultPageSize);
@@ -469,6 +472,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                   overflowMenuOnHover={!isTablet}
                   rows={tableRows}
                   size={responsiveSize}
+                  sortRow={noopSortRow}
                   useZebraStyles
                 >
                   {({
@@ -502,7 +506,7 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
                               <TableExpandHeader enableToggle {...getExpandHeaderProps()} />
                               {headers.map((header) => (
                                 <TableHeader
-                                  {...getHeaderProps({ header })}
+                                  {...getHeaderProps({ header, onClick: handleSortHeaderClick })}
                                   isSortable={!isPrinting && (header as unknown as OrderHeaderProps).isSortable}
                                 >
                                   {header.header}
