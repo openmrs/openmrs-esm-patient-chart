@@ -1,0 +1,52 @@
+@use '@carbon/layout';
+@use '@carbon/type';
+@use '~@openmrs/esm-styleguide/src/vars' as *;
+
+.card {
+  border: 1px solid $ui-03;
+  background-color: $ui-02;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
+  gap: layout.$spacing-05 layout.$spacing-07;
+  padding: layout.$spacing-03 layout.$spacing-05 layout.$spacing-05;
+  margin: 0;
+}
+
+.row {
+  min-width: 0;
+}
+
+.label {
+  @include type.type-style('label-01');
+  color: $text-02;
+  margin-bottom: layout.$spacing-02;
+}
+
+.value {
+  @include type.type-style('body-compact-01');
+  color: $ui-05;
+  margin: 0;
+  overflow-wrap: break-word;
+}
+
+.muted {
+  color: $text-02;
+}
+
+.date {
+  white-space: nowrap;
+}
+
+// nested so it wins over Carbon's own tag margin
+.value .tag {
+  margin: 0 0 0 layout.$spacing-03;
+  vertical-align: middle;
+}
+
+.skeleton {
+  margin: 0;
+  max-width: 12rem;
+}

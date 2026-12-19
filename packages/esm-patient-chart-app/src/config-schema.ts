@@ -195,6 +195,25 @@ export const esmPatientChartSchema = {
     _description: "UUID for the 'Drug' order type to fetch medications",
     _default: '131168f4-15f5-102d-96e4-000c29c2a5d7',
   },
+  patientSummaryAtAGlance: {
+    _description:
+      'Settings for the "At a glance" card at the top of the patient summary. The card is behind the "patient-summary-at-a-glance" feature flag.',
+    labOrderTypeUuid: {
+      _type: Type.UUID,
+      _description: "UUID of the order type whose active orders are shown as outstanding lab orders ('Test Order')",
+      _default: '52a447d3-a64a-11e3-9aeb-50e549534c5e',
+    },
+    admissionEncounterTypeUuid: {
+      _type: Type.UUID,
+      _description: "UUID of the encounter type recorded when a patient is admitted ('Admission')",
+      _default: 'e22e39fd-7db2-45e7-80f1-60fa0d5a4378',
+    },
+    recentAdmissionsMonths: {
+      _type: Type.Number,
+      _description: 'How many months back an admission counts as recent',
+      _default: 12,
+    },
+  },
 };
 
 export interface ChartConfig {
@@ -210,6 +229,11 @@ export interface ChartConfig {
     src: string;
   };
   notesConceptUuids: string[];
+  patientSummaryAtAGlance: {
+    labOrderTypeUuid: string;
+    admissionEncounterTypeUuid: string;
+    recentAdmissionsMonths: number;
+  };
   restrictByVisitLocationTag: boolean;
   showAllEncountersTab: boolean;
   showRecommendedVisitTypeTab: boolean;

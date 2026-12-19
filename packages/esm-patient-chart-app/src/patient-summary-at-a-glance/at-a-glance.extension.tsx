@@ -1,0 +1,180 @@
+import React, { useId } from 'react';
+import { useTranslation } from 'react-i18next';
+import { SkeletonText, Tag } from '@carbon/react';
+import { formatDate, useConfig } from '@openmrs/esm-framework';
+import { CardHeader } from '@openmrs/esm-patient-common-lib';
+import { type ChartConfig } from '../config-schema';
+import {
+  type SummaryItem,
+  useActiveConditions,
+  useAllergyList,
+  useLastVisit,
+  useNextAppointment,
+  useOutstandingLabOrders,
+  useRecentAdmissions,
+} from './at-a-glance.resource';
+import styles from './at-a-glance.scss';
+
+/** How many names a list shows before "+N more". */
+const MAX_LISTED = 3;
+
+interface AtAGlanceProps {
+  patientUuid: string;
+}
+
+// Appointments come as epoch milliseconds, everything else as ISO strings;
+// `new Date` reads both.
+const formatDay = (date: string | number) => formatDate(new Date(date), { mode: 'standard', time: false });
+
+/** A date that never breaks across lines at its hyphens. */
+const Day = ({ date }: { date: string | number }) => <span className={styles.date}>{formatDay(date)}</span>;
+
+interface SummaryRowProps {
+  label: string;
+  isLoading: boolean;
+  error?: Error;
+  children: React.ReactNode;
+}
+
+function SummaryRow({ label, isLoading, error, children }: SummaryRowProps) {
+  const { t } = useTranslation();
+  const labelId = useId();
+
+  let value: React.ReactNode = children;
+  if (isLoading) {
+    value = <SkeletonText className={styles.skeleton} />;
+  } else if (error) {
+    value = <span className={styles.muted}>{t('notAvailable', 'Not available')}</span>;
+  }
+
+  return (
+    <div className={styles.row}>
+      <dt id={labelId} className={styles.label}>
+        {label}
+      </dt>
+      <dd aria-labelledby={labelId} aria-busy={isLoading} className={styles.value}>
+        {value}
+      </dd>
+    </div>
+  );
+}
+
+function NameList({ items, emptyText }: { items: Array<SummaryItem> | null; emptyText: string }) {
+  const { t } = useTranslation();
+  if (!items?.length) {
+    return <span className={styles.muted}>{emptyText}</span>;
+  }
+  const shown = items.slice(0, MAX_LISTED).map((item) => item.display);
+  const hidden = items.length - shown.length;
+  return (
+    <>
+      {shown.join(', ')}
+      {hidden > 0 && <span className={styles.muted}> {t('plusMore', '+{{count}} more', { count: hidden })}</span>}
+    </>
+  );
+}
+
+/**
+ * A short summary at the top of the patient summary, so a clinician can see
+ * the patient's current state without opening each section of the chart.
+ */
+const AtAGlance: React.FC<AtAGlanceProps> = ({ patientUuid }) => {
+  const { t } = useTranslation();
+  const { patientSummaryAtAGlance } = useConfig<ChartConfig>();
+
+  const lastVisit = useLastVisit(patientUuid);
+  const appointment = useNextAppointment(patientUuid);
+  const conditions = useActiveConditions(patientUuid);
+  const allergies = useAllergyList(patientUuid);
+  const labOrders = useOutstandingLabOrders(patientUuid);
+  const admissions = useRecentAdmissions(patientUuid);
+
+  const visit = lastVisit.lastVisit;
+  const nextAppointment = appointment.nextAppointment;
+  const severeAllergies = allergies.allergies?.filter((allergy) => allergy.severe) ?? [];
+
+  return (
+    <div className={styles.card}>
+      <CardHeader title={t('atAGlance', 'At a glance')}>{null}</CardHeader>
+      <dl className={styles.grid}>
+        <SummaryRow label={t('lastVisit', 'Last visit')} isLoading={lastVisit.isLoading} error={lastVisit.error}>
+          {visit ? (
+            <>
+              <Day date={visit.startDatetime} />
+              {visit.visitType?.display && <span className={styles.muted}> · {visit.visitType.display}</span>}
+              {!visit.stopDatetime && (
+                <Tag type="green" size="sm" className={styles.tag}>
+                  {t('ongoing', 'Ongoing')}
+                </Tag>
+              )}
+            </>
+          ) : (
+            <span className={styles.muted}>{t('noVisitsRecorded', 'No visits recorded')}</span>
+          )}
+        </SummaryRow>
+
+        <SummaryRow
+          label={t('nextAppointment', 'Next appointment')}
+          isLoading={appointment.isLoading}
+          error={appointment.error}
+        >
+          {nextAppointment ? (
+            <>
+              <Day date={nextAppointment.startDateTime} />
+              {nextAppointment.service?.name && <span className={styles.muted}> · {nextAppointment.service.name}</span>}
+            </>
+          ) : (
+            <span className={styles.muted}>{t('noneScheduled', 'None scheduled')}</span>
+          )}
+        </SummaryRow>
+
+        <SummaryRow
+          label={t('activeConditions', 'Active conditions')}
+          isLoading={conditions.isLoading}
+          error={conditions.error}
+        >
+          <NameList items={conditions.conditions} emptyText={t('noneRecorded', 'None recorded')} />
+        </SummaryRow>
+
+        <SummaryRow label={t('allergies', 'Allergies')} isLoading={allergies.isLoading} error={allergies.error}>
+          <NameList items={allergies.allergies} emptyText={t('noneRecorded', 'None recorded')} />
+          {severeAllergies.length > 0 && (
+            <Tag type="red" size="sm" className={styles.tag}>
+              {t('severeAllergyCount', '{{count}} severe', { count: severeAllergies.length })}
+            </Tag>
+          )}
+        </SummaryRow>
+
+        <SummaryRow
+          label={t('outstandingLabOrders', 'Outstanding lab orders')}
+          isLoading={labOrders.isLoading}
+          error={labOrders.error}
+        >
+          <NameList items={labOrders.labOrders} emptyText={t('none', 'None')} />
+        </SummaryRow>
+
+        <SummaryRow
+          label={t('recentAdmissions', 'Recent admissions')}
+          isLoading={admissions.isLoading}
+          error={admissions.error}
+        >
+          {admissions.admissions?.length ? (
+            t('admissionsInMonths', '{{count}} in the last {{months}} months, most recently {{date}}', {
+              count: admissions.admissions.length,
+              months: patientSummaryAtAGlance.recentAdmissionsMonths,
+              date: formatDay(admissions.admissions[0].encounterDatetime),
+            })
+          ) : (
+            <span className={styles.muted}>
+              {t('noAdmissionsInMonths', 'None in the last {{months}} months', {
+                months: patientSummaryAtAGlance.recentAdmissionsMonths,
+              })}
+            </span>
+          )}
+        </SummaryRow>
+      </dl>
+    </div>
+  );
+};
+
+export default AtAGlance;

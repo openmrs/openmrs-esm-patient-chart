@@ -35,6 +35,18 @@
       "offline": true
     },
     {
+      "name": "patient-summary-at-a-glance",
+      "component": "patientSummaryAtAGlance",
+      "slot": "patient-chart-summary-dashboard-slot",
+      "order": 0,
+      "featureFlag": "patient-summary-at-a-glance",
+      "meta": {
+        "fullWidth": true
+      },
+      "online": true,
+      "offline": false
+    },
+    {
       "name": "encounter-list",
       "component": "encounterListTableTabs",
       "online": true,
@@ -195,6 +207,11 @@
     }
   ],
   "featureFlags": [
+    {
+      "description": "An 'At a glance' card at the top of the patient summary with the last visit, next appointment, active conditions, allergies, outstanding lab orders and recent admissions.",
+      "flagName": "patient-summary-at-a-glance",
+      "label": "Patient summary at a glance"
+    },
     {
       "description": "Features to enter data for past visits. Includes the 'Edit Past Visit' button in the start visit dialog, and the 'Add Past Visit' button in the patient header",
       "flagName": "rde",
