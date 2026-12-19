@@ -25,8 +25,16 @@ import {
   isDesktop as desktopLayout,
   launchWorkspace2,
 } from '@openmrs/esm-framework';
-import { CardHeader, EmptyState, ErrorState } from '@openmrs/esm-patient-common-lib';
-import { findLastState, usePrograms } from './programs.resource';
+import {
+  CardHeader,
+  EmptyState,
+  ErrorState,
+  noopSortRow,
+  type SortableTableHeader,
+  useTableSorting,
+} from '@openmrs/esm-patient-common-lib';
+import { type PatientProgram } from '../types';
+import { findLastState, programSortValues, usePrograms } from './programs.resource';
 import { ProgramsActionMenu } from './programs-action-menu.component';
 import styles from './programs-detailed-summary.scss';
 
@@ -46,36 +54,47 @@ const ProgramsDetailedSummary: React.FC<ProgramsDetailedSummaryProps> = ({ patie
   const { enrollments, isLoading, error, isValidating, availablePrograms } = usePrograms(patientUuid);
 
   const tableHeaders = useMemo(() => {
-    const headers = [
+    const headers: Array<SortableTableHeader<PatientProgram>> = [
       {
         key: 'display',
         header: t('activePrograms', 'Active programs'),
+        sortValues: programSortValues.display,
       },
       {
         key: 'location',
         header: t('location', 'Location'),
+        sortValues: programSortValues.location,
       },
       {
         key: 'dateEnrolled',
         header: t('dateEnrolled', 'Date enrolled'),
+        sortValues: programSortValues.dateEnrolled,
       },
       {
         key: 'status',
         header: t('status', 'Status'),
+        sortValues: programSortValues.status,
       },
     ];
     if (showProgramStatusField) {
       headers.push({
         key: 'state',
         header: t('programStatus', 'Program status'),
+        sortValues: programSortValues.state,
       });
     }
     return headers;
   }, [t, showProgramStatusField]);
 
+  const { handleSortHeaderClick, sortedRows: sortedEnrollments } = useTableSorting({
+    rows: enrollments,
+    headers: tableHeaders,
+    isTableShown: !isLoading && !error && enrollments?.length > 0,
+  });
+
   const tableRows = useMemo(
     () =>
-      enrollments?.map((program) => {
+      sortedEnrollments?.map((program) => {
         const state = program ? findLastState(program.states) : null;
         return {
           id: program.uuid,
@@ -88,7 +107,7 @@ const ProgramsDetailedSummary: React.FC<ProgramsDetailedSummaryProps> = ({ patie
           state: state ? state.state.concept.display : '--',
         };
       }),
-    [enrollments, t],
+    [sortedEnrollments, t],
   );
 
   const enrollmentsByUuid = useMemo(
@@ -140,7 +159,14 @@ const ProgramsDetailedSummary: React.FC<ProgramsDetailedSummaryProps> = ({ patie
             title={t('fullyEnrolled', 'Enrolled in all programs')}
           />
         )}
-        <DataTable rows={tableRows} headers={tableHeaders} isSortable size={isTablet ? 'lg' : 'sm'} useZebraStyles>
+        <DataTable
+          rows={tableRows}
+          headers={tableHeaders}
+          isSortable
+          size={isTablet ? 'lg' : 'sm'}
+          sortRow={noopSortRow}
+          useZebraStyles
+        >
           {({ rows, headers, getHeaderProps, getTableProps, getRowProps }) => (
             <TableContainer>
               <Table aria-label={t('programEnrollments', 'Program enrollments')} {...getTableProps()}>
@@ -151,6 +177,7 @@ const ProgramsDetailedSummary: React.FC<ProgramsDetailedSummaryProps> = ({ patie
                         className={classNames(styles.productiveHeading01, styles.text02)}
                         {...getHeaderProps({
                           header,
+                          onClick: handleSortHeaderClick,
                         })}
                       >
                         {header.header}

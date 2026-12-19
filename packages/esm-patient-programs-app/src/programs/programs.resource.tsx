@@ -1,6 +1,7 @@
 import useSWR from 'swr';
 import { filter, includes, map, uniqBy } from 'lodash-es';
 import { openmrsFetch, restBaseUrl } from '@openmrs/esm-framework';
+import { getDateSortValue } from '@openmrs/esm-patient-common-lib';
 import type { PatientProgram, Program, ProgramWorkflowState, ProgramsFetchResponse } from '../types';
 
 export const customRepresentation = `custom:(uuid,display,program,dateEnrolled,dateCompleted,location:(uuid,display),states:(startDate,endDate,voided,state:(uuid,concept:(display))))`;
@@ -121,4 +122,17 @@ export const findLastState = (states: ProgramWorkflowState[]): ProgramWorkflowSt
   }
 
   return activeStates.sort((a, b) => new Date(b.endDate).getTime() - new Date(a.endDate).getTime())[0];
+};
+
+/** The values that the columns of the programs tables sort by. */
+export const programSortValues = {
+  display: (enrollment: PatientProgram) => [enrollment.display],
+  location: (enrollment: PatientProgram) => [enrollment.location?.display],
+  dateEnrolled: (enrollment: PatientProgram) => [getDateSortValue(enrollment.dateEnrolled)],
+  // Active programs first, then the completed ones by completion date
+  status: (enrollment: PatientProgram) => [
+    enrollment.dateCompleted ? 1 : 0,
+    getDateSortValue(enrollment.dateCompleted),
+  ],
+  state: (enrollment: PatientProgram) => [findLastState(enrollment.states)?.state.concept.display],
 };

@@ -30,9 +30,16 @@ import {
   ErrorState,
   formatPartialDate,
 } from '@openmrs/esm-framework';
-import { PatientChartPagination } from '@openmrs/esm-patient-common-lib';
+import {
+  getDateSortValue,
+  noopSortRow,
+  PatientChartPagination,
+  type SortableTableHeader,
+  useTableSorting,
+} from '@openmrs/esm-patient-common-lib';
 import type { ConfigObject } from '../../config-schema';
 import { useProcedures } from '../../procedures.resource';
+import type { Procedure } from '../../types';
 import { ProceduresActionMenu } from '../action-menu/procedures-action-menu.component';
 import styles from './procedures-detailed-summary.scss';
 
@@ -73,21 +80,36 @@ const ProceduresDetailedSummary = ({ patient }: ProceduresDetailedSummaryProps) 
     detailedViewPageSize,
   );
 
-  const headers = useMemo(
+  const headers: Array<SortableTableHeader<Procedure>> = useMemo(
     () => [
-      { key: 'display', header: t('procedure', 'Procedure') },
-      { key: 'procedureType', header: t('procedureType', 'Procedure type') },
-      { key: 'bodySite', header: t('bodySite', 'Body site') },
-      { key: 'startDateTimeRender', header: t('startDate', 'Start date') },
-      { key: 'endDateTimeRender', header: t('endDate', 'End date') },
-      { key: 'status', header: t('status', 'Status') },
+      { key: 'display', header: t('procedure', 'Procedure'), sortValues: (p) => [p.display] },
+      { key: 'procedureType', header: t('procedureType', 'Procedure type'), sortValues: (p) => [p.procedureType.name] },
+      { key: 'bodySite', header: t('bodySite', 'Body site'), sortValues: (p) => [p.bodySite.display] },
+      {
+        key: 'startDateTimeRender',
+        header: t('startDate', 'Start date'),
+        sortValues: (p) => [getDateSortValue(p.estimatedStartDate ?? p.startDateTime)],
+      },
+      {
+        key: 'endDateTimeRender',
+        header: t('endDate', 'End date'),
+        sortValues: (p) => [getDateSortValue(p.endDateTime)],
+      },
+      { key: 'status', header: t('status', 'Status'), sortValues: (p) => [p.status.display] },
     ],
     [t],
   );
 
+  // The server pages the procedures, so this sorts the ones on the current page
+  const { handleSortHeaderClick, sortedRows: sortedProcedures } = useTableSorting({
+    rows: procedures,
+    headers,
+    isTableShown: !isLoading && !error && (totalCount > 0 || procedures?.length > 0),
+  });
+
   const tableRows: ProcedureTableRow[] = useMemo(
     () =>
-      procedures?.map((p) => ({
+      sortedProcedures?.map((p) => ({
         id: p.uuid,
         display: p.display,
         procedureType: p.procedureType.name,
@@ -98,7 +120,7 @@ const ProceduresDetailedSummary = ({ patient }: ProceduresDetailedSummaryProps) 
         status: p.status.display,
         notes: p.notes,
       })),
-    [procedures],
+    [sortedProcedures],
   );
 
   if (isLoading) {
@@ -129,6 +151,7 @@ const ProceduresDetailedSummary = ({ patient }: ProceduresDetailedSummaryProps) 
           overflowMenuOnHover={isDesktop}
           rows={tableRows ?? []}
           size={isDesktop ? 'sm' : 'lg'}
+          sortRow={noopSortRow}
           useZebraStyles
         >
           {({ rows, headers: carbonHeaders, getRowProps, getExpandedRowProps, getHeaderProps, getTableProps }) => (
@@ -143,7 +166,7 @@ const ProceduresDetailedSummary = ({ patient }: ProceduresDetailedSummaryProps) 
                     <TableRow>
                       <TableExpandHeader aria-label={t('expandRow', 'Expand row')} />
                       {carbonHeaders.map((header) => (
-                        <TableHeader {...getHeaderProps({ header })} key={header.key}>
+                        <TableHeader {...getHeaderProps({ header, onClick: handleSortHeaderClick })} key={header.key}>
                           {header.header}
                         </TableHeader>
                       ))}

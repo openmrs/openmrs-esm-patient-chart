@@ -1,6 +1,7 @@
 import React from 'react';
 import { vi, describe, it, expect, type Mock } from 'vitest';
-import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { screen, within } from '@testing-library/react';
 import { useFhirFetchAll } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { mockImmunizationData } from '__mocks__';
@@ -14,6 +15,20 @@ const testProps = {
 };
 
 const mockUseFhirFetchAll = useFhirFetchAll as Mock;
+
+function mockImmunization(display: string, occurrenceDateTime: string) {
+  return {
+    resourceType: 'Immunization',
+    id: display,
+    vaccineCode: { coding: [{ code: display, display }] },
+    occurrenceDateTime,
+  };
+}
+
+function getVaccineNames() {
+  const [, ...rows] = screen.getAllByRole('row');
+  return rows.map((row) => within(row).getAllByRole('cell')[0].textContent);
+}
 
 describe('ImmunizationOverview', () => {
   it('renders an empty state view of immunizations data is unavailable', async () => {
@@ -77,5 +92,40 @@ describe('ImmunizationOverview', () => {
 
     expect(screen.getAllByRole('row').length).toEqual(4);
     expect(screen.getByText(/1–3 of 3 items/i)).toBeInTheDocument();
+  });
+
+  it('sorts the immunizations by date across all pages', async () => {
+    const user = userEvent.setup();
+
+    mockUseFhirFetchAll.mockReturnValue({
+      data: [
+        mockImmunization('Influenza', '2024-09-03T09:00:00+00:00'),
+        mockImmunization('Measles', '2023-12-20T09:00:00+00:00'),
+        mockImmunization('Polio', '2022-04-28T09:00:00+00:00'),
+        mockImmunization('Rotavirus', '2021-06-05T09:00:00+00:00'),
+        mockImmunization('Tetanus', '2020-02-15T09:00:00+00:00'),
+        mockImmunization('BCG', '2019-08-09T09:00:00+00:00'),
+      ],
+    });
+
+    renderWithSwr(<ImmunizationsOverview {...testProps} />);
+
+    await waitForLoadingToFinish();
+
+    const vaccinationDateButton = screen.getByRole('button', { name: /vaccination date/i });
+
+    await user.click(vaccinationDateButton);
+    expect(screen.getByRole('columnheader', { name: /vaccination date/i })).toHaveAttribute('aria-sort', 'ascending');
+    expect(getVaccineNames()).toEqual(['BCG', 'Tetanus', 'Rotavirus', 'Polio', 'Measles']);
+
+    await user.click(screen.getByRole('button', { name: /next page/i }));
+    expect(getVaccineNames()).toEqual(['Influenza']);
+
+    await user.click(screen.getByRole('button', { name: /previous page/i }));
+    await user.click(vaccinationDateButton);
+    expect(getVaccineNames()).toEqual(['Influenza', 'Measles', 'Polio', 'Rotavirus', 'Tetanus']);
+
+    await user.click(screen.getByRole('button', { name: /recent vaccination/i }));
+    expect(getVaccineNames()).toEqual(['BCG', 'Influenza', 'Measles', 'Polio', 'Rotavirus']);
   });
 });

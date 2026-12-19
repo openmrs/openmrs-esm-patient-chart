@@ -15,7 +15,17 @@ import {
   TableRow,
 } from '@carbon/react';
 import { AddIcon, formatDate, launchWorkspace2, parseDate, usePagination } from '@openmrs/esm-framework';
-import { CardHeader, EmptyState, ErrorState, PatientChartPagination } from '@openmrs/esm-patient-common-lib';
+import {
+  CardHeader,
+  EmptyState,
+  ErrorState,
+  getDateSortValue,
+  noopSortRow,
+  PatientChartPagination,
+  type SortableTableHeader,
+  useTableSorting,
+} from '@openmrs/esm-patient-common-lib';
+import { type ImmunizationGrouped } from '../types';
 import { useImmunizations } from '../hooks/useImmunizations';
 import styles from './immunizations-overview.scss';
 
@@ -34,20 +44,36 @@ const ImmunizationsOverview: React.FC<ImmunizationsOverviewProps> = ({ patient, 
   const pageUrl = window.spaBase + basePath + '/immunizations';
 
   const { data: immunizations, error, isLoading, isValidating } = useImmunizations(patientUuid);
-  const { results: paginatedImmunizations, goTo, currentPage } = usePagination(immunizations ?? [], immunizationsCount);
+
+  const tableHeaders: Array<SortableTableHeader<ImmunizationGrouped>> = useMemo(
+    () => [
+      {
+        key: 'vaccineName',
+        header: t('recentVaccination', 'Recent vaccination'),
+        sortValues: (immunization) => [immunization.vaccineName],
+      },
+      {
+        key: 'vaccinationDate',
+        header: t('vaccinationDate', 'Vaccination date'),
+        sortValues: (immunization) => [getDateSortValue(immunization.existingDoses[0].occurrenceDateTime)],
+      },
+    ],
+    [t],
+  );
+
+  const { handleSortHeaderClick, sortedRows: sortedImmunizations } = useTableSorting({
+    rows: immunizations,
+    headers: tableHeaders,
+    isTableShown: !isLoading && !error && immunizations?.length > 0,
+  });
+
+  const {
+    results: paginatedImmunizations,
+    goTo,
+    currentPage,
+  } = usePagination(sortedImmunizations ?? [], immunizationsCount);
 
   const launchImmunizationsForm = React.useCallback(() => launchWorkspace2('immunization-form-workspace'), []);
-
-  const tableHeaders = [
-    {
-      key: 'vaccineName',
-      header: t('recentVaccination', 'Recent vaccination'),
-    },
-    {
-      key: 'vaccinationDate',
-      header: t('vaccinationDate', 'Vaccination date'),
-    },
-  ];
 
   const tableRows = useMemo(() => {
     return paginatedImmunizations?.map((immunization, index) => ({
@@ -83,7 +109,7 @@ const ImmunizationsOverview: React.FC<ImmunizationsOverviewProps> = ({ patient, 
             {t('add', 'Add')}
           </Button>
         </CardHeader>
-        <DataTable headers={tableHeaders} rows={tableRows} isSortable size="sm" useZebraStyles>
+        <DataTable headers={tableHeaders} rows={tableRows} isSortable size="sm" sortRow={noopSortRow} useZebraStyles>
           {({ rows, headers, getHeaderProps, getTableProps }) => (
             <TableContainer>
               <Table {...getTableProps()}>
@@ -94,6 +120,7 @@ const ImmunizationsOverview: React.FC<ImmunizationsOverviewProps> = ({ patient, 
                         className={classNames(styles.productiveHeading01, styles.text02)}
                         {...getHeaderProps({
                           header,
+                          onClick: handleSortHeaderClick,
                         })}
                       >
                         {header.header}
