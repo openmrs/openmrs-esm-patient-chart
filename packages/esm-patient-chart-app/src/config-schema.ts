@@ -140,7 +140,8 @@ export const esmPatientChartSchema = {
       validator((v: unknown) => typeof v === 'number' && Number.isInteger(v) && v >= 1, 'Must be a positive integer'),
     ],
     _default: defaultVisitTimelinePageSize,
-    _description: 'The number of encounters shown per page in the visit summary Timeline',
+    _description:
+      'The number of encounters the visit summary Timeline shows at first, and adds each time the user clicks the show more button',
   },
   visitTypeResourceUrl: {
     _type: Type.String,

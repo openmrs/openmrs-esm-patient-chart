@@ -1,4 +1,4 @@
-import React, { type ComponentProps, useCallback, useEffect, useMemo, useState } from 'react';
+import React, { type ComponentProps, useCallback, useMemo, useState } from 'react';
 import dayjs from 'dayjs';
 import { useTranslation } from 'react-i18next';
 import { useSWRConfig } from 'swr';
@@ -9,14 +9,14 @@ import {
   ExtensionSlot,
   formatDate,
   isDesktop,
+  OverflowMenuHorizontalIcon,
   useConfig,
   useFeatureFlag,
   useLayoutType,
-  usePagination,
   useSession,
   type Visit,
 } from '@openmrs/esm-framework';
-import { EmptyState, PatientChartPagination, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
+import { EmptyState, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
 import { type ChartConfig, defaultVisitTimelinePageSize } from '../../../../config-schema';
 import {
   canModifyEncounter,
@@ -86,12 +86,9 @@ function VisitTimeline({ onEditEncounter, patient, patientUuid, visit }: VisitTi
     ? Math.max(1, Math.trunc(config.visitTimelinePageSize))
     : defaultVisitTimelinePageSize;
 
-  const { currentPage, goTo, results: paginatedTimelineEntries } = usePagination(timelineEntries, pageSize);
-
-  // goTo clamps to the last page, so deleting the final encounter of a page can't strand the user on an empty one
-  useEffect(() => {
-    goTo(currentPage);
-  }, [currentPage, goTo]);
+  const [batchCount, setBatchCount] = useState(1);
+  const visibleCount = batchCount * pageSize;
+  const visibleTimelineEntries = timelineEntries.slice(0, visibleCount);
 
   const toggleEncounter = useCallback((encounterUuid: string) => {
     setExpandedEncounters((previouslyExpanded) => {
@@ -135,7 +132,7 @@ function VisitTimeline({ onEditEncounter, patient, patientUuid, visit }: VisitTi
         <span>{t('timeStarted', 'Time started')}</span>
       </p>
       <div className={styles.timelineEntries}>
-        {paginatedTimelineEntries.map(
+        {visibleTimelineEntries.map(
           ({
             canDeleteEncounter,
             canEditEncounter,
@@ -256,15 +253,38 @@ function VisitTimeline({ onEditEncounter, patient, patientUuid, visit }: VisitTi
             );
           },
         )}
+        {timelineEntries.length > pageSize && (
+          // A row of its own, so the button's tooltip anchors to the button and not to the full width
+          <div className={styles.showMore}>
+            {visibleCount < timelineEntries.length ? (
+              <Button
+                className={styles.expandButton}
+                hasIconOnly
+                iconDescription={t('showMoreEncounters', 'Show more encounters')}
+                kind="ghost"
+                onClick={() => setBatchCount((count) => count + 1)}
+                renderIcon={(props: ComponentProps<typeof OverflowMenuHorizontalIcon>) => (
+                  <OverflowMenuHorizontalIcon size={16} {...props} />
+                )}
+                size={responsiveSize}
+                tooltipPosition="right"
+              />
+            ) : (
+              <Button
+                className={styles.expandButton}
+                hasIconOnly
+                iconDescription={t('showFewerEncounters', 'Show fewer encounters')}
+                kind="ghost"
+                onClick={() => setBatchCount(1)}
+                renderIcon={(props: ComponentProps<typeof ChevronUpIcon>) => <ChevronUpIcon size={16} {...props} />}
+                size={responsiveSize}
+                tooltipPosition="right"
+              />
+            )}
+          </div>
+        )}
         <div className={styles.timelineLine} />
       </div>
-      <PatientChartPagination
-        currentItems={paginatedTimelineEntries.length}
-        onPageNumberChange={({ page }) => goTo(page)}
-        pageNumber={currentPage}
-        pageSize={pageSize}
-        totalItems={timelineEntries.length}
-      />
     </div>
   );
 }
