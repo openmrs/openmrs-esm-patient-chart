@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import dayjs from 'dayjs';
 import {
@@ -74,6 +74,32 @@ const closedFulfillerStatuses = ['COMPLETED', 'DECLINED', 'EXCEPTION'];
 
 const conceptText = (concept?: FhirCodeableConcept) => concept?.text ?? concept?.coding?.[0]?.display ?? '';
 
+/**
+ * The start of the current day. It moves on at midnight, so a chart left open overnight
+ * does not keep using yesterday's date. Hooks that put it in their request key refetch then.
+ */
+function useStartOfToday() {
+  const [startOfToday, setStartOfToday] = useState(() => dayjs().startOf('day'));
+
+  useEffect(() => {
+    const update = () => {
+      const now = dayjs().startOf('day');
+      if (!now.isSame(startOfToday)) {
+        setStartOfToday(now);
+      }
+    };
+    // A timer can fire late after the computer sleeps, so also check when the window regains focus.
+    const timer = setTimeout(update, Math.max(startOfToday.add(1, 'day').diff(dayjs()), 0) + 1000);
+    window.addEventListener('focus', update);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('focus', update);
+    };
+  }, [startOfToday]);
+
+  return startOfToday;
+}
+
 export function useLastVisit(patientUuid: string) {
   // The visit endpoint returns a patient's visits newest first.
   const url = patientUuid
@@ -89,7 +115,7 @@ export function useLastVisit(patientUuid: string) {
  * card says the information is not available, and it is not retried.
  */
 export function useNextAppointment(patientUuid: string) {
-  const startOfToday = useMemo(() => dayjs().startOf('day'), []);
+  const startOfToday = useStartOfToday();
   const startDate = startOfToday.format('YYYY-MM-DDTHH:mm:ss.SSSZZ');
   const url = `${restBaseUrl}/appointments/search`;
   const { data, error, isLoading } = useSWR<{ data: Array<Appointment> }, Error>(
@@ -200,10 +226,8 @@ export function useOutstandingLabOrders(patientUuid: string) {
 export function useRecentAdmissions(patientUuid: string) {
   const { patientSummaryAtAGlance } = useConfig<ChartConfig>();
   const { recentAdmissionsMonths } = patientSummaryAtAGlance;
-  const fromDate = useMemo(
-    () => dayjs().subtract(recentAdmissionsMonths, 'month').format('YYYY-MM-DD'),
-    [recentAdmissionsMonths],
-  );
+  const startOfToday = useStartOfToday();
+  const fromDate = startOfToday.subtract(recentAdmissionsMonths, 'month').format('YYYY-MM-DD');
 
   const { emrConfiguration, isLoadingEmrConfiguration, errorFetchingEmrConfiguration } = useEmrConfiguration();
   const admissionEncounterTypeUuid = emrConfiguration?.admissionEncounterType?.uuid;

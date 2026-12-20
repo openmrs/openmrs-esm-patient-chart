@@ -128,6 +128,28 @@ describe('patient summary at a glance data', () => {
 
       expect(mockOpenmrsFetch).toHaveBeenCalledTimes(1);
     });
+
+    it('moves on to the next day at midnight when the chart stays open', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: true });
+      try {
+        vi.setSystemTime(new Date(2027, 0, 14, 23, 59));
+        respond([
+          { uuid: 'jan-14', startDateTime: new Date(2027, 0, 14, 9).getTime(), status: 'Scheduled' },
+          { uuid: 'jan-20', startDateTime: new Date(2027, 0, 20, 9).getTime(), status: 'Scheduled' },
+        ]);
+        const { result } = renderHook(() => useNextAppointment('patient-1'), { wrapper });
+        await waitFor(() => expect(result.current.nextAppointment?.uuid).toBe('jan-14'));
+        mockOpenmrsFetch.mockClear();
+
+        await act(() => vi.advanceTimersByTimeAsync(2 * 60_000));
+
+        await waitFor(() => expect(result.current.nextAppointment?.uuid).toBe('jan-20'));
+        const body = mockOpenmrsFetch.mock.calls[0][1].body as { startDate: string };
+        expect(body.startDate.startsWith('2027-01-15T00:00:00')).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
   });
 
   it('lists active lab orders from every care setting that the lab may still act on', () => {
