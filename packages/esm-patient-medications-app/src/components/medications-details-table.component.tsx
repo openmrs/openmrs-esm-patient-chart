@@ -19,6 +19,7 @@ import {
 } from '@carbon/react';
 import { capitalize } from 'lodash-es';
 import { useTranslation } from 'react-i18next';
+import { type TFunction } from 'i18next';
 import { useReactToPrint } from 'react-to-print';
 import {
   CardHeader,
@@ -59,6 +60,25 @@ export interface MedicationsDetailsTableProps {
   showModifyButton: boolean;
   showRenewButton: boolean;
   patient: fhir.Patient;
+}
+
+/**
+ * The patient's gender as a translated label. `gender` is the FHIR administrative gender code;
+ * a value outside the FHIR codes is returned as it is.
+ */
+export function getGenderLabel(gender: string | undefined, t: TFunction): string {
+  switch (gender) {
+    case 'male':
+      return t('male', 'Male');
+    case 'female':
+      return t('female', 'Female');
+    case 'other':
+      return t('other', 'Other');
+    case 'unknown':
+      return t('unknown', 'Unknown');
+    default:
+      return gender ?? '';
+  }
 }
 
 const MedicationsDetailsTable: React.FC<MedicationsDetailsTableProps> = ({
@@ -211,21 +231,6 @@ const MedicationsDetailsTable: React.FC<MedicationsDetailsTableProps> = ({
   };
 
   const patientDetails = useMemo(() => {
-    const getGender = (gender: string): string => {
-      switch (gender) {
-        case 'male':
-          return t('male', 'Male');
-        case 'female':
-          return t('female', 'Female');
-        case 'other':
-          return t('other', 'Other');
-        case 'unknown':
-          return t('unknown', 'Unknown');
-        default:
-          return gender;
-      }
-    };
-
     const identifiers =
       patient?.identifier?.filter(
         (identifier) => !excludePatientIdentifierCodeTypes?.uuids.includes(identifier.type?.coding?.[0]?.code),
@@ -234,7 +239,7 @@ const MedicationsDetailsTable: React.FC<MedicationsDetailsTableProps> = ({
     return {
       name: patient ? getPatientName(patient) : '',
       age: age(patient?.birthDate),
-      gender: getGender(patient?.gender),
+      gender: getGenderLabel(patient?.gender, t),
       location: patient?.address?.[0]?.city,
       identifiers: identifiers?.length ? identifiers.map(({ value }) => value) : [],
     };

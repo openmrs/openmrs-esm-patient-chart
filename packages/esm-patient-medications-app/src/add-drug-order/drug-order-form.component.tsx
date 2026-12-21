@@ -20,7 +20,6 @@ import {
   Toggle,
 } from '@carbon/react';
 import { Subtract } from '@carbon/react/icons';
-import { capitalize } from 'lodash-es';
 import { type Control, Controller, type FieldErrors, type SetValueConfig, useController } from 'react-hook-form';
 import type {
   CommonMedicationValueCoded,
@@ -47,6 +46,7 @@ import {
 import { usePatientIdentifier } from '@openmrs/esm-patient-common-lib';
 import { useMedicationOrders, useRequireOutpatientQuantity } from '../api';
 import { useOrderConfig } from '../api/order-config';
+import { getGenderLabel } from '../components/medications-details-table.component';
 import { type ConfigObject } from '../config-schema';
 import {
   durationToDays,
@@ -484,7 +484,7 @@ export function DrugOrderForm({
             <span className={styles.bodyShort02}>{patientName}</span>
             <span className={classNames(styles.text02, styles.bodyShort01)}>
               {patientIdentifier && <>{patientIdentifier} &middot; </>}
-              {capitalize(patient?.gender)} &middot; {age(patient?.birthDate)} &middot;{' '}
+              {getGenderLabel(patient?.gender, t)} &middot; {age(patient?.birthDate)} &middot;{' '}
               <span>{formatPartialDate(patient?.birthDate, { mode: 'wide', time: false, noToday: true })}</span>
             </span>
           </div>
