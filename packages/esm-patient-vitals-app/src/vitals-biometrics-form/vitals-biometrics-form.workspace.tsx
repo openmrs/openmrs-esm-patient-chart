@@ -133,10 +133,6 @@ const VitalsAndBiometricsForm: React.FC<
     }
   }, [formContext, isLoadingInitialValues, initialFieldValuesMap, getRefinedInitialValues, reset]);
 
-  const encounterUuid = visitContext?.encounters?.find(
-    (encounter) => encounter?.form?.uuid === config.vitals.formUuid,
-  )?.uuid;
-
   const midUpperArmCircumference = watch('midUpperArmCircumference');
   const systolicBloodPressure = watch('systolicBloodPressure');
   const diastolicBloodPressure = watch('diastolicBloodPressure');
@@ -314,7 +310,8 @@ const VitalsAndBiometricsForm: React.FC<
           visitTypeUuid: visitContext?.visitType?.uuid,
           patientUuid: patientUuid ?? null,
           patient,
-          encounterUuid,
+          // only pass an encounter when editing one; creating must never reopen another encounter of the visit
+          encounterUuid: formContext === 'editing' ? editEncounterUuid : undefined,
           // When this workspace renders the patient banner itself, suppress the form engine's own
           // banner (which only shows when the panel is ultra-wide) to avoid duplicates.
           hidePatientBanner: showWorkspacePatientBanner,

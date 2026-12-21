@@ -88,3 +88,36 @@ describe('VitalsAndBiometricsForm patient banner', () => {
     expect(getExtensionSlotState('form-widget-slot').hidePatientBanner).toBe(false);
   });
 });
+
+describe('VitalsAndBiometricsForm encounter handed to the form engine', () => {
+  const vitalsFormUuid = getDefaultsFromConfigSchema(configSchema).vitals.formUuid;
+  const visitWithVitalsEncounters = {
+    uuid: 'visit-uuid',
+    visitType: { uuid: 'visit-type-uuid' },
+    encounters: [
+      { uuid: 'first-vitals-encounter', form: { uuid: vitalsFormUuid } },
+      { uuid: 'second-vitals-encounter', form: { uuid: vitalsFormUuid } },
+    ],
+  } as unknown as Visit;
+  const props = {
+    ...defaultProps,
+    windowProps: { ...defaultProps.windowProps, visitContext: visitWithVitalsEncounters },
+  };
+
+  it('passes the encounter being edited, not another vitals encounter of the visit', () => {
+    render(
+      <VitalsAndBiometricsForm
+        {...props}
+        workspaceProps={{ formContext: 'editing', editEncounterUuid: 'second-vitals-encounter' }}
+      />,
+    );
+
+    expect(getExtensionSlotState('form-widget-slot').encounterUuid).toBe('second-vitals-encounter');
+  });
+
+  it('passes no encounter when creating, even if the visit already has vitals encounters', () => {
+    render(<VitalsAndBiometricsForm {...props} workspaceProps={{ formContext: 'creating' }} />);
+
+    expect(getExtensionSlotState('form-widget-slot').encounterUuid).toBeUndefined();
+  });
+});
