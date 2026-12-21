@@ -712,7 +712,6 @@ test('updates existing visit note when in edit mode', async () => {
     ],
     encounterType: ConfigMock.visitNoteConfig.encounterTypeUuid,
     form: ConfigMock.visitNoteConfig.formConceptUuid,
-    location: mockSessionDataResponse.data.sessionLocation.uuid,
     obs: [
       {
         concept: { display: '', uuid: '162169AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' },
@@ -748,6 +747,12 @@ test('updates existing visit note when in edit mode', async () => {
     expect.any(AbortController),
     mockEncounter.uuid,
     expect.objectContaining(updatePayload),
+  );
+  // An edit leaves the note at the location it was recorded at
+  expect(mockUpdateVisitNote).toHaveBeenCalledWith(
+    expect.any(AbortController),
+    mockEncounter.uuid,
+    expect.not.objectContaining({ location: expect.anything() }),
   );
 });
 

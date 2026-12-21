@@ -426,7 +426,9 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
         encounterDatetime: encounterDatetime ? dayjs(encounterDatetime).format() : undefined,
         form: formConceptUuid,
         patient: patientUuid,
-        location: locationUuid,
+        // Only set the location when creating a note. On edit, omitting `location` leaves the note where it
+        // was recorded rather than moving it to the editor's session location.
+        ...(!isEditing && { location: locationUuid }),
         encounterProviders: [
           {
             encounterRole: clinicianEncounterRole,
