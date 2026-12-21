@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SelectItem, TimePicker, TimePickerSelect } from '@carbon/react';
 import { OpenmrsDatePicker, ResponsiveWrapper } from '@openmrs/esm-framework';
@@ -23,10 +23,18 @@ const to24Hour = (hours12: number, meridiem: 'AM' | 'PM'): number => {
   return hours12 === 12 ? 12 : hours12 + 12;
 };
 
+/** Returns the 24-hour time, or `null` when the text isn't a 12-hour `hh:mm` time. */
+const parseTime = (time: string, meridiem: 'AM' | 'PM'): { hours: number; minutes: number } | null => {
+  const match = TIME_PATTERN.exec(time);
+  return match ? { hours: to24Hour(Number(match[1]), meridiem), minutes: Number(match[2]) } : null;
+};
+
 type DateTimeFieldProps = {
   idPrefix: string;
   value: Date | null | undefined;
   onChange: (next: Date | null) => void;
+  /** Called with `false` while a date is set and the time is empty or invalid, so that the form can block saving. */
+  onTimeValidityChange?: (isValid: boolean) => void;
   invalid?: boolean;
   invalidText?: string;
   minDate?: Date | null;
@@ -37,6 +45,7 @@ export const DateTimeField = ({
   idPrefix,
   value,
   onChange,
+  onTimeValidityChange,
   invalid,
   invalidText,
   minDate,
@@ -44,40 +53,48 @@ export const DateTimeField = ({
 }: DateTimeFieldProps) => {
   const { t } = useTranslation();
   const dateValue = value ?? null;
-  const meridiem = getMeridiem(dateValue);
+  // Kept separately from `value`, which can't hold a partly typed time or a time without a date
+  const [time, setTime] = useState(() => formatTime(dateValue));
+  const [meridiem, setMeridiem] = useState(() => getMeridiem(dateValue));
+  const isTimeInvalid = Boolean(dateValue) && !parseTime(time, meridiem);
 
-  const handleDateChange = (next: Date | null | undefined) => {
-    if (!next) {
+  const update = (nextDate: Date | null, nextTime: string, nextMeridiem: 'AM' | 'PM') => {
+    const parsedTime = parseTime(nextTime, nextMeridiem);
+    setTime(nextTime);
+    setMeridiem(nextMeridiem);
+    onTimeValidityChange?.(!nextDate || Boolean(parsedTime));
+
+    if (!nextDate) {
       onChange(null);
       return;
     }
-    const merged = new Date(next);
-    if (dateValue) {
-      merged.setHours(dateValue.getHours(), dateValue.getMinutes(), 0, 0);
-    } else {
-      merged.setHours(0, 0, 0, 0);
-    }
+
+    const merged = new Date(nextDate);
+    merged.setHours(
+      parsedTime?.hours ?? dateValue?.getHours() ?? 0,
+      parsedTime?.minutes ?? dateValue?.getMinutes() ?? 0,
+      0,
+      0,
+    );
     onChange(merged);
+  };
+
+  const handleDateChange = (next: Date | null | undefined) => {
+    // Show the midnight default when a date is first picked, since that is what gets saved
+    const isFirstDate = !dateValue && !time;
+    if (next && isFirstDate) {
+      update(next, '12:00', 'AM');
+      return;
+    }
+    update(next ?? null, time, meridiem);
   };
 
   const handleTimeChange = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const raw = event.target.value;
-    const match = TIME_PATTERN.exec(raw);
-    if (!match) return;
-    const base = dateValue ?? new Date();
-    const merged = new Date(base);
-    const hours12 = Number(match[1]);
-    merged.setHours(to24Hour(hours12, meridiem), Number(match[2]), 0, 0);
-    onChange(merged);
+    update(dateValue, event.target.value, meridiem);
   };
 
   const handleMeridiemChange = (event: React.ChangeEvent<HTMLSelectElement>) => {
-    if (!dateValue) return;
-    const next = event.target.value as 'AM' | 'PM';
-    if (next === meridiem) return;
-    const merged = new Date(dateValue);
-    merged.setHours((dateValue.getHours() + 12) % 24, dateValue.getMinutes(), 0, 0);
-    onChange(merged);
+    update(dateValue, time, event.target.value as 'AM' | 'PM');
   };
 
   return (
@@ -100,7 +117,9 @@ export const DateTimeField = ({
         placeholder="hh:mm"
         pattern="(1[0-2]|0?[1-9]):[0-5][0-9]"
         maxLength={5}
-        defaultValue={formatTime(dateValue)}
+        value={time}
+        invalid={isTimeInvalid}
+        invalidText={t('invalidTime', 'Enter a time between 01:00 and 12:59')}
         onChange={handleTimeChange}
         disabled={!dateValue}
       >
