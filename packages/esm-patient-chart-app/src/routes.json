@@ -273,7 +273,9 @@
     {
       "name": "encounter-window",
       "icon": "encounterActionButton",
-      "group": "patient-chart"
+      "group": "patient-chart",
+      "width": "extra-wide",
+      "canMaximize": true
     }
   ],
   "workspaceGroups2": [
