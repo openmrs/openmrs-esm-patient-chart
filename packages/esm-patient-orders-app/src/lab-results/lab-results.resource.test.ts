@@ -3,11 +3,14 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { type FetchResponse, openmrsFetch, restBaseUrl } from '@openmrs/esm-framework';
 import {
   completeOrderWithSavedResults,
+  createResultSaveRequests,
+  type LabOrderConcept,
   fetchSavedLabResults,
   updateOrderResult,
   useCompletedLabResultsArray,
 } from './lab-results.resource';
 import { type Order } from '@openmrs/esm-patient-common-lib';
+import { type Observation } from '../types/encounter';
 import { type OrderDiscontinuationPayload } from '../types/order';
 
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
@@ -152,5 +155,117 @@ describe('useCompletedLabResultsArray', () => {
 
     await waitFor(() => expect(result.current.completeLabResults).toEqual([{ uuid: 'result-obs-uuid' }]));
     expect(requestedUrls()).not.toContainEqual(expect.stringContaining('/obs/other-obs-uuid'));
+  });
+});
+
+describe('createResultSaveRequests', () => {
+  const order = {
+    uuid: 'order-uuid',
+    patient: { uuid: 'patient-uuid' },
+    encounter: { uuid: 'encounter-uuid' },
+    concept: { uuid: 'panel-uuid' },
+  } as Order;
+  const panel = {
+    uuid: 'panel-uuid',
+    set: true,
+    setMembers: [
+      { uuid: 'first-member-uuid', setMembers: [] },
+      { uuid: 'second-member-uuid', setMembers: [] },
+      { uuid: 'third-member-uuid', setMembers: [] },
+    ],
+  } as unknown as LabOrderConcept;
+  const standaloneTest = { uuid: 'test-uuid', setMembers: [] } as unknown as LabOrderConcept;
+  const savedGroup = {
+    uuid: 'group-obs-uuid',
+    obsDatetime: '2026-01-15T08:30:00.000+0000',
+    concept: { uuid: 'panel-uuid' },
+    groupMembers: [{ uuid: 'first-obs-uuid', concept: { uuid: 'first-member-uuid' }, value: 60 }],
+  } as Observation;
+
+  test('updates the observation of a value that already has one', () => {
+    expect(createResultSaveRequests([panel], [savedGroup], order, [['first-member-uuid', 65]], 'FINAL')).toEqual([
+      {
+        conceptUuids: ['first-member-uuid'],
+        action: 'update',
+        observationUuid: 'first-obs-uuid',
+        payload: { value: 65 },
+      },
+    ]);
+  });
+
+  test('adds the members without an observation to the saved group of their panel in one request', () => {
+    const requests = createResultSaveRequests(
+      [panel],
+      [savedGroup],
+      order,
+      [
+        ['first-member-uuid', 65],
+        ['second-member-uuid', 45],
+        ['third-member-uuid', 30],
+      ],
+      'FINAL',
+    );
+
+    expect(requests).toHaveLength(2);
+    expect(requests[0]).toMatchObject({ action: 'update', observationUuid: 'first-obs-uuid' });
+    expect(requests[1]).toEqual({
+      conceptUuids: ['second-member-uuid', 'third-member-uuid'],
+      action: 'addMembers',
+      observationUuid: 'group-obs-uuid',
+      payload: {
+        groupMembers: [
+          {
+            person: 'patient-uuid',
+            concept: 'second-member-uuid',
+            obsDatetime: '2026-01-15T08:30:00.000+0000',
+            order: 'order-uuid',
+            value: 45,
+            status: 'FINAL',
+          },
+          {
+            person: 'patient-uuid',
+            concept: 'third-member-uuid',
+            obsDatetime: '2026-01-15T08:30:00.000+0000',
+            order: 'order-uuid',
+            value: 30,
+            status: 'FINAL',
+          },
+        ],
+      },
+    });
+  });
+
+  test('creates the group with its members when the panel has no saved group', () => {
+    const [request] = createResultSaveRequests([panel], [], order, [['second-member-uuid', 45]], 'FINAL');
+
+    expect(request).toMatchObject({
+      conceptUuids: ['second-member-uuid'],
+      action: 'create',
+      payload: {
+        person: 'patient-uuid',
+        concept: 'panel-uuid',
+        encounter: 'encounter-uuid',
+        order: 'order-uuid',
+        status: 'FINAL',
+        groupMembers: [{ person: 'patient-uuid', concept: 'second-member-uuid', order: 'order-uuid', value: 45 }],
+      },
+    });
+  });
+
+  test('creates an observation for a test outside a panel that has none', () => {
+    const [request] = createResultSaveRequests([standaloneTest], [savedGroup], order, [['test-uuid', 12]], 'FINAL');
+
+    expect(request).toMatchObject({
+      conceptUuids: ['test-uuid'],
+      action: 'create',
+      payload: {
+        person: 'patient-uuid',
+        concept: 'test-uuid',
+        encounter: 'encounter-uuid',
+        order: 'order-uuid',
+        value: 12,
+        status: 'FINAL',
+      },
+    });
   });
 });

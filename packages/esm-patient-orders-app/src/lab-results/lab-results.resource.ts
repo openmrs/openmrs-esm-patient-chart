@@ -10,7 +10,7 @@ const labEncounterRepresentation =
 const labConceptRepresentation =
   'custom:(uuid,display,name,datatype,set,answers,hiNormal,hiAbsolute,hiCritical,lowNormal,lowAbsolute,lowCritical,units,allowDecimal,' +
   'setMembers:(uuid,display,answers,datatype,hiNormal,hiAbsolute,hiCritical,lowNormal,lowAbsolute,lowCritical,units,allowDecimal,set,setMembers:(uuid)))';
-const conceptObsRepresentation = 'custom:(uuid,display,concept:(uuid,display),groupMembers,value)';
+const conceptObsRepresentation = 'custom:(uuid,display,obsDatetime,concept:(uuid,display),groupMembers,value)';
 
 type NullableNumber = number | null | undefined;
 export interface LabOrderConcept {
@@ -395,6 +395,148 @@ export function updateObservation(observationUuid: string, payload: Record<strin
     },
     body: JSON.stringify(payload),
   });
+}
+
+/**
+ * Creates an observation for a result the order has none for yet. The backend does not accept
+ * `obsGroup` on this request, so a new member of a saved group is added through `updateObservation`
+ * on the group instead.
+ */
+export function addObservation(payload: Record<string, any>) {
+  return openmrsFetch(`${restBaseUrl}/obs`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+}
+
+export type ResultSaveRequest = {
+  /** The form fields the request saves, so they can be named if it fails */
+  conceptUuids: Array<string>;
+} & (
+  | { action: 'update'; observationUuid: string; payload: Record<string, any> }
+  /** Posts only the new members to the saved group, which appends them and keeps the existing ones */
+  | { action: 'addMembers'; observationUuid: string; payload: Record<string, any> }
+  | { action: 'create'; payload: Record<string, any> }
+);
+
+function findObservation(observations: Array<Observation>, conceptUuid: string): Observation | undefined {
+  for (const obs of observations ?? []) {
+    if (obs.concept?.uuid === conceptUuid) {
+      return obs;
+    }
+    const member = findObservation(obs.groupMembers, conceptUuid);
+    if (member) {
+      return member;
+    }
+  }
+}
+
+function findParentSet(concepts: Array<LabOrderConcept>, conceptUuid: string): LabOrderConcept | undefined {
+  for (const concept of concepts ?? []) {
+    if (concept.setMembers?.some((member) => member.uuid === conceptUuid)) {
+      return concept;
+    }
+    const parent = findParentSet(concept.setMembers, conceptUuid);
+    if (parent) {
+      return parent;
+    }
+  }
+}
+
+/**
+ * Works out the requests that save the entered values over the results an order already has.
+ * A value whose test has a saved observation updates it. A value without one, such as a panel member
+ * left empty by an earlier save, is added to the saved result group of its panel, or created together
+ * with a new group if the panel has none. New members of the same group go in a single request.
+ *
+ * Callers should send the `addMembers` requests after the others settle, so that a group is not saved
+ * while one of its members is being updated.
+ */
+export function createResultSaveRequests(
+  concepts: Array<LabOrderConcept>,
+  savedResults: Array<Observation>,
+  order: Order,
+  values: Array<[string, unknown]>,
+  status: string,
+): Array<ResultSaveRequest> {
+  const requests: Array<ResultSaveRequest> = [];
+  const newMembersBySavedGroup = new Map<string, { group: Observation; values: Array<[string, unknown]> }>();
+  const newMembersByMissingGroup = new Map<string, Array<[string, unknown]>>();
+  const newObservation = (conceptUuid: string, value: unknown, obsDatetime: string) => ({
+    person: order.patient.uuid,
+    concept: conceptUuid,
+    obsDatetime,
+    order: order.uuid,
+    value,
+    status,
+  });
+
+  values.forEach(([conceptUuid, value]) => {
+    const obs = findObservation(savedResults, conceptUuid);
+    if (obs) {
+      requests.push({ conceptUuids: [conceptUuid], action: 'update', observationUuid: obs.uuid, payload: { value } });
+      return;
+    }
+
+    const parentSet = findParentSet(concepts, conceptUuid);
+    if (!parentSet) {
+      requests.push({
+        conceptUuids: [conceptUuid],
+        action: 'create',
+        payload: {
+          ...newObservation(conceptUuid, value, new Date().toISOString()),
+          encounter: order.encounter.uuid,
+        },
+      });
+      return;
+    }
+
+    const group = findObservation(savedResults, parentSet.uuid);
+    if (group) {
+      const newMembers = newMembersBySavedGroup.get(group.uuid) ?? { group, values: [] };
+      newMembers.values.push([conceptUuid, value]);
+      newMembersBySavedGroup.set(group.uuid, newMembers);
+    } else {
+      newMembersByMissingGroup.set(parentSet.uuid, [
+        ...(newMembersByMissingGroup.get(parentSet.uuid) ?? []),
+        [conceptUuid, value],
+      ]);
+    }
+  });
+
+  newMembersBySavedGroup.forEach(({ group, values: members }) => {
+    const obsDatetime = group.obsDatetime ?? new Date().toISOString();
+    requests.push({
+      conceptUuids: members.map(([conceptUuid]) => conceptUuid),
+      action: 'addMembers',
+      observationUuid: group.uuid,
+      payload: {
+        groupMembers: members.map(([conceptUuid, value]) => newObservation(conceptUuid, value, obsDatetime)),
+      },
+    });
+  });
+
+  newMembersByMissingGroup.forEach((members, setUuid) => {
+    const obsDatetime = new Date().toISOString();
+    requests.push({
+      conceptUuids: members.map(([conceptUuid]) => conceptUuid),
+      action: 'create',
+      payload: {
+        person: order.patient.uuid,
+        concept: setUuid,
+        obsDatetime,
+        encounter: order.encounter.uuid,
+        order: order.uuid,
+        status,
+        groupMembers: members.map(([conceptUuid, value]) => newObservation(conceptUuid, value, obsDatetime)),
+      },
+    });
+  });
+
+  return requests;
 }
 
 function createGroupMember(member: LabOrderConcept, order: Order, values: Record<string, unknown>, status: string) {

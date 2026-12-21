@@ -33,12 +33,15 @@ import { type ObservationValue } from '../types/encounter';
 import {
   completeOrderWithSavedResults,
   createCompositeObservationPayload,
+  addObservation,
+  createResultSaveRequests,
   fetchSavedLabResults,
   isCoded,
   isNumeric,
   isPanel,
   isText,
   type LabOrderConcept,
+  type ResultSaveRequest,
   updateObservation,
   updateOrderResult,
   useCompletedLabResultsArray,
@@ -291,20 +294,20 @@ const LabResultsForm: React.FC<
       const valuesToUpdate = Object.entries(formValues).filter(
         ([, value]) => value !== undefined && value !== null && value !== '',
       );
-      const updateTasks = valuesToUpdate.map(([conceptUuid, value]) => {
-        let obs = savedResults.find((r) => r.concept.uuid === conceptUuid);
-        if (!obs) {
-          for (const result of savedResults) {
-            obs = result.groupMembers?.find((m) => m.concept.uuid === conceptUuid);
-            if (obs) break;
-          }
-        }
-        return updateObservation(obs?.uuid, { value });
-      });
-      const updateResults = await Promise.allSettled(updateTasks);
-      const failedConceptUuids = valuesToUpdate
-        .filter((_, index) => updateResults[index].status === 'rejected')
-        .map(([conceptUuid]) => conceptUuid);
+      const saveRequests = createResultSaveRequests(conceptArray, savedResults, order, valuesToUpdate, 'FINAL');
+      const send = (request: ResultSaveRequest) =>
+        request.action === 'create'
+          ? addObservation(request.payload)
+          : updateObservation(request.observationUuid, request.payload);
+      // Add members to a saved group only after the updates settle, so the group is not saved while one of its members is
+      const groupRequests = saveRequests.filter((request) => request.action === 'addMembers');
+      const otherRequests = saveRequests.filter((request) => request.action !== 'addMembers');
+      const otherResults = await Promise.allSettled(otherRequests.map(send));
+      const groupResults = await Promise.allSettled(groupRequests.map(send));
+      const failedConceptUuids = [
+        ...otherRequests.filter((_, index) => otherResults[index].status === 'rejected'),
+        ...groupRequests.filter((_, index) => groupResults[index].status === 'rejected'),
+      ].flatMap((request) => request.conceptUuids);
 
       // Invalidate caches before closing workspace
       mutateResults();
