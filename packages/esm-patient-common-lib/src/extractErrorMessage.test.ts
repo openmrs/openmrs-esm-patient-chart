@@ -61,6 +61,57 @@ describe('extractErrorMessage', () => {
     );
   });
 
+  it("returns the server's translation of a message code instead of the code", () => {
+    const error = restError({
+      error: {
+        message: '[Order.cannot.have.more.than.one]',
+        rawMessage: 'Order.cannot.have.more.than.one',
+        translatedMessage: 'Cannot have more than one active order for the same orderable and care setting',
+      },
+    });
+
+    expect(extractErrorMessage(error, 'Please try again')).toBe(
+      'Cannot have more than one active order for the same orderable and care setting',
+    );
+  });
+
+  it('ignores a translated message that is the same as the raw message', () => {
+    const error = restError({
+      error: {
+        message: 'Unable to save visit [Visit is invalid]',
+        rawMessage: 'Visit is invalid',
+        translatedMessage: 'Visit is invalid',
+      },
+    });
+
+    expect(extractErrorMessage(error)).toBe('Unable to save visit [Visit is invalid]');
+  });
+
+  it('ignores a missing or empty translated message', () => {
+    expect(
+      extractErrorMessage(
+        restError({ error: { message: '[Some reason]', rawMessage: 'Some reason', translatedMessage: null } }),
+      ),
+    ).toBe('Some reason');
+    expect(
+      extractErrorMessage(
+        restError({ error: { message: '[Some reason]', rawMessage: 'Some reason', translatedMessage: ' ' } }),
+      ),
+    ).toBe('Some reason');
+  });
+
+  it('prefers validation messages over a translated message', () => {
+    const error = restError({
+      error: {
+        message: 'Invalid Submission',
+        translatedMessage: 'Invalid Submission translated',
+        fieldErrors: { location: [{ code: 'error.null', message: 'Location is required' }] },
+      },
+    });
+
+    expect(extractErrorMessage(error)).toBe('Location is required');
+  });
+
   it('removes a trailing "[null]" from the server error message', () => {
     expect(extractErrorMessage(restError({ error: { message: "Object with given uuid doesn't exist [null]" } }))).toBe(
       "Object with given uuid doesn't exist",
