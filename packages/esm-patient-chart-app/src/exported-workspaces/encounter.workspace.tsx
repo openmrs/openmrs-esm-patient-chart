@@ -15,7 +15,7 @@ import {
   type PatientBannerGroupProps,
   type PatientWorkspaceWindowProps,
 } from '@openmrs/esm-patient-common-lib';
-import VisitContextHeader from '../visit/visits-widget/visit-context/visit-context-header.extension';
+import VisitContextHeader from '../visit/visits-widget/visit-context/visit-context-header.component';
 import styles from './encounter.workspace.scss';
 
 interface WindowProps extends PatientWorkspaceWindowProps {

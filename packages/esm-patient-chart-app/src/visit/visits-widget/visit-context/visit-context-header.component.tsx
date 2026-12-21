@@ -15,9 +15,6 @@ interface VisitContextHeaderProps {
 /**
  * The visit context header displays the visit that encounters are being added to or edited in.
  *
- * It is registered in the `visit-context-header-slot` slot. The visit is passed in through the slot
- * state (`{ visitContext, mode }`), not read from the patient chart store, so it can show a visit
- * other than the active visit.
  */
 const VisitContextHeader: React.FC<VisitContextHeaderProps> = ({ visitContext, mode = 'create' }) => {
   const { t } = useTranslation();

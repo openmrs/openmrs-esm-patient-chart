@@ -3,7 +3,7 @@ import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { mockCurrentVisit } from '__mocks__';
 import React from 'react';
-import VisitContextHeader from './visit-context-header.extension';
+import VisitContextHeader from './visit-context-header.component';
 
 const mockUseSystemVisitSetting = vi.mocked(useSystemVisitSetting);
 

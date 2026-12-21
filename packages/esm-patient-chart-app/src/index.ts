@@ -201,11 +201,6 @@ export const encounterListTableTabs = getAsyncLifecycle(
   { featureName: 'encounter-list-table-tabs', moduleName },
 );
 
-export const visitContextHeader = getAsyncLifecycle(
-  () => import('./visit/visits-widget/visit-context/visit-context-header.extension'),
-  { featureName: 'visit-context-header', moduleName },
-);
-
 export const retrospectiveDateTimePicker = getAsyncLifecycle(
   () =>
     import(
