@@ -3,7 +3,6 @@ import { useTranslation } from 'react-i18next';
 import {
   DataTable,
   DataTableSkeleton,
-  Pagination,
   Table,
   TableBody,
   TableCell,
@@ -23,6 +22,7 @@ import VisitDateCell from './visit-date-cell.component';
 import VisitDiagnosisCell from './visit-diagnoses-cell.component';
 import VisitSummary from '../visits-widget/past-visits-components/visit-summary.component';
 import VisitTypeCell from './visit-type-cell.component';
+import TranslatedPagination from '../../components/translated-pagination.component';
 import styles from './visit-history-table.scss';
 
 interface VisitHistoryTableProps {
@@ -119,9 +119,7 @@ const VisitHistoryTable: React.FC<VisitHistoryTableProps> = ({ patientUuid, pati
                 </TableBody>
               </Table>
             </TableContainer>
-            <Pagination
-              forwardText={t('nextPage', 'Next page')}
-              backwardText={t('previousPage', 'Previous page')}
+            <TranslatedPagination
               page={currentPage}
               pageSize={pageSize}
               pageSizes={pageSizes}

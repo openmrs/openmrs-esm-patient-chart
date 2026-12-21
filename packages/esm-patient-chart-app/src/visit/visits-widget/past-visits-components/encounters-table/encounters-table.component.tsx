@@ -9,7 +9,6 @@ import {
   Layer,
   OverflowMenu,
   OverflowMenuItem,
-  Pagination,
   Table,
   TableBody,
   TableCell,
@@ -55,6 +54,7 @@ import {
   type MappedEncounter,
 } from './encounters-table.resource';
 import EncounterObservations from '../../encounter-observations';
+import TranslatedPagination from '../../../../components/translated-pagination.component';
 import styles from './encounters-table.scss';
 
 /**
@@ -367,9 +367,7 @@ const EncountersTable: React.FC<EncountersTableProps> = ({
         }}
       </DataTable>
       {
-        <Pagination
-          forwardText={t('nextPage', 'Next page')}
-          backwardText={t('previousPage', 'Previous page')}
+        <TranslatedPagination
           page={currentPage}
           pageSize={pageSize}
           pageSizes={pageSizes}
