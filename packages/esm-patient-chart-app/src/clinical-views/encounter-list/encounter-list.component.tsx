@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
-import { Button, Link, OverflowMenu, OverflowMenuItem, DataTableSkeleton, Pagination } from '@carbon/react';
+import { Button, Link, OverflowMenu, OverflowMenuItem, DataTableSkeleton } from '@carbon/react';
 import {
   AddIcon,
   navigate,
@@ -18,6 +18,7 @@ import { deleteEncounter } from '../utils/encounter-list.resource';
 import { useEncounterRows, useFormsJson } from '../hooks';
 import type { TableRow, Encounter, FormattedColumn, Action } from '../types';
 import type { ChartConfig } from '../../config-schema';
+import TranslatedPagination from '../../components/translated-pagination.component';
 import styles from './encounter-list.scss';
 
 export interface EncounterListProps {
@@ -286,7 +287,7 @@ export const EncounterList: React.FC<EncounterListProps> = ({
               {!(hideFormLauncher ?? deathStatus) && <div className={styles.toggleButtons}>{formLauncher}</div>}
             </div>
             <EncounterListDataTable tableHeaders={headers} tableRows={tableRows} />
-            <Pagination
+            <TranslatedPagination
               page={currentPage}
               pageSizes={[10, 20, 30, 40, 50]}
               onChange={({ page, pageSize }) => {
