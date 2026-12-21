@@ -69,17 +69,23 @@ export function extractErrorMessage(error: unknown, fallback?: string, separator
     return fhirReason;
   }
 
-  const { message, globalErrors = [], fieldErrors = {} } = (responseBody as RestErrorBody)?.error ?? {};
-  const validationMessages = [...globalErrors, ...Object.values(fieldErrors).flat()]
+  const { message, globalErrors, fieldErrors } = (responseBody as RestErrorBody)?.error ?? {};
+  const globalEntries = Array.isArray(globalErrors) ? globalErrors : [];
+  const fieldEntries =
+    fieldErrors && typeof fieldErrors === 'object'
+      ? Object.values(fieldErrors).flatMap((entries) => (Array.isArray(entries) ? entries : []))
+      : [];
+  const validationMessages = [...globalEntries, ...fieldEntries]
     .map((entry) => entry?.message)
-    .filter(Boolean);
+    .filter((entry): entry is string => typeof entry === 'string' && entry.length > 0);
 
   if (validationMessages.length > 0) {
     return validationMessages.join(separator);
   }
 
   // RestUtil.wrapErrorResponse formats this as "reason [message]" or "[message]", and a missing message becomes "[null]"
-  const serverMessage = message?.replace(/ ?\[null\]$/, '').replace(/^\[([\s\S]*)\]$/, '$1');
+  const serverMessage =
+    typeof message === 'string' ? message.replace(/ ?\[null\]$/, '').replace(/^\[([\s\S]*)\]$/, '$1') : undefined;
   if (serverMessage) {
     return serverMessage;
   }

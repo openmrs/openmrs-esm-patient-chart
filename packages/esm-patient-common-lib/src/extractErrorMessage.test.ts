@@ -13,6 +13,18 @@ function fhirError(...diagnostics: Array<unknown>) {
 }
 
 describe('extractErrorMessage', () => {
+  it('falls back safely when validation collections are null or malformed', () => {
+    expect(
+      extractErrorMessage(
+        restError({ error: { message: 'Invalid submission', globalErrors: null, fieldErrors: null } }),
+      ),
+    ).toBe('Invalid submission');
+    expect(
+      extractErrorMessage(restError({ error: { fieldErrors: { name: null, date: [{ message: 'Invalid date' }] } } })),
+    ).toBe('Invalid date');
+    expect(extractErrorMessage(restError({ error: { message: 42 } }), 'Please retry')).toBe('Please retry');
+  });
+
   it('returns global and field validation messages, joined with commas', () => {
     const error = restError({
       error: {
