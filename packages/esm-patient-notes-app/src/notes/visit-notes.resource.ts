@@ -96,7 +96,7 @@ export function useVisitNotes(patientUuid: string): UseVisitNotes {
 
 export function fetchDiagnosisConceptsByName(searchTerm: string, diagnosisConceptClass: string) {
   const customRepresentation = 'custom:(uuid,display)';
-  const url = `${restBaseUrl}/concept?name=${searchTerm}&searchType=fuzzy&class=${diagnosisConceptClass}&v=${customRepresentation}`;
+  const url = `${restBaseUrl}/concept?name=${encodeURIComponent(searchTerm)}&searchType=fuzzy&class=${diagnosisConceptClass}&v=${customRepresentation}`;
 
   return openmrsFetch<Array<Concept>>(url).then(({ data }) => Promise.resolve(data['results']));
 }

@@ -3,7 +3,12 @@ import { SWRConfig } from 'swr';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { renderHook, waitFor } from '@testing-library/react';
 import { openmrsFetch, restBaseUrl, useAttachments, useConfig, useOpenmrsFetchAll } from '@openmrs/esm-framework';
-import { useDiagnosisConceptClasses, useVisitNoteImages, useVisitNotes } from './visit-notes.resource';
+import {
+  fetchDiagnosisConceptsByName,
+  useDiagnosisConceptClasses,
+  useVisitNoteImages,
+  useVisitNotes,
+} from './visit-notes.resource';
 
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
 const mockUseAttachments = vi.mocked(useAttachments);
@@ -149,4 +154,25 @@ describe('useVisitNotes', () => {
     expect(firstRequest.searchParams.has('obs')).toBe(false);
     expect(result.current.visitNotes.map((note) => note.encounterNote)).toEqual(['Newer note', 'Older note']);
   });
+});
+
+describe('fetchDiagnosisConceptsByName', () => {
+  beforeEach(() => {
+    mockOpenmrsFetch.mockReset();
+    mockOpenmrsFetch.mockResolvedValue({ data: { results: [] } } as unknown as Awaited<
+      ReturnType<typeof openmrsFetch>
+    >);
+  });
+
+  it.each(['typhoid & fever', 'HIV+', 'malaria#'])(
+    'sends "%s" as the whole search term and keeps the diagnosis class filter',
+    async (searchTerm) => {
+      await fetchDiagnosisConceptsByName(searchTerm, 'diagnosis-class');
+
+      const request = new URL(mockOpenmrsFetch.mock.calls[0][0] as string, 'http://localhost');
+      expect(request.searchParams.get('name')).toBe(searchTerm);
+      expect(request.searchParams.get('searchType')).toBe('fuzzy');
+      expect(request.searchParams.get('class')).toBe('diagnosis-class');
+    },
+  );
 });
