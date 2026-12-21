@@ -1,8 +1,9 @@
 import React from 'react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { type LayoutType, useSession, useConfig, useLayoutType } from '@openmrs/esm-framework';
-import { useOrderBasket, useMutatePatientOrders } from '@openmrs/esm-patient-common-lib';
+import { postOrdersOnNewEncounter, useOrderBasket, useMutatePatientOrders } from '@openmrs/esm-patient-common-lib';
 import { mockSessionDataResponse } from '__mocks__';
 import { useOrderEncounterForSystemWithVisitDisabled, useProviders } from '../api/api';
 import OrderBasket from './order-basket.component';
@@ -14,11 +15,13 @@ const mockUseOrderBasket = vi.mocked(useOrderBasket);
 const mockUseMutatePatientOrders = vi.mocked(useMutatePatientOrders);
 const mockUseOrderEncounterForSystemWithVisitDisabled = vi.mocked(useOrderEncounterForSystemWithVisitDisabled);
 const mockUseProviders = vi.mocked(useProviders);
+const mockPostOrdersOnNewEncounter = vi.mocked(postOrdersOnNewEncounter);
 
 vi.mock('@openmrs/esm-patient-common-lib', async () => ({
   ...((await vi.importActual('@openmrs/esm-patient-common-lib')) as object),
   useOrderBasket: vi.fn(),
   useMutatePatientOrders: vi.fn(),
+  postOrdersOnNewEncounter: vi.fn(),
 }));
 
 vi.mock('../api/api', () => ({
@@ -50,6 +53,7 @@ const defaultMockConfig = {
   orderTypes: [],
   orderEncounterType: 'order-encounter-type',
   ordererProviderRoles: [],
+  ordererEncounterRole: 'clinician-encounter-role-uuid',
   orderLocationTagName: null,
 };
 
@@ -111,5 +115,38 @@ describe('OrderBasket', () => {
     );
 
     expect(screen.getByText('Order Basket')).toBeInTheDocument();
+  });
+
+  it('passes the configured encounter role for the orderer when creating the order encounter', async () => {
+    const user = userEvent.setup();
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+    mockUseOrderBasket.mockReturnValue({
+      orders: [{ action: 'NEW', display: 'Aspirin' }],
+      clearOrders: vi.fn(),
+      setOrders: vi.fn(),
+    } as any);
+    mockPostOrdersOnNewEncounter.mockResolvedValue({ uuid: 'encounter-uuid', orders: [] } as any);
+
+    render(
+      <OrderBasket
+        patientUuid={mockPatientUuid}
+        patient={mockPatient}
+        visitContext={mockVisitContext}
+        closeWorkspace={mockCloseWorkspace}
+        orderBasketExtensionProps={mockOrderBasketExtensionProps}
+      />,
+    );
+
+    await user.click(screen.getByRole('button', { name: /sign and close/i }));
+
+    expect(mockPostOrdersOnNewEncounter).toHaveBeenCalledWith(
+      mockPatientUuid,
+      defaultMockConfig.orderEncounterType,
+      mockVisitContext,
+      mockSessionDataResponse.data.sessionLocation.uuid,
+      mockSessionDataResponse.data.currentProvider.uuid,
+      expect.any(AbortController),
+      defaultMockConfig.ordererEncounterRole,
+    );
   });
 });
