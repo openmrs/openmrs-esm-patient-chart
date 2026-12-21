@@ -68,6 +68,8 @@ export interface ConceptMetadata {
   lowAbsolute: number | null;
   lowCritical: number | null;
   units: string | null;
+  /** `false` for a numeric concept that only takes whole numbers. The server rejects a decimal value for it. */
+  allowDecimal?: boolean | null;
 }
 
 interface VitalsConceptMetadataResponse {
@@ -146,7 +148,7 @@ export function useConceptUnits() {
   const { concepts } = useConfig<ConfigObject>();
   const vitalSignsConceptSetUuid = concepts.vitalSignsConceptSetUuid;
 
-  const customRepresentation = 'custom:(setMembers:(uuid,display,units))';
+  const customRepresentation = 'custom:(setMembers:(uuid,display,units,allowDecimal))';
 
   const apiUrl = `${restBaseUrl}/concept/${vitalSignsConceptSetUuid}?v=${customRepresentation}`;
 
@@ -161,7 +163,19 @@ export function useConceptUnits() {
     ? new Map<string, string>(conceptMetadata.map((concept) => [concept.uuid, concept.units]))
     : new Map<string, string>([]);
 
+  // Only numeric concepts carry `allowDecimal`; a concept missing from this map takes any number.
+  const conceptAllowDecimal = useMemo(
+    () =>
+      new Map<string, boolean>(
+        (conceptMetadata ?? [])
+          .filter((concept) => typeof concept.allowDecimal === 'boolean')
+          .map((concept) => [concept.uuid, concept.allowDecimal]),
+      ),
+    [conceptMetadata],
+  );
+
   return {
+    conceptAllowDecimal,
     conceptUnits,
     error,
     isLoading,

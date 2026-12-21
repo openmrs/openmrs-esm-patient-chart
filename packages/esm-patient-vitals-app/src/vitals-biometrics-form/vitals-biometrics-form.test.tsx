@@ -10,7 +10,7 @@ import {
   type Workspace2DefinitionProps,
 } from '@openmrs/esm-framework';
 import { type PatientWorkspaceWindowProps } from '@openmrs/esm-patient-common-lib';
-import { createOrUpdateVitalsAndBiometrics, useEncounterVitalsAndBiometrics } from '../common';
+import { createOrUpdateVitalsAndBiometrics, useConceptUnits, useEncounterVitalsAndBiometrics } from '../common';
 import { type ConfigObject, configSchema } from '../config-schema';
 import { mockConceptUnits, mockVitalsConceptMetadata, mockVitalsConfig } from '__mocks__';
 import { mockPatient } from 'tools';
@@ -507,6 +507,49 @@ describe('VitalsBiometricsForm', () => {
       subtitle: 'Some of the values entered are invalid',
       title: 'Error saving Vitals and Biometrics',
     });
+  });
+
+  it('rejects a decimal in a field whose concept only takes whole numbers and names the field on save', async () => {
+    const user = userEvent.setup();
+    const mockUseConceptUnits = vi.mocked(useConceptUnits);
+    const defaultUseConceptUnits = mockUseConceptUnits.getMockImplementation();
+    mockUseConceptUnits.mockReturnValue({
+      conceptUnits: mockConceptUnits,
+      conceptAllowDecimal: new Map([
+        [mockVitalsConfig.concepts.pulseUuid, false],
+        [mockVitalsConfig.concepts.temperatureUuid, true],
+      ]),
+      error: null,
+      isLoading: false,
+    });
+    mockCreateOrUpdateVitalsAndBiometrics.mockClear();
+    mockCreateOrUpdateVitalsAndBiometrics.mockResolvedValue({
+      status: 201,
+      data: [],
+    } as Awaited<ReturnType<typeof createOrUpdateVitalsAndBiometrics>>);
+
+    renderVitalsAndBiometricsForm();
+
+    await user.type(screen.getByRole('spinbutton', { name: /temperature/i }), '37.5');
+    expect(screen.queryByText(/enter a whole number/i)).not.toBeInTheDocument();
+
+    const pulse = screen.getByRole('spinbutton', { name: /pulse/i });
+    await user.type(pulse, '72.5');
+    expect(screen.getByText(/enter a whole number/i)).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /save and close/i }));
+
+    expect(mockCreateOrUpdateVitalsAndBiometrics).not.toHaveBeenCalled();
+    expect(screen.getByText('These fields only take whole numbers: Heart rate')).toBeInTheDocument();
+
+    await user.clear(pulse);
+    await user.type(pulse, '72');
+    expect(screen.queryByText(/enter a whole number/i)).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /save and close/i }));
+
+    await waitFor(() => expect(mockCreateOrUpdateVitalsAndBiometrics).toHaveBeenCalledTimes(1));
+    mockUseConceptUnits.mockImplementation(defaultUseConceptUnits);
   });
 
   it('hides BMI field when bmiMinimumAge is set and patient is under the minimum age', async () => {

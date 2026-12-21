@@ -42,6 +42,18 @@ export function isValueWithinReferenceRange(
     : true;
 }
 
+/**
+ * Returns true when `value` has a fractional part but its concept only takes whole numbers
+ * (`allowDecimal` is false). A concept whose `allowDecimal` is not known takes any number.
+ */
+export function isDecimalNotAllowed(
+  conceptAllowDecimal: Map<string, boolean> | undefined,
+  conceptUuid: string,
+  value: unknown,
+) {
+  return typeof value === 'number' && !Number.isInteger(value) && conceptAllowDecimal?.get(conceptUuid) === false;
+}
+
 // Convert age into an integer (whole number)
 export function extractNumbers(str: string) {
   const regex = /\d+/g;
