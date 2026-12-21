@@ -1,3 +1,48 @@
+// A condition recorded as free text has no code. Its name is in an extension.
+export const mockFhirNonCodedConditionResponse = {
+  resourceType: 'Bundle',
+  id: '7b5c4a3e-53c1-4b1c-8b0e-6a5f0f6f9d11',
+  meta: { lastUpdated: '2021-06-19T18:45:43.047+00:00' },
+  type: 'searchset',
+  total: 1,
+  entry: [
+    {
+      fullUrl: 'https://openmrs-spa.org/openmrs/ws/fhir2//R4/Condition/0d6e6f5c-2f0b-4b2e-9a55-3f1c8f0f7c2a',
+      resource: {
+        resourceType: 'Condition',
+        id: '0d6e6f5c-2f0b-4b2e-9a55-3f1c8f0f7c2a',
+        extension: [
+          {
+            url: 'http://fhir.openmrs.org/ext/non-coded-condition',
+            valueString: 'Chronic back pain after a fall',
+          },
+        ],
+        clinicalStatus: {
+          coding: [
+            {
+              system: 'http://terminology.hl7.org/CodeSystem/condition-clinical',
+              code: 'active',
+              display: 'Active',
+            },
+          ],
+        },
+        subject: {
+          reference: 'Patient/8673ee4f-e2ab-4077-ba55-4980f408773e',
+          type: 'Patient',
+          display: 'John Wilson (Old Identification Number: 100GEJ)',
+        },
+        onsetDateTime: '2020-03-02T00:00:00+00:00',
+        recordedDate: '2020-08-19T18:34:48+00:00',
+        recorder: {
+          reference: 'Practitioner/45ce6c2e-dd5a-11e6-9d9c-0242ac150002',
+          type: 'Practitioner',
+          display: 'Super User',
+        },
+      },
+    },
+  ],
+};
+
 export const mockFhirConditionsResponse = {
   resourceType: 'Bundle',
   id: 'da5b65d7-4e14-407d-9655-6207ef755b8a',

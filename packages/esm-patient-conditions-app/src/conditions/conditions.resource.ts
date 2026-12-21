@@ -3,6 +3,9 @@ import useSWR from 'swr';
 import { type DataTableSortState } from '@carbon/react';
 import { fhirBaseUrl, openmrsFetch, restBaseUrl, useConfig } from '@openmrs/esm-framework';
 
+/** The FHIR extension that holds the name of a condition recorded as free text, which has no concept. */
+const nonCodedConditionExtensionUrl = 'http://fhir.openmrs.org/ext/non-coded-condition';
+
 export interface FHIRConditionResponse {
   entry: Array<{
     resource: FHIRCondition;
@@ -21,9 +24,10 @@ export interface FHIRCondition {
     coding: Array<CodingData>;
     display: string;
   };
-  code: {
+  code?: {
     coding: Array<CodingData>;
   };
+  extension?: Array<NonCodedConditionExtension>;
   id: string;
   onsetDateTime: string;
   recordedDate: string;
@@ -52,6 +56,11 @@ interface CodingData {
   system?: string;
 }
 
+interface NonCodedConditionExtension {
+  url: string;
+  valueString?: string;
+}
+
 interface ExtensionData {
   extension: [];
   url: string;
@@ -61,6 +70,8 @@ export type Condition = {
   clinicalStatus: string;
   conceptId: string;
   display: string;
+  /** The name the condition was given as free text, if any. */
+  nonCoded?: string;
   onsetDateTime: string;
   recordedDate: string;
   id: string;
@@ -112,7 +123,9 @@ type CreatePayload = {
   abatementDateTime?: string;
 };
 
-type EditPayload = CreatePayload & {
+type EditPayload = Omit<CreatePayload, 'code'> & {
+  code?: CreatePayload['code'];
+  extension?: Array<NonCodedConditionExtension>;
   id: string;
 };
 
@@ -120,6 +133,7 @@ export type FormFields = {
   clinicalStatus: string;
   conceptId: string;
   display: string;
+  nonCoded?: string;
   abatementDateTime: string;
   onsetDateTime: string;
   patientId: string;
@@ -170,10 +184,12 @@ export function useConditionsSearch(conditionToLookup: string) {
 
 function mapConditionProperties(condition: FHIRCondition): Condition {
   const status = condition?.clinicalStatus?.coding[0]?.code;
+  const nonCoded = condition?.extension?.find(({ url }) => url === nonCodedConditionExtensionUrl)?.valueString;
   return {
     clinicalStatus: status ? status.charAt(0).toUpperCase() + status.slice(1).toLowerCase() : '',
     conceptId: condition?.code?.coding[0]?.code,
-    display: condition?.code?.coding[0]?.display,
+    display: condition?.code?.coding[0]?.display ?? nonCoded,
+    nonCoded,
     abatementDateTime: condition?.abatementDateTime,
     onsetDateTime: condition?.onsetDateTime,
     recordedDate: condition?.recordedDate,
@@ -239,14 +255,20 @@ export async function updateCondition(conditionId, payload: FormFields) {
         },
       ],
     },
-    code: {
-      coding: [
-        {
-          code: payload.conceptId,
-          display: payload.display,
-        },
-      ],
-    },
+    ...(payload.conceptId && {
+      code: {
+        coding: [
+          {
+            code: payload.conceptId,
+            display: payload.display,
+          },
+        ],
+      },
+    }),
+    // The update replaces the whole name, so a free-text name that isn't sent back is lost
+    ...(payload.nonCoded && {
+      extension: [{ url: nonCodedConditionExtensionUrl, valueString: payload.nonCoded }],
+    }),
     abatementDateTime: payload.abatementDateTime,
     id: conditionId,
     onsetDateTime: payload.onsetDateTime,

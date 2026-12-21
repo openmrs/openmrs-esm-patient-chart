@@ -1,6 +1,6 @@
 import React from 'react';
 import { vi, describe, it, expect } from 'vitest';
-import { screen } from '@testing-library/react';
+import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   type FetchResponse,
@@ -11,7 +11,7 @@ import {
 } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { type ConfigObject, configSchema } from '../config-schema';
-import { mockFhirConditionsResponse } from '__mocks__';
+import { mockFhirConditionsResponse, mockFhirNonCodedConditionResponse } from '__mocks__';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import ConditionsOverview from './conditions-overview.component';
 
@@ -88,6 +88,26 @@ describe('ConditionsOverview', () => {
     await user.click(nextPageButton);
 
     expect(screen.getAllByRole('row').length).toEqual(3);
+  });
+
+  it('shows and sorts by the name of a condition recorded as free text', async () => {
+    const user = userEvent.setup();
+
+    mockOpenmrsFetch.mockResolvedValueOnce({
+      data: {
+        ...mockFhirConditionsResponse,
+        entry: [...mockFhirConditionsResponse.entry, ...mockFhirNonCodedConditionResponse.entry],
+      },
+    } as unknown as FetchResponse);
+
+    renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
+
+    await waitForLoadingToFinish();
+    await user.click(screen.getByRole('button', { name: /^condition$/i }));
+
+    const [, firstRow, secondRow] = screen.getAllByRole('row');
+    expect(within(firstRow).getAllByRole('cell')[0]).toHaveTextContent(/anaemia/i);
+    expect(within(secondRow).getAllByRole('cell')[0]).toHaveTextContent('Chronic back pain after a fall');
   });
 
   it('sorts conditions in the direction shown by the header sort arrow', async () => {
