@@ -312,6 +312,42 @@ describe('Conditions form', () => {
     consoleSpy.mockRestore();
   });
 
+  it('keeps the name of a condition recorded as free text when updating it', async () => {
+    const user = userEvent.setup();
+    const actual = (await vi.importActual('./conditions.resource')) as { updateCondition: typeof updateCondition };
+    mockUpdateCondition.mockImplementationOnce(actual.updateCondition);
+    mockOpenmrsFetch.mockClear();
+
+    renderConditionsForm({
+      condition: {
+        ...conditionToEdit,
+        conceptId: undefined,
+        display: 'Chronic back pain after a fall',
+        nonCoded: 'Chronic back pain after a fall',
+      },
+      formContext: 'editing',
+    });
+
+    expect(screen.getByText('Chronic back pain after a fall')).toBeInTheDocument();
+    await user.click(screen.getByLabelText(/inactive/i));
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => expect(mockOpenmrsFetch).toHaveBeenCalledTimes(1));
+    const [url, { method, body }] = mockOpenmrsFetch.mock.calls[0];
+    expect(url).toMatch(new RegExp(`/Condition/${conditionToEdit.id}$`));
+    expect(method).toBe('PUT');
+    expect(body).toMatchObject({
+      clinicalStatus: { coding: [{ code: 'inactive' }] },
+      extension: [
+        {
+          url: 'http://fhir.openmrs.org/ext/non-coded-condition',
+          valueString: 'Chronic back pain after a fall',
+        },
+      ],
+    });
+    expect(body).not.toHaveProperty('code');
+  });
+
   it("renders the server's reason when updating a condition fails", async () => {
     const user = userEvent.setup();
     // The form logs the failed save with console.error; silence it so the expected error doesn't clutter the test output

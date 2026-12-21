@@ -169,6 +169,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
       clinicalStatus: isEditing ? getValues('clinicalStatus') : editableClinicalStatus,
       conceptId: conditionToEdit?.conceptId,
       display: displayName,
+      nonCoded: conditionToEdit?.nonCoded,
       abatementDateTime: isEditing
         ? getValues('abatementDateTime')
           ? dayjs(getValues('abatementDateTime')).format()
@@ -203,6 +204,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
     isEditing,
     getValues,
     conditionToEdit?.conceptId,
+    conditionToEdit?.nonCoded,
     mutate,
     patientUuid,
     session?.user?.uuid,
