@@ -10,6 +10,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
   ExtensionSlot,
+  type FetchResponse,
   getDefaultsFromConfigSchema,
   showSnackbar,
   useConfig,
@@ -27,6 +28,7 @@ import {
   useCompletedLabResultsArray,
   completeOrderWithSavedResults,
   fetchSavedLabResults,
+  addObservation,
   updateObservation,
 } from './lab-results.resource';
 import LabResultsForm, { type LabResultsFormProps } from './lab-results-form.workspace';
@@ -53,6 +55,7 @@ const mockUseOrderBasket = vi.mocked(useOrderBasket);
 const mockUpdateOrderResult = vi.mocked(updateOrderResult);
 const mockFetchSavedLabResults = vi.mocked(fetchSavedLabResults);
 const mockUpdateObservation = vi.mocked(updateObservation);
+const mockAddObservation = vi.mocked(addObservation);
 const mockShowSnackbar = vi.mocked(showSnackbar);
 
 vi.mock('./lab-results.resource', async () => ({
@@ -65,6 +68,7 @@ vi.mock('./lab-results.resource', async () => ({
   completeOrderWithSavedResults: vi.fn().mockResolvedValue({}),
   fetchSavedLabResults: vi.fn().mockResolvedValue([]),
   updateObservation: vi.fn().mockResolvedValue({}),
+  addObservation: vi.fn().mockResolvedValue({}),
   useCompletedLabResultsArray: vi.fn(),
 }));
 
@@ -1357,7 +1361,7 @@ describe('LabResultsForm', () => {
     expect(mockUpdateObservation).toHaveBeenCalledWith('second-obs-uuid', { value: 75 });
   });
 
-  test('names a nested panel member whose result could not be updated', async () => {
+  test('names a nested panel member whose result could not be saved', async () => {
     const user = userEvent.setup();
     mockUseOrderConceptByUuids.mockReturnValue({
       concepts: [
@@ -1392,7 +1396,7 @@ describe('LabResultsForm', () => {
       isValidating: false,
       mutate: vi.fn(),
     });
-    mockUpdateObservation.mockRejectedValueOnce(new Error('Internal Server Error'));
+    mockAddObservation.mockRejectedValueOnce(new Error('Internal Server Error'));
 
     render(
       <LabResultsForm
@@ -1409,6 +1413,104 @@ describe('LabResultsForm', () => {
         expect.objectContaining({ kind: 'error', subtitle: 'Could not save results for Nested Member' }),
       ),
     );
+  });
+
+  describe('a panel saved with some of its members left empty', () => {
+    const panelMember = (uuid: string, display: string) =>
+      ({
+        uuid,
+        display,
+        setMembers: [],
+        datatype: { display: 'Numeric', hl7Abbreviation: 'NM' },
+        hiAbsolute: 100,
+        lowAbsolute: 0,
+        units: 'mg/dL',
+        allowDecimal: false,
+      }) as LabOrderConcept;
+    const savedGroup = {
+      uuid: 'group-obs-uuid',
+      obsDatetime: '2026-01-15T08:30:00.000+0000',
+      concept: { uuid: 'concept-uuid' },
+      groupMembers: [{ uuid: 'first-obs-uuid', concept: { uuid: 'first-member-uuid' }, value: '60' }],
+    } as Observation;
+    const completedOrderProps = {
+      ...testProps,
+      workspaceProps: { ...testProps.workspaceProps, order: { ...mockOrder, fulfillerStatus: 'COMPLETED' } as Order },
+    };
+
+    beforeEach(() => {
+      mockUseOrderConceptByUuids.mockReturnValue({
+        concepts: [
+          {
+            uuid: 'concept-uuid',
+            display: 'Test Panel',
+            set: true,
+            datatype: { display: 'N/A', hl7Abbreviation: 'ZZ' },
+            setMembers: [
+              panelMember('first-member-uuid', 'First Member'),
+              panelMember('second-member-uuid', 'Second Member'),
+            ],
+          },
+        ] as unknown as LabOrderConcept[],
+        isLoading: false,
+        error: null,
+        isValidating: false,
+        mutate: vi.fn(),
+      });
+      mockUseCompletedLabResultsArray.mockReturnValue({
+        completeLabResults: [savedGroup],
+        isLoading: false,
+        error: null,
+        mutate: vi.fn(),
+      });
+    });
+
+    test('adds a result entered later to the saved panel instead of updating an observation that does not exist', async () => {
+      const user = userEvent.setup();
+
+      render(<LabResultsForm {...completedOrderProps} />);
+
+      await waitFor(() => expect(screen.getByLabelText('First Member (0 - 100 mg/dL)')).toHaveValue(60));
+      await user.type(screen.getByLabelText('Second Member (0 - 100 mg/dL)'), '45');
+      await user.click(screen.getByRole('button', { name: /Save and close/i }));
+
+      await waitFor(() => expect(mockCloseWorkspace).toHaveBeenCalled());
+      expect(mockUpdateObservation).toHaveBeenCalledTimes(2);
+      expect(mockUpdateObservation).toHaveBeenNthCalledWith(1, 'first-obs-uuid', { value: 60 });
+      expect(mockUpdateObservation).toHaveBeenNthCalledWith(2, 'group-obs-uuid', {
+        groupMembers: [
+          {
+            person: 'patient-uuid',
+            concept: 'second-member-uuid',
+            obsDatetime: '2026-01-15T08:30:00.000+0000',
+            order: 'order-uuid',
+            value: 45,
+            status: 'FINAL',
+          },
+        ],
+      });
+      expect(mockAddObservation).not.toHaveBeenCalled();
+      expect(mockShowSnackbar).toHaveBeenCalledWith(expect.objectContaining({ kind: 'success' }));
+    });
+
+    test('names the member that could not be added to the saved panel', async () => {
+      const user = userEvent.setup();
+      mockUpdateObservation.mockResolvedValueOnce({} as FetchResponse);
+      mockUpdateObservation.mockRejectedValueOnce(new Error('Internal Server Error'));
+
+      render(<LabResultsForm {...completedOrderProps} />);
+
+      await waitFor(() => expect(screen.getByLabelText('First Member (0 - 100 mg/dL)')).toHaveValue(60));
+      await user.type(screen.getByLabelText('Second Member (0 - 100 mg/dL)'), '45');
+      await user.click(screen.getByRole('button', { name: /Save and close/i }));
+
+      await waitFor(() =>
+        expect(mockShowSnackbar).toHaveBeenCalledWith(
+          expect.objectContaining({ kind: 'error', subtitle: 'Could not save results for Second Member' }),
+        ),
+      );
+      expect(mockCloseWorkspace).not.toHaveBeenCalled();
+    });
   });
 
   test("shows the backend's error message when saving the results fails", async () => {
