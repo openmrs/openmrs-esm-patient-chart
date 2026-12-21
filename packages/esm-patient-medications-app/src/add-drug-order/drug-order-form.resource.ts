@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
-import { useForm, type UseFormReturn } from 'react-hook-form';
+import { useForm, type FieldErrors, type Resolver, type UseFormReturn } from 'react-hook-form';
 import { useTranslation } from 'react-i18next';
+import { type TFunction } from 'i18next';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { parseDate, useConfig } from '@openmrs/esm-framework';
@@ -28,6 +29,7 @@ export function getStartDateMinimum(
 }
 
 export function useDrugOrderForm(initialOrderBasketItem: DrugOrderBasketItem) {
+  const { t } = useTranslation();
   const medicationOrderFormSchema = useCreateMedicationOrderFormSchema();
 
   const defaultValues = useMemo(
@@ -37,11 +39,58 @@ export function useDrugOrderForm(initialOrderBasketItem: DrugOrderBasketItem) {
 
   const drugOrderForm: UseFormReturn<MedicationOrderFormData> = useForm<MedicationOrderFormData>({
     mode: 'all',
-    resolver: zodResolver(medicationOrderFormSchema),
+    resolver: useMemo(() => withUnitChecks(zodResolver(medicationOrderFormSchema), t), [medicationOrderFormSchema, t]),
     defaultValues,
   });
 
   return drugOrderForm;
+}
+
+type UnitFieldName = 'durationUnit' | 'quantityUnits';
+type UnitErrors = Partial<Record<UnitFieldName, { type: string; message: string }>>;
+
+/**
+ * The backend rejects a drug order that has a duration without a duration unit, or a quantity
+ * without a quantity unit. Each of these fields is optional on its own, so the pairs are checked
+ * here. This is not a schema refinement because those are skipped while any other field is
+ * invalid, which would hide the unit error until the rest of the form is filled in.
+ */
+export function getUnitErrors(
+  values: Pick<Partial<MedicationOrderFormData>, 'duration' | 'durationUnit' | 'pillsDispensed' | 'quantityUnits'>,
+  t: TFunction,
+): UnitErrors {
+  const errors: UnitErrors = {};
+  if (typeof values?.duration === 'number' && !values.durationUnit?.valueCoded) {
+    errors.durationUnit = {
+      type: 'required',
+      message: t('durationUnitRequiredErrorMessage', 'Duration unit is required'),
+    };
+  }
+  if (typeof values?.pillsDispensed === 'number' && !values.quantityUnits?.valueCoded) {
+    errors.quantityUnits = {
+      type: 'required',
+      message: t('selectQuantityUnitsErrorMessage', 'Quantity unit is required'),
+    };
+  }
+  return errors;
+}
+
+function withUnitChecks(
+  baseResolver: Resolver<MedicationOrderFormData>,
+  t: TFunction,
+): Resolver<MedicationOrderFormData> {
+  return async (values, context, options) => {
+    const result = await baseResolver(values, context, options);
+    const unitErrors = getUnitErrors(values, t);
+    if (Object.keys(unitErrors).length === 0) {
+      return result;
+    }
+    // An error the schema already reported for the same field takes precedence.
+    return {
+      values: {},
+      errors: { ...unitErrors, ...result.errors } as FieldErrors<MedicationOrderFormData>,
+    };
+  };
 }
 
 export function drugOrderBasketItemToFormValue(

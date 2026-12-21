@@ -196,6 +196,7 @@ export function DrugOrderForm({
     handleSubmit,
     setError,
     setValue,
+    trigger,
     watch,
   } = drugOrderForm;
 
@@ -307,6 +308,16 @@ export function DrugOrderForm({
     }
     setIsManualOverride(false);
   }, [calculatedQuantity, setValue, watchedQuantityUnits, watchedUnit]);
+
+  // The unit fields are only required once their number is filled in, so re-validate them when it changes.
+  const isFirstRender = useRef(true);
+  useEffect(() => {
+    if (isFirstRender.current) {
+      isFirstRender.current = false;
+      return;
+    }
+    void trigger(['durationUnit', 'quantityUnits']);
+  }, [trigger, watchedDuration, watchedPillsDispensed]);
 
   const handleFormSubmission = async (data: MedicationOrderFormData) => {
     // A same-day selection resolves to no scheduledDate (the posting layer supplies the datetime);
