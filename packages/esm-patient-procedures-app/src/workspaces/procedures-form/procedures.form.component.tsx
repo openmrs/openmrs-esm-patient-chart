@@ -190,7 +190,7 @@ const ProceduresFormComponent: React.FC<ProceduresFormComponentProps> = ({
   const onError = () => setIsSubmittingForm(false);
 
   return (
-    <Form className={styles.form} onSubmit={handleSubmit(handleSave, onError)}>
+    <Form className={styles.form} noValidate onSubmit={handleSubmit(handleSave, onError)}>
       <div className={styles.formContainer}>
         <Stack gap={7}>
           <FormGroup legendText={<RequiredFieldLabel label={t('procedure', 'Procedure')} />}>

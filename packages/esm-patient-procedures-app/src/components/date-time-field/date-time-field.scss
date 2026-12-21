@@ -12,4 +12,9 @@
   :global(.cds--date-picker.cds--date-picker--single .cds--date-picker-container) {
     max-width: 100%;
   }
+
+  // The styleguide's 10rem minimum would push the time column out of narrow forms
+  :global(.cds--date-picker-input__wrapper) {
+    min-width: 0;
+  }
 }

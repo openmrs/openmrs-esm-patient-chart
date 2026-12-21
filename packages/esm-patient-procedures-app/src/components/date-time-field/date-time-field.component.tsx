@@ -82,7 +82,11 @@ export const DateTimeField = ({
   const handleDateChange = (next: Date | null | undefined) => {
     // Show the midnight default when a date is first picked, since that is what gets saved
     const isFirstDate = !dateValue && !time;
-    update(next ?? null, next && isFirstDate ? '12:00' : time, meridiem);
+    if (next && isFirstDate) {
+      update(next, '12:00', 'AM');
+      return;
+    }
+    update(next ?? null, time, meridiem);
   };
 
   const handleTimeChange = (event: React.ChangeEvent<HTMLInputElement>) => {

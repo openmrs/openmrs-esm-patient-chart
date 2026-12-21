@@ -156,6 +156,19 @@ describe('DateTimeField', () => {
     expect(screen.getByTestId('minutes')).toHaveTextContent(/^30$/);
   });
 
+  it('defaults to midnight when a PM time and its date are both cleared before picking a new date', async () => {
+    const user = userEvent.setup();
+    render(<Harness defaultValue={new Date(2026, 3, 27, 14, 30)} />);
+
+    await user.clear(screen.getByLabelText(/^time$/i));
+    await user.click(screen.getByRole('button', { name: /clear value/i }));
+    await pickDate(user, '2026-04-20');
+
+    expect(screen.getByLabelText(/^time$/i)).toHaveValue('12:00');
+    expect(screen.getByLabelText(/am\/pm/i)).toHaveValue('AM');
+    expect(screen.getByTestId('hours')).toHaveTextContent(/^0$/);
+  });
+
   it('reflects the meridiem of the initial value (PM)', () => {
     render(<Harness defaultValue={new Date(2026, 3, 27, 14, 30)} />);
 
