@@ -3,6 +3,8 @@ type RestErrorEntry = { code?: string; message?: string };
 type RestErrorBody = {
   error?: {
     message?: string;
+    rawMessage?: string;
+    translatedMessage?: string;
     globalErrors?: Array<RestErrorEntry>;
     fieldErrors?: Record<string, Array<RestErrorEntry>>;
   };
@@ -53,7 +55,8 @@ function extractFhirOperationOutcomeReasonText(responseBody: Partial<fhir.Operat
  * Plain-text response bodies are returned unless they look like HTML.
  * For FHIR OperationOutcomes, the diagnostics of the first issue that gives a reason are used, without HAPI's prefixes.
  * For structured REST errors, global and field validation messages are joined with `separator` (", " by default).
- * Without validation messages, the server's error message is used.
+ * Without validation messages, the server's error message is used: its translation when the message is a message code
+ * that the server could translate, otherwise the message itself.
  * If the server gives no reason, `fallback` is returned when given, otherwise the error's own message.
  */
 export function extractErrorMessage(error: unknown, fallback?: string, separator = ', '): string | undefined {
@@ -69,13 +72,26 @@ export function extractErrorMessage(error: unknown, fallback?: string, separator
     return fhirReason;
   }
 
-  const { message, globalErrors = [], fieldErrors = {} } = (responseBody as RestErrorBody)?.error ?? {};
+  const {
+    message,
+    rawMessage,
+    translatedMessage,
+    globalErrors = [],
+    fieldErrors = {},
+  } = (responseBody as RestErrorBody)?.error ?? {};
   const validationMessages = [...globalErrors, ...Object.values(fieldErrors).flat()]
     .map((entry) => entry?.message)
     .filter(Boolean);
 
   if (validationMessages.length > 0) {
     return validationMessages.join(separator);
+  }
+
+  // RestUtil.wrapErrorResponse also sends the exception's message as `rawMessage` and that message looked up as a
+  // message code as `translatedMessage`. They only differ when the message is a code the server has a translation for,
+  // such as "Order.cannot.have.more.than.one", and then the translation is the text to show.
+  if (typeof translatedMessage === 'string' && translatedMessage.trim() && translatedMessage !== rawMessage) {
+    return translatedMessage.trim();
   }
 
   // RestUtil.wrapErrorResponse formats this as "reason [message]" or "[message]", and a missing message becomes "[null]"
