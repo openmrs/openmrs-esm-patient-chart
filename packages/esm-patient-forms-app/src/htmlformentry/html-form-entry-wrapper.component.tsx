@@ -13,7 +13,12 @@ const HtmlFormEntryWrapper: React.FC<HtmlFormEntryWrapperProps> = ({ closeWorksp
 
   // set up a listener to listen for a message from HFE-UI to close the workspace
   useEffect(() => {
-    const callback = (event) => event?.data === 'close-workspace' && closeWorkspaceWithSavedChanges();
+    const callback = (event: MessageEvent) => {
+      // only react to messages from our own iframe, since other HTML forms may be mounted at the same time
+      if (event?.source === iframeRef.current?.contentWindow && event?.data === 'close-workspace') {
+        closeWorkspaceWithSavedChanges();
+      }
+    };
     window.addEventListener('message', callback);
     return () => window.removeEventListener('message', callback); // cleanup on unmount
   }, [closeWorkspaceWithSavedChanges]);
