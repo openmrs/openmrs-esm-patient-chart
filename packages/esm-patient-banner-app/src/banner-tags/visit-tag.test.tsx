@@ -71,6 +71,24 @@ describe('VisitBannerTag', () => {
     expect(screen.queryByRole('button', { name: /Active Visit/i })).not.toBeInTheDocument();
   });
 
+  it('should not render active visit tag for patients marked deceased without a death date', () => {
+    mockUseVisit.mockReturnValue({
+      activeVisit: mockCurrentVisit,
+      currentVisit: mockCurrentVisit,
+      currentVisitIsRetrospective: false,
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+
+    const patient = { ...mockPatient, deceasedBoolean: true };
+
+    render(<VisitTag patientUuid={mockPatient.id} patient={patient} />);
+
+    expect(screen.queryByRole('button', { name: /Active Visit/i })).not.toBeInTheDocument();
+  });
+
   it('should not render the active visit tag when the visit in context is a past visit, even if an active visit exists', () => {
     mockUseVisit.mockReturnValue({
       activeVisit: mockCurrentVisit,

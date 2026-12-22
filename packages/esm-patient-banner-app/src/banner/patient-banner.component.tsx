@@ -9,6 +9,7 @@ import {
   PatientBannerToggleContactDetailsButton,
   PatientPhoto,
 } from '@openmrs/esm-framework';
+import { isPatientDeceased } from '../utils';
 import styles from './patient-banner.scss';
 
 interface PatientBannerProps {
@@ -43,7 +44,7 @@ const PatientBanner: React.FC<PatientBannerProps> = ({ patient, patientUuid, hid
     setShowContactDetails((value) => !value);
   }, []);
 
-  const isDeceased = Boolean(patient?.deceasedDateTime);
+  const isDeceased = isPatientDeceased(patient);
   const maxDesktopWorkspaceWidthInPx = 520;
   const showDetailsButtonBelowHeader = bannerWidth !== null && bannerWidth <= maxDesktopWorkspaceWidthInPx;
 
