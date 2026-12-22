@@ -4,7 +4,6 @@ import { launchWorkspace2, openmrsFetch, useOpenmrsFetchAll, useSession } from '
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import type { Order } from '@openmrs/esm-patient-common-lib';
 import { mockPatientDrugOrdersApiData, mockSessionDataResponse } from '__mocks__';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import { bucketMedicationOrders } from '../api';
