@@ -509,7 +509,7 @@ describe('Conditions form', () => {
     const user = userEvent.setup();
     const defaultDatePickerMock = mockOpenmrsDatePicker.getMockImplementation();
 
-    // Like the real picker, report a cleared input as null, so tests can clear the field with user.clear
+    // Like the real picker, emit undefined when cleared so we verify Controller coerces it to null
     mockOpenmrsDatePicker.mockImplementation(({ id, labelText, value, onChange, invalid, isInvalid, invalidText }) => (
       <>
         <label htmlFor={id}>{labelText}</label>
@@ -517,7 +517,7 @@ describe('Conditions form', () => {
           id={id}
           type="text"
           value={value ? dayjs(value as string).format('DD/MM/YYYY') : ''}
-          onChange={(evt) => onChange?.(evt.target.value ? dayjs(evt.target.value).toDate() : null)}
+          onChange={(evt) => onChange?.(evt.target.value ? dayjs(evt.target.value).toDate() : undefined)}
         />
         {(invalid || isInvalid) && <span>{invalidText}</span>}
       </>
@@ -542,6 +542,7 @@ describe('Conditions form', () => {
       expect(endDateInput).toHaveDisplayValue(/25\/08\/2020/i);
 
       await user.clear(endDateInput);
+      expect(endDateInput).toHaveValue('');
       await user.click(screen.getByRole('button', { name: /save & close/i }));
 
       await waitFor(() => {
@@ -555,6 +556,40 @@ describe('Conditions form', () => {
     } finally {
       mockOpenmrsDatePicker.mockImplementation(defaultDatePickerMock);
     }
+  });
+
+  it('hides the end date field and sends null when switching an inactive condition to active', async () => {
+    const user = userEvent.setup();
+    const inactiveCondition = {
+      ...conditionToEdit,
+      clinicalStatus: 'Inactive',
+      abatementDateTime: '2020-08-25T00:00:00+00:00',
+    };
+
+    mockUpdateCondition.mockClear();
+    mockUpdateCondition.mockResolvedValueOnce({ status: 200, body: 'Condition updated' } as unknown as FetchResponse);
+
+    renderConditionsForm({
+      condition: inactiveCondition,
+      formContext: 'editing',
+    });
+
+    expect(screen.getByRole('textbox', { name: /end date/i })).toHaveDisplayValue(/25\/08\/2020/i);
+
+    await user.click(screen.getByRole('radio', { name: 'Active' }));
+    expect(screen.queryByRole('textbox', { name: /end date/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateCondition).toHaveBeenCalledWith(
+        inactiveCondition.id,
+        expect.objectContaining({
+          clinicalStatus: 'active',
+          abatementDateTime: null,
+        }),
+      );
+    });
   });
 });
 

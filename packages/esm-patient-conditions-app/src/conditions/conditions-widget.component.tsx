@@ -164,11 +164,14 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
   ]);
 
   const handleUpdate = useCallback(async () => {
+    const nextClinicalStatus = isEditing ? getValues('clinicalStatus') : editableClinicalStatus;
+    const abatementDateTime = getValues('abatementDateTime');
     const payload: FormFields = {
-      clinicalStatus: isEditing ? getValues('clinicalStatus') : editableClinicalStatus,
+      clinicalStatus: nextClinicalStatus,
       conceptId: conditionToEdit?.conceptId,
       display: displayName,
-      abatementDateTime: getValues('abatementDateTime') ? dayjs(getValues('abatementDateTime')).format() : null,
+      abatementDateTime:
+        nextClinicalStatus?.toLowerCase() !== 'active' && abatementDateTime ? dayjs(abatementDateTime).format() : null,
       onsetDateTime: getValues('onsetDateTime') ? dayjs(getValues('onsetDateTime')).format() : null,
       patientId: patientUuid,
       userId: session?.user?.uuid,
@@ -387,7 +390,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
             </p>
           )}
         </FormGroup>
-        {(clinicalStatus.match(/inactive/i) || editableClinicalStatus?.match(/inactive/i)) && (
+        {clinicalStatus.match(/inactive/i) && (
           <FormGroup legendText="">
             <Controller
               name="abatementDateTime"
@@ -404,6 +407,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
                       labelText={t('endDate', 'End date')}
                       invalid={Boolean(fieldState?.error?.message)}
                       invalidText={fieldState?.error?.message}
+                      onChange={(date) => field.onChange(date ?? null)}
                     />
                   </ResponsiveWrapper>
                 </>
