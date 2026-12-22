@@ -64,18 +64,23 @@ describe('patient summary at a glance data', () => {
     );
   });
 
-  it('lists severe allergies first and leaves out inactive ones', () => {
-    const allergy = (id: string, text: string, criticality: string, status = 'active') => ({
+  it('lists active allergies, severe first, leaving out inactive, resolved and erroneous ones', () => {
+    const allergy = (id: string, text: string, criticality: string, status = 'active', verification = 'confirmed') => ({
       id,
       code: { text },
       criticality,
       clinicalStatus: { coding: [{ code: status }] },
+      verificationStatus: { coding: [{ code: verification }] },
     });
     mockUseFhirFetchAll.mockReturnValue({
       data: [
         allergy('a1', 'Peanuts', 'low'),
         allergy('a2', 'Aspirin', 'high', 'inactive'),
         allergy('a3', 'Penicillin', 'high'),
+        allergy('a4', 'Latex', 'high', 'resolved'),
+        allergy('a5', 'Sulfa', 'high', 'active', 'entered-in-error'),
+        allergy('a6', 'Eggs', 'low', 'active', 'refuted'),
+        { id: 'a7', code: { text: 'Shellfish' }, criticality: 'low' },
       ],
       error: undefined,
       isLoading: false,
@@ -86,6 +91,8 @@ describe('patient summary at a glance data', () => {
     expect(result.current.allergies).toEqual([
       { id: 'a3', display: 'Penicillin', severe: true },
       { id: 'a1', display: 'Peanuts', severe: false },
+      // no clinical status: counted as active
+      { id: 'a7', display: 'Shellfish', severe: false },
     ]);
   });
 

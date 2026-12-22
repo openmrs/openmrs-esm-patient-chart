@@ -1,7 +1,7 @@
 import React, { useId } from 'react';
 import { useTranslation } from 'react-i18next';
 import { SkeletonText, Tag } from '@carbon/react';
-import { formatDate, useConfig } from '@openmrs/esm-framework';
+import { formatDate, parseDate, useConfig } from '@openmrs/esm-framework';
 import { CardHeader } from '@openmrs/esm-patient-common-lib';
 import { type ChartConfig } from '../config-schema';
 import {
@@ -22,13 +22,28 @@ interface AtAGlanceProps {
   patientUuid: string;
 }
 
-// Appointments come as epoch milliseconds, everything else as ISO strings;
-// `new Date` reads both.
-const formatDay = (date: string | number) =>
-  formatDate(new Date(date), { mode: 'standard', time: false, noToday: true });
+/**
+ * Appointments come as epoch milliseconds, everything else as OpenMRS timestamps such as
+ * "2026-12-21T10:00:00.000+0000". Some browsers (Safari) can't read the offset without its colon,
+ * so it is added before parsing. A missing or unreadable date gives null, so one bad record
+ * shows as an unknown date in its own row instead of breaking the whole card.
+ */
+function formatDay(date: string | number | null | undefined): string | null {
+  if (date === null || date === undefined || date === '') {
+    return null;
+  }
+  const parsed = typeof date === 'number' ? new Date(date) : parseDate(date.replace(/([+-]\d{2})(\d{2})$/, '$1:$2'));
+  if (!parsed || isNaN(parsed.getTime())) {
+    return null;
+  }
+  return formatDate(parsed, { mode: 'standard', time: false, noToday: true });
+}
 
 /** A date that never breaks across lines at its hyphens. */
-const Day = ({ date }: { date: string | number }) => <span className={styles.date}>{formatDay(date)}</span>;
+function Day({ date }: { date: string | number | null | undefined }) {
+  const { t } = useTranslation();
+  return <span className={styles.date}>{formatDay(date) ?? t('unknownDate', 'Unknown date')}</span>;
+}
 
 interface SummaryRowProps {
   label: string;
@@ -175,12 +190,19 @@ const AtAGlance: React.FC<AtAGlanceProps> = ({ patientUuid }) => {
           isLoading={admissions.isLoading}
           error={admissions.error}
         >
-          {admissions.admissions?.count && admissions.admissions.latest ? (
-            t('admissionsInPeriod', '{{count}} in {{period}}, most recently {{date}}', {
-              count: admissions.admissions.count,
-              period: recentPeriod,
-              date: formatDay(admissions.admissions.latest),
-            })
+          {admissions.admissions?.count ? (
+            formatDay(admissions.admissions.latest) ? (
+              t('admissionsInPeriod', '{{count}} in {{period}}, most recently {{date}}', {
+                count: admissions.admissions.count,
+                period: recentPeriod,
+                date: formatDay(admissions.admissions.latest),
+              })
+            ) : (
+              t('admissionsInPeriodNoDate', '{{count}} in {{period}}', {
+                count: admissions.admissions.count,
+                period: recentPeriod,
+              })
+            )
           ) : (
             <span className={styles.muted}>
               {t('noAdmissionsInPeriod', 'None in {{period}}', { period: recentPeriod })}

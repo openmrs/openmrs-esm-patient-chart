@@ -39,6 +39,7 @@ interface FhirAllergy {
   code?: FhirCodeableConcept;
   criticality?: string;
   clinicalStatus?: FhirCodeableConcept;
+  verificationStatus?: FhirCodeableConcept;
 }
 
 export interface SummaryItem {
@@ -164,7 +165,12 @@ export function useActiveConditions(patientUuid: string) {
   return { conditions, error, isLoading };
 }
 
-/** Allergies that are not inactive, severe ones first so they are never hidden behind "+N more". */
+/**
+ * Active allergies, severe ones first so they are never hidden behind "+N more". Inactive and
+ * resolved allergies are left out, and so are records marked entered-in-error or refuted. A record
+ * without a clinical status counts as active (FHIR only allows that for entered-in-error ones,
+ * which are already left out).
+ */
 export function useAllergyList(patientUuid: string) {
   const { data, error, isLoading } = useFhirFetchAll<FhirAllergy>(
     patientUuid ? `${fhirBaseUrl}/AllergyIntolerance?patient=${patientUuid}` : null,
@@ -175,7 +181,10 @@ export function useAllergyList(patientUuid: string) {
       data
         ? data
             .filter(Boolean)
-            .filter((allergy) => allergy.clinicalStatus?.coding?.[0]?.code !== 'inactive')
+            .filter((allergy) => (allergy.clinicalStatus?.coding?.[0]?.code ?? 'active') === 'active')
+            .filter(
+              (allergy) => !['entered-in-error', 'refuted'].includes(allergy.verificationStatus?.coding?.[0]?.code),
+            )
             .map((allergy) => ({
               id: allergy.id,
               display: conceptText(allergy.code),

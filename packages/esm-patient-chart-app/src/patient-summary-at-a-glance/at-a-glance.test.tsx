@@ -116,6 +116,43 @@ describe('AtAGlance', () => {
     expect(rowValue('Recent admissions')).toHaveTextContent('None in the last 12 months');
   });
 
+  it('shows an unreadable or missing date as unknown in its own row, and the rest of the card as usual', () => {
+    mockSummary({
+      useLastVisit: {
+        lastVisit: {
+          uuid: 'v1',
+          startDatetime: 'not a date',
+          stopDatetime: null,
+          visitType: { display: 'Outpatient Visit' },
+        },
+      },
+      useNextAppointment: { nextAppointment: { uuid: 'a1', startDateTime: null, service: { name: 'HIV Clinic' } } },
+      useRecentAdmissions: { admissions: { count: 2, latest: 'garbage' } },
+    });
+    render(<AtAGlance patientUuid={mockPatient.id} />);
+
+    expect(rowValue('Last visit')).toHaveTextContent(/Unknown date.*Outpatient Visit/);
+    expect(rowValue('Next appointment')).toHaveTextContent(/Unknown date.*HIV Clinic/);
+    expect(rowValue('Recent admissions')).toHaveTextContent(/^2 in the last 12 months$/);
+    expect(rowValue('Allergies')).toHaveTextContent('Penicillin');
+  });
+
+  it('reads OpenMRS timestamps whose offset has no colon', () => {
+    mockSummary({
+      useLastVisit: {
+        lastVisit: {
+          uuid: 'v1',
+          startDatetime: '2026-11-02T23:30:00.000-0500',
+          stopDatetime: '2026-11-03T01:00:00.000-0500',
+        },
+      },
+    });
+    render(<AtAGlance patientUuid={mockPatient.id} />);
+
+    expect(rowValue('Last visit')).not.toHaveTextContent('Unknown date');
+    expect(rowValue('Last visit')).toHaveTextContent(/\d{2}-Nov-2026/);
+  });
+
   it('shows the rest of the card when one source fails, such as a server without appointments', () => {
     mockSummary({ useNextAppointment: { nextAppointment: null, error: new Error('Not Found') } });
     render(<AtAGlance patientUuid={mockPatient.id} />);
