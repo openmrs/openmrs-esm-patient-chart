@@ -47,7 +47,6 @@ const AttachmentsGridOverview: React.FC<AttachmentsGridOverviewProps> = ({
         const item = { id, dateTime, bytesMimeType, bytesContentFamily };
 
         return (
-          // Change key={i} to key={attachment.id} (better React practice when items can be deleted)
           <div key={attachment.id} className={`${styles.card} ${isSelected ? styles.selectedCard : ''}`}>
             <div className={styles.checkboxWrapper} onClick={(event) => event.stopPropagation()}>
               <Checkbox

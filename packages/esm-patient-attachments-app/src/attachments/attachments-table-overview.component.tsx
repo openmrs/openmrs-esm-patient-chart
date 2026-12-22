@@ -180,12 +180,7 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
             <TableHead>
               <TableRow>
                 {headers.map((header) => (
-                  <TableHeader
-                    key={header.key}
-                    {...getHeaderProps({
-                      header,
-                    })}
-                  >
+                  <TableHeader key={header.key} {...(header.key === 'select' ? {} : getHeaderProps({ header }))}>
                     {header.header}
                   </TableHeader>
                 ))}
