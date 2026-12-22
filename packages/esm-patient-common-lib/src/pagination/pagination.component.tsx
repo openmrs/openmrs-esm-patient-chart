@@ -47,6 +47,8 @@ export const PatientChartPagination: React.FC<PatientChartPaginationProps> = ({
             pageSizes={pageSizes}
             totalItems={totalItems}
             onChange={onPageNumberChange}
+            backwardText={t('previousPage', 'Previous page')}
+            forwardText={t('nextPage', 'Next page')}
             pageRangeText={(_, total) => t('paginationPageText', 'of {{count}} pages', { count: total })}
             size={isTablet ? 'lg' : 'sm'}
           />
