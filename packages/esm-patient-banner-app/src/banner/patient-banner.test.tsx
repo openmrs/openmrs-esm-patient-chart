@@ -59,4 +59,21 @@ describe('PatientBanner', () => {
 
     expect(within(getButtonCol()).getByText(toggleButtonText)).toBeInTheDocument();
   });
+
+  it('uses the active patient styling for patients who are alive', () => {
+    render(<PatientBanner patient={mockPatient} patientUuid={mockPatient.id} />);
+
+    const banner = screen.getByRole('banner', { name: /patient banner/i });
+    expect(banner).toHaveClass('activePatientContainer');
+    expect(banner).not.toHaveClass('deceasedPatientContainer');
+  });
+
+  it('uses the deceased patient styling for patients marked deceased without a death date', () => {
+    const patient = { ...mockPatient, deceasedBoolean: true };
+    render(<PatientBanner patient={patient} patientUuid={mockPatient.id} />);
+
+    const banner = screen.getByRole('banner', { name: /patient banner/i });
+    expect(banner).toHaveClass('deceasedPatientContainer');
+    expect(banner).not.toHaveClass('activePatientContainer');
+  });
 });
