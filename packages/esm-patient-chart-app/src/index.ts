@@ -41,6 +41,11 @@ export const patientSummaryDashboardLink =
     },
   );
 
+export const patientSummaryAtAGlance = getAsyncLifecycle(
+  () => import('./patient-summary-at-a-glance/at-a-glance.extension'),
+  { featureName: 'patient-summary-at-a-glance', moduleName },
+);
+
 export const markPatientAliveActionButton = getSyncLifecycle(markPatientAliveActionButtonComponent, {
   featureName: 'patient-action-mark-alive',
   moduleName,
