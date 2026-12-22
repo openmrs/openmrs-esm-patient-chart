@@ -332,6 +332,48 @@ describe('ProgramsForm', () => {
 
     expect(screen.getByLabelText(/program status/i)).toBeInTheDocument();
   });
+
+  it('does not submit the status of a previously selected program after switching programs', async () => {
+    const user = userEvent.setup();
+    mockUseConfig.mockReturnValue({
+      ...getDefaultsFromConfigSchema(configSchema),
+      showProgramStatusField: true,
+    });
+    const buildProgram = (name: string, stateUuids: Array<string>) => ({
+      ...mockCareProgramsResponse[0],
+      uuid: `${name}-uuid`,
+      display: name,
+      allWorkflows: stateUuids.length
+        ? [{ uuid: `${name}-workflow`, states: stateUuids.map((uuid) => ({ uuid, concept: { display: uuid } })) }]
+        : [],
+    });
+    mockUseAvailablePrograms.mockReturnValue({
+      data: [buildProgram('HIV Care', ['On ART']), buildProgram('Nutrition', [])] as unknown as ReturnType<
+        typeof useAvailablePrograms
+      >['data'],
+      eligiblePrograms: [],
+      error: null,
+      isLoading: false,
+    });
+
+    renderProgramsForm();
+
+    const programNameInput = screen.getByRole('combobox', { name: /program name/i });
+    const programStatusInput = screen.getByRole('combobox', { name: /program status/i });
+
+    await user.selectOptions(programNameInput, 'HIV Care');
+    await user.selectOptions(programStatusInput, 'On ART');
+    await user.selectOptions(programNameInput, 'Nutrition');
+    expect(programStatusInput).toHaveDisplayValue(/choose a program status/i);
+
+    await user.click(screen.getByRole('radio', { name: 'location_2' }));
+    await user.click(screen.getByRole('button', { name: /save and close/i }));
+
+    expect(mockCreateProgramEnrollment).toHaveBeenCalledWith(
+      expect.objectContaining({ program: 'Nutrition-uuid', states: [] }),
+      new AbortController(),
+    );
+  });
 });
 
 function renderProgramsForm(programEnrollmentUuidToEdit?: string) {

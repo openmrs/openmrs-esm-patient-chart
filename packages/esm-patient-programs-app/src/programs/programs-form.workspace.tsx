@@ -122,6 +122,7 @@ const ProgramsForm: React.FC<PatientWorkspace2DefinitionProps<ProgramsFormProps,
   const {
     control,
     handleSubmit,
+    setValue,
     watch,
     formState: { errors, isDirty, isSubmitting },
   } = useForm<ProgramsFormData>({
@@ -210,7 +211,11 @@ const ProgramsForm: React.FC<PatientWorkspace2DefinitionProps<ProgramsFormProps,
           invalid={!!errors?.selectedProgram}
           invalidText={errors?.selectedProgram?.message}
           labelText={t('programName', 'Program name')}
-          onChange={(event) => onChange(event.target.value)}
+          onChange={(event) => {
+            onChange(event.target.value);
+            // Statuses belong to a program, so the one chosen for the previous program no longer applies
+            setValue('selectedProgramStatus', '');
+          }}
           value={value}
         >
           <SelectItem text={t('chooseProgram', 'Choose a program')} value="" />
