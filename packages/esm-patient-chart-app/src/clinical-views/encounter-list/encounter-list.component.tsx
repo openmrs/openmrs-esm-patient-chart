@@ -259,7 +259,7 @@ export const EncounterList: React.FC<EncounterListProps> = ({
         <Button
           kind="ghost"
           renderIcon={() => <AddIcon className={styles.headerIcon} />}
-          iconDescription="Add"
+          iconDescription={t('add', 'Add')}
           onClick={(e) => {
             e.preventDefault();
             launchEncounterForm(patientUuid, formsJson, 'add', '*', requireActiveVisitForEncounterTile, visit);

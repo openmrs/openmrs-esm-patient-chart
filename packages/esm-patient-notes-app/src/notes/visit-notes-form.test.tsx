@@ -437,6 +437,146 @@ test('omits the visit when there is no visit context', async () => {
   );
 });
 
+test('dates a new note of a past visit at the visit start', async () => {
+  const user = userEvent.setup();
+
+  mockSaveVisitNote.mockResolvedValueOnce({ status: 201, body: 'Condition created' } as unknown as Awaited<
+    ReturnType<typeof saveVisitNote>
+  >);
+  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
+
+  const pastVisit = {
+    uuid: 'past-visit-uuid',
+    startDatetime: '2024-03-20T08:00:00.000+0000',
+    stopDatetime: '2024-03-20T17:00:00.000+0000',
+  } as Visit;
+  renderVisitNotesForm({}, { visitContext: pastVisit });
+
+  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
+
+  await user.type(screen.getByRole('textbox', { name: /Write your notes/i }), 'Sample clinical note');
+  await user.click(screen.getByRole('button', { name: /Save and close/i }));
+
+  const [, payload] = mockSaveVisitNote.mock.calls[0];
+  expect(payload.visit).toBe('past-visit-uuid');
+  expect(new Date(payload.encounterDatetime).toISOString()).toBe('2024-03-20T08:00:00.000Z');
+});
+
+test('leaves the datetime of a new note of an active visit to the server', async () => {
+  const user = userEvent.setup();
+
+  mockSaveVisitNote.mockResolvedValueOnce({ status: 201, body: 'Condition created' } as unknown as Awaited<
+    ReturnType<typeof saveVisitNote>
+  >);
+  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
+
+  const activeVisit = {
+    uuid: 'active-visit-uuid',
+    startDatetime: '2024-03-20T08:00:00.000+0000',
+    stopDatetime: null,
+  } as Visit;
+  renderVisitNotesForm({}, { visitContext: activeVisit });
+
+  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
+
+  await user.type(screen.getByRole('textbox', { name: /Write your notes/i }), 'Sample clinical note');
+  await user.click(screen.getByRole('button', { name: /Save and close/i }));
+
+  expect(mockSaveVisitNote).toHaveBeenCalledWith(
+    new AbortController(),
+    expect.objectContaining({ visit: 'active-visit-uuid', encounterDatetime: undefined }),
+  );
+});
+
+test('dates a new note of a past visit at the visit start when the RDE date picker is shown', async () => {
+  const user = userEvent.setup();
+  mockedUseFeatureFlag.mockReturnValue(true);
+
+  mockSaveVisitNote.mockResolvedValueOnce({ status: 201, body: 'Condition created' } as unknown as Awaited<
+    ReturnType<typeof saveVisitNote>
+  >);
+  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
+
+  const pastVisit = {
+    uuid: 'past-visit-uuid',
+    startDatetime: '2024-03-20T08:00:00.000+0000',
+    stopDatetime: '2024-03-20T17:00:00.000+0000',
+  } as Visit;
+  renderVisitNotesForm({}, { visitContext: pastVisit });
+
+  expect(screen.getByLabelText(/visit date/i)).toBeInTheDocument();
+  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
+
+  await user.type(screen.getByRole('textbox', { name: /Write your notes/i }), 'Sample clinical note');
+  await user.click(screen.getByRole('button', { name: /Save and close/i }));
+
+  const [, payload] = mockSaveVisitNote.mock.calls[0];
+  expect(new Date(payload.encounterDatetime).toISOString()).toBe('2024-03-20T08:00:00.000Z');
+});
+
+test('keeps the datetime of an edited note of a past visit', async () => {
+  const user = userEvent.setup();
+  const encounter = {
+    uuid: 'past-visit-note-uuid',
+    encounterDatetime: '2024-03-20T10:00:00.000Z',
+    obs: [{ concept: { uuid: '162169AAAAAAAAAAAAAAAAAAAAAAAAAAAAAA' }, value: 'Existing clinical note' }],
+    diagnoses: [],
+  };
+
+  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
+  mockUpdateVisitNote.mockResolvedValueOnce({ status: 200, body: 'Visit note updated' } as unknown as Awaited<
+    ReturnType<typeof updateVisitNote>
+  >);
+
+  const pastVisit = {
+    uuid: 'past-visit-uuid',
+    startDatetime: '2024-03-20T08:00:00.000+0000',
+    stopDatetime: '2024-03-20T17:00:00.000+0000',
+  } as Visit;
+  renderVisitNotesForm(
+    { formContext: 'editing', encounter: encounter as unknown as Encounter },
+    { visitContext: pastVisit },
+  );
+
+  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
+  const clinicalNote = screen.getByRole('textbox', { name: /Write your notes/i });
+  await user.clear(clinicalNote);
+  await user.type(clinicalNote, 'Updated clinical note');
+  await user.click(screen.getByRole('button', { name: /Save and close/i }));
+
+  expect(mockUpdateVisitNote).toHaveBeenCalledWith(
+    expect.any(AbortController),
+    'past-visit-note-uuid',
+    expect.objectContaining({ encounterDatetime: undefined }),
+  );
+  expect(mockUpdateVisitNote).toHaveBeenCalledWith(
+    expect.any(AbortController),
+    'past-visit-note-uuid',
+    expect.not.objectContaining({ visit: expect.anything() }),
+  );
+});
+
+test('leaves the datetime of a new note to the server when there is no visit', async () => {
+  const user = userEvent.setup();
+
+  mockSaveVisitNote.mockResolvedValueOnce({ status: 201, body: 'Condition created' } as unknown as Awaited<
+    ReturnType<typeof saveVisitNote>
+  >);
+  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
+
+  renderVisitNotesForm();
+
+  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
+
+  await user.type(screen.getByRole('textbox', { name: /Write your notes/i }), 'Sample clinical note');
+  await user.click(screen.getByRole('button', { name: /Save and close/i }));
+
+  expect(mockSaveVisitNote).toHaveBeenCalledWith(
+    new AbortController(),
+    expect.objectContaining({ encounterDatetime: undefined }),
+  );
+});
+
 test('attaches the visit supplied as a (deprecated) workspace prop to a newly created note', async () => {
   const user = userEvent.setup();
 

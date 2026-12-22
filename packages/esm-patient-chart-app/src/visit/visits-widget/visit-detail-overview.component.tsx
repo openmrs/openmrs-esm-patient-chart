@@ -23,7 +23,7 @@ function VisitDetailOverviewComponent({ patientUuid, patient }: VisitOverviewCom
   return (
     <div className={styles.tabs}>
       <Tabs onChange={({ selectedIndex }) => setTabIndex(selectedIndex)} selectedIndex={tabIndex}>
-        <TabList aria-label="Visit detail tabs" className={styles.tabList}>
+        <TabList aria-label={t('visitDetailTabs', 'Visit detail tabs')} className={styles.tabList}>
           <Tab className={styles.tab} id="visit-summaries-tab">
             {t('Visits', 'Visits')}
           </Tab>

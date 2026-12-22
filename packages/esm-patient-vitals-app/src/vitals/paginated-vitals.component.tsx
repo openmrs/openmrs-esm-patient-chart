@@ -73,7 +73,7 @@ const PaginatedVitals: React.FC<PaginatedVitalsProps> = ({
       >
         {({ rows, headers, getTableProps, getHeaderProps, getExpandHeaderProps, getRowProps, getExpandedRowProps }) => (
           <TableContainer className={styles.tableContainer}>
-            <Table aria-label="vitals" className={styles.table} {...getTableProps()}>
+            <Table aria-label={t('vitals', 'Vitals')} className={styles.table} {...getTableProps()}>
               <TableHead>
                 <TableRow>
                   {hasAnyNotes && <TableExpandHeader {...getExpandHeaderProps()} />}
