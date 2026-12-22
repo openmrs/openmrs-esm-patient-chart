@@ -7,6 +7,7 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { useTranslation } from 'react-i18next';
 import {
   type FetchResponse,
+  OpenmrsDatePicker,
   OpenmrsFetchError,
   openmrsFetch,
   showSnackbar,
@@ -58,6 +59,7 @@ const mockUseConditionsSearch = vi.mocked(useConditionsSearch);
 const mockUseConditions = vi.mocked(useConditions);
 const mockShowSnackbar = vi.mocked(showSnackbar);
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
+const mockOpenmrsDatePicker = vi.mocked(OpenmrsDatePicker);
 
 vi.mock('./conditions.resource', async () => ({
   ...((await vi.importActual('./conditions.resource')) as object),
@@ -501,6 +503,58 @@ describe('Conditions form', () => {
         }),
       );
     });
+  });
+
+  it('sends a null end date when clearing the end date while editing an inactive condition', async () => {
+    const user = userEvent.setup();
+    const defaultDatePickerMock = mockOpenmrsDatePicker.getMockImplementation();
+
+    // Like the real picker, report a cleared input as null, so tests can clear the field with user.clear
+    mockOpenmrsDatePicker.mockImplementation(({ id, labelText, value, onChange, invalid, isInvalid, invalidText }) => (
+      <>
+        <label htmlFor={id}>{labelText}</label>
+        <input
+          id={id}
+          type="text"
+          value={value ? dayjs(value as string).format('DD/MM/YYYY') : ''}
+          onChange={(evt) => onChange?.(evt.target.value ? dayjs(evt.target.value).toDate() : null)}
+        />
+        {(invalid || isInvalid) && <span>{invalidText}</span>}
+      </>
+    ));
+
+    try {
+      const inactiveCondition = {
+        ...conditionToEdit,
+        clinicalStatus: 'Inactive',
+        abatementDateTime: '2020-08-25T00:00:00+00:00',
+      };
+
+      mockUpdateCondition.mockClear();
+      mockUpdateCondition.mockResolvedValueOnce({ status: 200, body: 'Condition updated' } as unknown as FetchResponse);
+
+      renderConditionsForm({
+        condition: inactiveCondition,
+        formContext: 'editing',
+      });
+
+      const endDateInput = screen.getByRole('textbox', { name: /end date/i });
+      expect(endDateInput).toHaveDisplayValue(/25\/08\/2020/i);
+
+      await user.clear(endDateInput);
+      await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+      await waitFor(() => {
+        expect(mockUpdateCondition).toHaveBeenCalledWith(
+          inactiveCondition.id,
+          expect.objectContaining({
+            abatementDateTime: null,
+          }),
+        );
+      });
+    } finally {
+      mockOpenmrsDatePicker.mockImplementation(defaultDatePickerMock);
+    }
   });
 });
 

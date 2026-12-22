@@ -91,7 +91,6 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
 
   const displayName = conditionToEdit?.display;
   const editableClinicalStatus = conditionToEdit?.clinicalStatus;
-  const editableAbatementDateTime = conditionToEdit?.abatementDateTime;
   const [selectedCondition, setSelectedCondition] = useState<CodedCondition>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const debouncedSearchTerm = useDebounce(searchTerm);
@@ -169,11 +168,7 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
       clinicalStatus: isEditing ? getValues('clinicalStatus') : editableClinicalStatus,
       conceptId: conditionToEdit?.conceptId,
       display: displayName,
-      abatementDateTime: isEditing
-        ? getValues('abatementDateTime')
-          ? dayjs(getValues('abatementDateTime')).format()
-          : editableAbatementDateTime
-        : null,
+      abatementDateTime: getValues('abatementDateTime') ? dayjs(getValues('abatementDateTime')).format() : null,
       onsetDateTime: getValues('onsetDateTime') ? dayjs(getValues('onsetDateTime')).format() : null,
       patientId: patientUuid,
       userId: session?.user?.uuid,
@@ -209,7 +204,6 @@ const ConditionsWidget: React.FC<ConditionsWidgetProps> = ({
     setErrorUpdating,
     setIsSubmittingForm,
     t,
-    editableAbatementDateTime,
   ]);
 
   const focusOnSearchInput = () => {
