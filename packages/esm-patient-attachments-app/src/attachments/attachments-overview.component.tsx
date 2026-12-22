@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useMemo, useState, useRef } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ContentSwitcher, DataTableSkeleton, IconSwitch, Loading } from '@carbon/react';
 import { List, Thumbnail_2 } from '@carbon/react/icons';
@@ -8,6 +8,7 @@ import {
   deleteAttachmentPermanently,
   showModal,
   showSnackbar,
+  TrashCanIcon,
   type Attachment,
   type UploadedFile,
   useAttachments,
@@ -43,8 +44,16 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
   const [attachmentToPreview, setAttachmentToPreview] = useState<Attachment | null>(null);
   const [hasUploadError, setHasUploadError] = useState(false);
   const [view, setView] = useState<ViewType>('grid');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
+  const [isDeleting, setIsDeleting] = useState(false);
+  const isDeletingRef = useRef(false);
 
   const attachments = useMemo(() => data.map((item) => createGalleryEntry(item)), [data]);
+  const selectedAttachments = useMemo(
+    () => attachments.filter((attachment) => selectedIds.has(attachment.id)),
+    [attachments, selectedIds],
+  );
+  const allSelected = attachments.length > 0 && selectedAttachments.length === attachments.length;
   const closeImageOrPdfPreview = useCallback(() => setAttachmentToPreview(null), [setAttachmentToPreview]);
 
   if (hasUploadError) {
@@ -64,6 +73,12 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
           mutate();
           setAttachmentToPreview(null);
 
+          setSelectedIds((prev) => {
+            const next = new Set(prev);
+            next.delete(attachment.id);
+            return next;
+          });
+
           showSnackbar({
             title: t('fileDeleted', 'File deleted'),
             subtitle: `${attachment.filename} ${t('successfullyDeleted', 'successfully deleted')}`,
@@ -81,6 +96,104 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
     },
     [mutate, t, setAttachmentToPreview],
   );
+  const deleteSelectedAttachments = useCallback(
+    async (attachmentsToDelete: Array<Attachment>) => {
+      if (!attachmentsToDelete.length || isDeletingRef.current) {
+        return;
+      }
+
+      isDeletingRef.current = true;
+      setIsDeleting(true);
+
+      try {
+        const results = await Promise.allSettled(
+          attachmentsToDelete.map((a) => deleteAttachmentPermanently(a.id, new AbortController())),
+        );
+
+        const succeededIds = results.flatMap((result, index) =>
+          result.status === 'fulfilled' ? [attachmentsToDelete[index].id] : [],
+        );
+
+        const failedAttachments = attachmentsToDelete.filter((_, index) => results[index].status === 'rejected');
+
+        // Refresh the attachment list once after all deletion requests finish.
+        await mutate();
+
+        // Close preview if the currently previewed attachment was deleted.
+        if (attachmentToPreview && succeededIds.includes(attachmentToPreview.id)) {
+          setAttachmentToPreview(null);
+        }
+
+        // Keep failed attachments selected so the user can retry deletion.
+        setSelectedIds((prev) => {
+          const next = new Set(prev);
+
+          succeededIds.forEach((id) => next.delete(id));
+
+          return next;
+        });
+
+        if (failedAttachments.length === 0) {
+          showSnackbar({
+            title: t('filesDeleted', 'Files deleted'),
+            subtitle: t('successfullyDeletedMultiple', '{{count}} attachments successfully deleted', {
+              count: succeededIds.length,
+            }),
+            kind: 'success',
+            isLowContrast: true,
+          });
+        } else if (succeededIds.length > 0) {
+          showSnackbar({
+            title: t('error', 'Error'),
+            subtitle: t(
+              'partialDeleteSummary',
+              "{{deletedCount}} deleted, {{failedCount}} couldn't be deleted: {{fileNames}}",
+              {
+                deletedCount: succeededIds.length,
+                failedCount: failedAttachments.length,
+                fileNames: failedAttachments.map((attachment) => attachment.filename).join(', '),
+              },
+            ),
+            kind: 'error',
+            isLowContrast: true,
+          });
+        } else {
+          showSnackbar({
+            title: t('error', 'Error'),
+            subtitle: t('failedDeletingMultiple', "{{failedCount}} couldn't be deleted: {{fileNames}}", {
+              failedCount: failedAttachments.length,
+              fileNames: failedAttachments.map((attachment) => attachment.filename).join(', '),
+            }),
+            kind: 'error',
+            isLowContrast: true,
+          });
+        }
+      } finally {
+        isDeletingRef.current = false;
+        setIsDeleting(false);
+      }
+    },
+    [mutate, attachmentToPreview, t],
+  );
+
+  const showBulkDeleteModal = useCallback(() => {
+    if (!selectedAttachments.length || isDeletingRef.current) {
+      return;
+    }
+
+    const attachmentsToDelete = [...selectedAttachments];
+
+    const close = showModal('delete-attachment-modal', {
+      attachments: attachmentsToDelete,
+
+      close: () => close(),
+
+      onConfirmation: () => {
+        deleteSelectedAttachments(attachmentsToDelete);
+        close();
+      },
+    });
+  }, [deleteSelectedAttachments, selectedAttachments]);
 
   const openAttachment = useCallback(
     (attachment: Attachment) => {
@@ -125,6 +238,35 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
     },
     [deleteAttachment],
   );
+  const toggleSelection = useCallback((attachmentId: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+
+      if (next.has(attachmentId)) {
+        next.delete(attachmentId);
+      } else {
+        next.add(attachmentId);
+      }
+
+      return next;
+    });
+  }, []);
+
+  const selectAll = useCallback(() => {
+    setSelectedIds(new Set(attachments.map((a) => a.id)));
+  }, [attachments]);
+
+  const clearSelection = useCallback(() => {
+    setSelectedIds(new Set());
+  }, []);
+
+  const toggleSelectAll = useCallback(() => {
+    if (allSelected) {
+      clearSelection();
+    } else {
+      selectAll();
+    }
+  }, [allSelected, clearSelection, selectAll]);
 
   if (isLoading) {
     return <DataTableSkeleton role="progressbar" />;
@@ -170,11 +312,44 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
               </Button>
             </div>
           </CardHeader>
+          {selectedAttachments.length > 0 && (
+            <div className={styles.bulkActionBar}>
+              <span className={styles.selectedCount}>
+                {t('selectedCount', '{{count}} selected', {
+                  count: selectedAttachments.length,
+                })}
+              </span>
+
+              <div className={styles.bulkActionButtons}>
+                {!allSelected && (
+                  <Button kind="ghost" size="sm" onClick={selectAll}>
+                    {t('selectAll', 'Select all')}
+                  </Button>
+                )}
+
+                <Button kind="ghost" size="sm" onClick={clearSelection}>
+                  {t('clearSelection', 'Clear selection')}
+                </Button>
+
+                <Button
+                  kind="danger"
+                  size="sm"
+                  renderIcon={TrashCanIcon}
+                  disabled={isDeleting}
+                  onClick={showBulkDeleteModal}
+                >
+                  {isDeleting ? t('deleting', 'Deleting...') : t('deleteSelected', 'Delete selected')}
+                </Button>
+              </div>
+            </div>
+          )}
           {view === 'grid' ? (
             <AttachmentsGridOverview
               attachments={attachments}
               isLoading={isLoading}
               onOpenAttachment={openAttachment}
+              selectedIds={selectedIds}
+              onToggleSelection={toggleSelection}
             />
           ) : (
             <AttachmentsTableOverview
@@ -182,6 +357,9 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
               isLoading={isLoading}
               onDeleteAttachment={showDeleteAttachmentModal}
               onOpenAttachment={openAttachment}
+              selectedIds={selectedIds}
+              onToggleSelection={toggleSelection}
+              onToggleSelectAll={toggleSelectAll}
             />
           )}
         </>
