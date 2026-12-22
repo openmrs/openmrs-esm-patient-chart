@@ -469,6 +469,39 @@ describe('Conditions form', () => {
     await user.click(inactiveStatusInput);
     await user.click(submitButton);
   });
+
+  it('prepopulates edit form fields from the selected condition', () => {
+    renderConditionsForm({
+      condition: conditionToEdit,
+      formContext: 'editing',
+    });
+
+    expect(screen.getByRole('radio', { name: 'Active' })).toBeChecked();
+    expect(screen.getByRole('textbox', { name: /onset date/i })).toHaveValue('19/08/2020');
+  });
+
+  it('updates an existing condition using the selected condition data', async () => {
+    const user = userEvent.setup();
+
+    renderConditionsForm({
+      condition: conditionToEdit,
+      formContext: 'editing',
+    });
+
+    await user.click(screen.getByLabelText(/inactive/i));
+    await user.click(screen.getByRole('button', { name: /save & close/i }));
+
+    await waitFor(() => {
+      expect(mockUpdateCondition).toHaveBeenCalledWith(
+        conditionToEdit.id,
+        expect.objectContaining({
+          clinicalStatus: 'inactive',
+          conceptId: conditionToEdit.conceptId,
+          display: conditionToEdit.display,
+        }),
+      );
+    });
+  });
 });
 
 describe('Duplicate condition detection', () => {

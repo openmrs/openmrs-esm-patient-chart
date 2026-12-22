@@ -47,6 +47,7 @@ import {
   extractErrorMessage,
   hasPatientBannerData,
   invalidateVisitAndEncounterData,
+  resolveNewEncounterDatetime,
   useAllowedFileExtensions,
   usePatientForBanner,
 } from '@openmrs/esm-patient-common-lib';
@@ -413,10 +414,16 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
         finalNoteDate = null;
       }
 
+      // A new note of a past visit must be dated within the visit: the server would stamp it "now", after the
+      // visit ended, and refuse it. Edited notes keep their datetime.
+      const encounterDatetime = isEditing
+        ? finalNoteDate?.toDate()
+        : resolveNewEncounterDatetime(finalNoteDate?.toDate(), visitContext);
+
       const existingClinicalNoteObs = encounter?.obs?.find((obs) => obs.concept.uuid === encounterNoteTextConceptUuid);
 
       const visitNotePayload: VisitNotePayload = {
-        encounterDatetime: finalNoteDate?.format(),
+        encounterDatetime: encounterDatetime ? dayjs(encounterDatetime).format() : undefined,
         form: formConceptUuid,
         patient: patientUuid,
         location: locationUuid,
@@ -589,7 +596,7 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
       dirtyFields,
       getValues,
       setValue,
-      visitContext?.uuid,
+      visitContext,
       clinicianEncounterRole,
       closeWorkspace,
       encounter?.diagnoses,

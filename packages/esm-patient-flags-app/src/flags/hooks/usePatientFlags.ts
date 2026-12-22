@@ -114,7 +114,9 @@ export function enablePatientFlag(flagUuid: string) {
       'Content-Type': 'application/json',
     },
     method: 'POST',
-    body: { voided: false },
+    // The REST module only unvoids a record when `deleted` is the string 'false' and is the only property.
+    // Sending `{ voided: false }` goes through a regular update, which the patient flag resource rejects.
+    body: { deleted: 'false' },
     signal: controller.signal,
   });
 }
