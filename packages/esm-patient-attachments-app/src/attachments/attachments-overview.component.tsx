@@ -120,10 +120,7 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
         await mutate();
 
         // Close preview if the currently previewed attachment was deleted.
-        if (attachmentToPreview && succeededIds.includes(attachmentToPreview.id)) {
-          setAttachmentToPreview(null);
-        }
-
+        setAttachmentToPreview((current) => (current && succeededIds.includes(current.id) ? null : current));
         // Keep failed attachments selected so the user can retry deletion.
         setSelectedIds((prev) => {
           const next = new Set(prev);
@@ -173,7 +170,7 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
         setIsDeleting(false);
       }
     },
-    [mutate, attachmentToPreview, t],
+    [mutate, t],
   );
 
   const showBulkDeleteModal = useCallback(() => {
