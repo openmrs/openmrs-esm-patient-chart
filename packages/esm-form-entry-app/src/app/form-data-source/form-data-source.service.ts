@@ -1,4 +1,5 @@
 import { Injectable } from '@angular/core';
+import moment from 'moment';
 
 import { take, map, tap, switchMap } from 'rxjs/operators';
 import { Observable, Subject, of, timer } from 'rxjs';
@@ -391,12 +392,17 @@ export class FormDataSourceService {
     }
   }
   public getPatientObject(patient: fhir.Patient): PatientModel {
+    // FHIR birthDate is a calendar date (YYYY, YYYY-MM or YYYY-MM-DD). moment reads it as local midnight;
+    // new Date() would read it as UTC midnight, which is still the previous day west of UTC.
+    const birthdate = patient.birthDate ? moment(patient.birthDate) : undefined;
+
     return {
       ...patient,
       patientUuid: patient.id,
       sex: this.getGender(patient.gender),
-      birthdate: patient.birthDate ? new Date(patient.birthDate) : undefined,
-      age: this.calculateAge(patient.birthDate),
+      birthdate: birthdate?.toDate(),
+      // Completed years on the local calendar, so the age goes up on the birthday itself
+      age: birthdate ? moment().diff(birthdate, 'years') : undefined,
       gendercreatconstant: patient.gender === 'female' ? 0.85 : patient.gender === 'male' ? 1 : undefined,
       identifiers: this.mapFHIRPatientIdentifiersToOpenMRSIdentifiers(patient),
       attributes: this.mapFHIRPatientExtensionsToPersonAttributes(patient),
@@ -420,12 +426,6 @@ export class FormDataSourceService {
 
   private getNestedExtensionValue(parent: fhir.Extension, name: string): string | undefined {
     return parent.extension?.find((ext) => ext.url === `http://fhir.openmrs.org/ext/${name}`)?.valueString;
-  }
-
-  private calculateAge(birthday) {
-    const ageDifMs = Date.now() - new Date(birthday).getTime();
-    const ageDate = new Date(ageDifMs);
-    return Math.abs(ageDate.getUTCFullYear() - 1970);
   }
 
   private mapFHIRPatientIdentifiersToOpenMRSIdentifiers(patient): Array<Identifier> {

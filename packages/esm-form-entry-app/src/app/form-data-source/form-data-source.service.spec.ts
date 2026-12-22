@@ -346,4 +346,53 @@ describe('Service: FormDataSourceService', () => {
       expect(attributes).toEqual({});
     });
   });
+
+  describe('patient age and birthdate', () => {
+    beforeEach(() => {
+      jasmine.clock().install();
+    });
+
+    afterEach(() => {
+      jasmine.clock().uninstall();
+    });
+
+    const patientOn = (birthDate: string | undefined, today: Date) => {
+      jasmine.clock().mockDate(today);
+      const service: FormDataSourceService = TestBed.inject(FormDataSourceService);
+      return service.getPatientObject({ resourceType: 'Patient', id: 'patient-uuid', birthDate });
+    };
+
+    it('should count a year only on the birthday, however many leap days have passed', () => {
+      // Two leap days (2020 and 2024) fall between 2 March 2019 and 2 March 2024
+      expect(patientOn('2019-03-02', new Date(2024, 2, 1, 12, 0)).age).toBe(4);
+      expect(patientOn('2019-03-02', new Date(2024, 2, 2, 12, 0)).age).toBe(5);
+
+      // 29 February 2024 falls in the first year
+      expect(patientOn('2024-02-10', new Date(2025, 1, 9, 21, 0)).age).toBe(0);
+      expect(patientOn('2024-02-10', new Date(2025, 1, 10, 8, 0)).age).toBe(1);
+    });
+
+    it('should change the age at local midnight on the birthday', () => {
+      expect(patientOn('2000-06-15', new Date(2026, 5, 14, 23, 30)).age).toBe(25);
+      expect(patientOn('2000-06-15', new Date(2026, 5, 15, 0, 30)).age).toBe(26);
+    });
+
+    it('should give the birthdate as a local calendar date', () => {
+      expect(patientOn('2000-06-15', new Date(2026, 0, 1)).birthdate).toEqual(new Date(2000, 5, 15));
+    });
+
+    it('should handle the year-only and year-month birth dates sent for estimated birthdates', () => {
+      expect(patientOn('1980', new Date(2026, 5, 1)).age).toBe(46);
+      expect(patientOn('1980', new Date(2026, 5, 1)).birthdate).toEqual(new Date(1980, 0, 1));
+      expect(patientOn('2024-03', new Date(2026, 1, 28)).age).toBe(1);
+      expect(patientOn('2024-03', new Date(2026, 2, 1)).age).toBe(2);
+    });
+
+    it('should leave the age and birthdate empty when the patient has no birth date', () => {
+      const patient = patientOn(undefined, new Date(2026, 0, 1));
+
+      expect(patient.age).toBeUndefined();
+      expect(patient.birthdate).toBeUndefined();
+    });
+  });
 });
