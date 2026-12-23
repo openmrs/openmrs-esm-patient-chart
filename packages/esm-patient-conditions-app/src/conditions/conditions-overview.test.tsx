@@ -1,14 +1,8 @@
 import React from 'react';
-import { vi, describe, it, expect } from 'vitest';
+import { vi, describe, it, expect, type Mock } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import {
-  type FetchResponse,
-  getDefaultsFromConfigSchema,
-  launchWorkspace2,
-  openmrsFetch,
-  useConfig,
-} from '@openmrs/esm-framework';
+import { getDefaultsFromConfigSchema, launchWorkspace2, useConfig, useFhirFetchAll } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { type ConfigObject, configSchema } from '../config-schema';
 import { mockFhirConditionsResponse } from '__mocks__';
@@ -16,7 +10,8 @@ import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import ConditionsOverview from './conditions-overview.component';
 
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
-const mockOpenmrsFetch = vi.mocked(openmrsFetch);
+const mockUseFhirFetchAll = useFhirFetchAll as Mock;
+const mockConditionResources = mockFhirConditionsResponse.entry.map((entry) => entry.resource);
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
 
 mockUseConfig.mockReturnValue({
@@ -26,7 +21,8 @@ mockUseConfig.mockReturnValue({
 
 describe('ConditionsOverview', () => {
   it('renders an empty state view if conditions data is unavailable', async () => {
-    mockOpenmrsFetch.mockResolvedValueOnce({ data: [] } as FetchResponse);
+    // What useFhirFetchAll returns for a FHIR bundle with no results (no `entry` field).
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: [undefined] });
 
     renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
 
@@ -48,7 +44,7 @@ describe('ConditionsOverview', () => {
       },
     };
 
-    mockOpenmrsFetch.mockRejectedValueOnce(error);
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: undefined, error });
 
     renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
 
@@ -58,10 +54,21 @@ describe('ConditionsOverview', () => {
     expect(ErrorState).toHaveBeenCalledWith(expect.objectContaining({ error, headerTitle: 'Conditions' }), {});
   });
 
+  it('renders an error state view instead of loading forever if a later page of conditions fails', () => {
+    const error = new Error('Failed to fetch the second page');
+    // useFhirFetchAll keeps reporting that it is loading when a page after the first one fails.
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: undefined, error, isLoading: true });
+
+    renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
+
+    expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+    expect(ErrorState).toHaveBeenCalledWith(expect.objectContaining({ error, headerTitle: 'Conditions' }), {});
+  });
+
   it("renders an overview of the patient's conditions when present", async () => {
     const user = userEvent.setup();
 
-    mockOpenmrsFetch.mockResolvedValueOnce({ data: mockFhirConditionsResponse } as FetchResponse);
+    mockUseFhirFetchAll.mockReturnValue({ data: mockConditionResources });
 
     renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
 
@@ -93,7 +100,7 @@ describe('ConditionsOverview', () => {
   it('sorts conditions in the direction shown by the header sort arrow', async () => {
     const user = userEvent.setup();
 
-    mockOpenmrsFetch.mockResolvedValueOnce({ data: mockFhirConditionsResponse } as FetchResponse);
+    mockUseFhirFetchAll.mockReturnValue({ data: mockConditionResources });
 
     renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
 
@@ -127,7 +134,8 @@ describe('ConditionsOverview', () => {
   it('clicking the Add button or Record Conditions link launches the conditions form', async () => {
     const user = userEvent.setup();
 
-    mockOpenmrsFetch.mockResolvedValueOnce({ data: [] } as FetchResponse);
+    // What useFhirFetchAll returns for a FHIR bundle with no results (no `entry` field).
+    mockUseFhirFetchAll.mockReturnValueOnce({ data: [undefined] });
 
     renderWithSwr(<ConditionsOverview patientUuid={mockPatient.id} />);
 

@@ -1,20 +1,7 @@
 import { useCallback, useMemo, useState } from 'react';
 import useSWR from 'swr';
 import { type DataTableSortState } from '@carbon/react';
-import { fhirBaseUrl, openmrsFetch, restBaseUrl, useConfig } from '@openmrs/esm-framework';
-
-export interface FHIRConditionResponse {
-  entry: Array<{
-    resource: FHIRCondition;
-  }>;
-  id: string;
-  meta: {
-    lastUpdated: string;
-  };
-  resourceType: string;
-  total: number;
-  type: string;
-}
+import { fhirBaseUrl, openmrsFetch, restBaseUrl, useConfig, useFhirFetchAll } from '@openmrs/esm-framework';
 
 export interface FHIRCondition {
   clinicalStatus: {
@@ -128,24 +115,28 @@ export type FormFields = {
 
 export function useConditions(patientUuid: string) {
   const conditionsCategory = 'http://terminology.hl7.org/CodeSystem/condition-category|problem-list-item';
-  const conditionsUrl = `${fhirBaseUrl}/Condition?patient=${patientUuid}&category=${conditionsCategory}&_count=100`;
-  const { data, error, isLoading, isValidating, mutate } = useSWR<{ data: FHIRConditionResponse }, Error>(
-    patientUuid ? conditionsUrl : null,
-    openmrsFetch,
-  );
+  // The FHIR server caps the page size (at 100 by default), so fetch every page.
+  const conditionsUrl = patientUuid
+    ? `${fhirBaseUrl}/Condition?patient=${patientUuid}&category=${conditionsCategory}&_count=100`
+    : null;
+
+  const { data, error, isLoading, isValidating, mutate } = useFhirFetchAll<FHIRCondition>(conditionsUrl);
+
+  // A bundle with no results has no `entry` field, which useFhirFetchAll returns as `[undefined]`
+  // rather than `[]`, so drop empty entries before treating them as conditions.
+  const conditionResources = data?.filter(Boolean) ?? [];
 
   const formattedConditions =
-    data?.data?.total > 0
-      ? data?.data?.entry
-          .map((entry) => entry.resource ?? [])
-          .map(mapConditionProperties)
-          .sort((a, b) => (b.onsetDateTime > a.onsetDateTime ? 1 : -1))
+    conditionResources.length > 0
+      ? conditionResources.map(mapConditionProperties).sort((a, b) => (b.onsetDateTime > a.onsetDateTime ? 1 : -1))
       : null;
 
   return {
-    conditions: data ? formattedConditions : null,
-    error: error,
-    isLoading,
+    conditions: formattedConditions,
+    error,
+    // useFhirFetchAll stays "loading" when a later page fails, because it still has a page
+    // left to fetch. Report the error instead, so the views don't show a skeleton forever.
+    isLoading: isLoading && !error,
     isValidating,
     mutate,
   };
