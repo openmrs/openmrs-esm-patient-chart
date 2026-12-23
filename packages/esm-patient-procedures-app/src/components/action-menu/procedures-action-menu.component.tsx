@@ -1,7 +1,8 @@
 import React, { useCallback } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Layer, OverflowMenu, OverflowMenuItem } from '@carbon/react';
-import { launchWorkspace2, showModal, useLayoutType } from '@openmrs/esm-framework';
+import { launchWorkspace2, showModal, useLayoutType, userHasAccess, useSession } from '@openmrs/esm-framework';
+import { manageProceduresPrivilege } from '../../constants';
 import type { Procedure } from '../../types';
 import styles from './procedures-action-menu.scss';
 
@@ -13,6 +14,8 @@ type ProceduresActionMenuProps = {
 export const ProceduresActionMenu = ({ procedure, patientUuid }: ProceduresActionMenuProps) => {
   const { t } = useTranslation();
   const isTablet = useLayoutType() === 'tablet';
+  const session = useSession();
+  const canManageProcedures = !!session?.user && userHasAccess(manageProceduresPrivilege, session.user);
 
   const launchEditProcedureForm = useCallback(
     () =>
@@ -30,6 +33,10 @@ export const ProceduresActionMenu = ({ procedure, patientUuid }: ProceduresActio
       patientUuid,
     });
   };
+
+  if (!canManageProcedures) {
+    return null;
+  }
 
   return (
     <Layer className={styles.layer}>

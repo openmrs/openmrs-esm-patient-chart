@@ -1,5 +1,5 @@
 import React from 'react';
-import { vi, describe, it, expect } from 'vitest';
+import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -8,11 +8,13 @@ import {
   launchWorkspace2,
   openmrsFetch,
   useConfig,
+  userHasAccess,
+  useSession,
 } from '@openmrs/esm-framework';
 import { type ConfigObject, configSchema } from '../../config-schema';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import ProceduresDetailedSummary from './procedures-detailed-summary.component';
-import { mockProceduresResponse } from '__mocks__';
+import { mockProceduresResponse, mockSessionDataResponse } from '__mocks__';
 
 vi.mock('./procedures-action-menu.component', () => ({
   ProceduresActionMenu: vi.fn().mockReturnValue(null),
@@ -21,6 +23,8 @@ vi.mock('./procedures-action-menu.component', () => ({
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
 const mockOpenmrsFetch = vi.mocked(openmrsFetch);
 const mockLaunchWorkspace2 = vi.mocked(launchWorkspace2);
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 mockUseConfig.mockReturnValue({
   ...getDefaultsFromConfigSchema(configSchema),
@@ -28,6 +32,11 @@ mockUseConfig.mockReturnValue({
 });
 
 describe('ProceduresDetailedSummary', () => {
+  beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as ReturnType<typeof useSession>);
+    mockUserHasAccess.mockReturnValue(true);
+  });
+
   it('renders an empty state view if procedures data is unavailable', async () => {
     mockOpenmrsFetch.mockResolvedValueOnce({ data: { results: [] } } as FetchResponse);
 
@@ -115,5 +124,30 @@ describe('ProceduresDetailedSummary', () => {
 
     await user.click(addButton);
     expect(mockLaunchWorkspace2).toHaveBeenCalledWith('procedures-form-workspace', { formContext: 'creating' });
+  });
+
+  it('hides the Add button and row menus from users without the Manage Procedures privilege', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockOpenmrsFetch.mockResolvedValueOnce({ data: mockProceduresResponse } as FetchResponse);
+
+    renderWithSwr(<ProceduresDetailedSummary patient={mockPatient} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.getByRole('table')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^add$/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit or delete procedure/i })).not.toBeInTheDocument();
+  });
+
+  it('hides the empty state record link from users without the Manage Procedures privilege', async () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockOpenmrsFetch.mockResolvedValueOnce({ data: { results: [] } } as FetchResponse);
+
+    renderWithSwr(<ProceduresDetailedSummary patient={mockPatient} />);
+
+    await waitForLoadingToFinish();
+
+    expect(screen.getByText(/There are no procedures to display/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /record procedures/i })).not.toBeInTheDocument();
   });
 });

@@ -25,6 +25,8 @@ import {
   parseDate,
   useConfig,
   useLayoutType,
+  userHasAccess,
+  useSession,
   CardHeader,
   EmptyCard,
   ErrorState,
@@ -32,6 +34,7 @@ import {
 } from '@openmrs/esm-framework';
 import { PatientChartPagination } from '@openmrs/esm-patient-common-lib';
 import type { ConfigObject } from '../../config-schema';
+import { manageProceduresPrivilege } from '../../constants';
 import { useProcedures } from '../../procedures.resource';
 import { ProceduresActionMenu } from '../action-menu/procedures-action-menu.component';
 import styles from './procedures-detailed-summary.scss';
@@ -59,6 +62,8 @@ const ProceduresDetailedSummary = ({ patient }: ProceduresDetailedSummaryProps) 
   const displayText = t('procedures_lower', 'procedures');
   const layout = useLayoutType();
   const isDesktop = isDesktopLayout(layout);
+  const session = useSession();
+  const canManageProcedures = !!session?.user && userHasAccess(manageProceduresPrivilege, session.user);
   const launchProceduresForm = useCallback(
     () => launchWorkspace2('procedures-form-workspace', { formContext: 'creating' }),
     [],
@@ -114,14 +119,16 @@ const ProceduresDetailedSummary = ({ patient }: ProceduresDetailedSummaryProps) 
       <div className={styles.widgetCard}>
         <CardHeader title={headerTitle}>
           <span>{isValidating ? <InlineLoading /> : null}</span>
-          <Button
-            kind="ghost"
-            renderIcon={(props) => <Add size={16} {...props} />}
-            iconDescription={t('addProcedure', 'Add procedure')}
-            onClick={launchProceduresForm}
-          >
-            {t('add', 'Add')}
-          </Button>
+          {canManageProcedures && (
+            <Button
+              kind="ghost"
+              renderIcon={(props) => <Add size={16} {...props} />}
+              iconDescription={t('addProcedure', 'Add procedure')}
+              onClick={launchProceduresForm}
+            >
+              {t('add', 'Add')}
+            </Button>
+          )}
         </CardHeader>
         <DataTable
           headers={headers}
@@ -215,7 +222,13 @@ const ProceduresDetailedSummary = ({ patient }: ProceduresDetailedSummaryProps) 
     );
   }
 
-  return <EmptyCard displayText={displayText} headerTitle={headerTitle} launchForm={launchProceduresForm} />;
+  return (
+    <EmptyCard
+      displayText={displayText}
+      headerTitle={headerTitle}
+      launchForm={canManageProcedures ? launchProceduresForm : undefined}
+    />
+  );
 };
 
 export default ProceduresDetailedSummary;
