@@ -187,8 +187,8 @@ const IndividualResultsTableTabletHeader: React.FC<IndividualResultsTableTabletH
   }, [setShowSearchFields]);
 
   const handleSearchTerm = useCallback(
-    (e: React.FormEvent<HTMLFormElement>) => {
-      e.preventDefault();
+    (e?: React.FormEvent<HTMLFormElement>) => {
+      e?.preventDefault();
       setSearchTerm(localSearchTerm);
       handleToggleSearchFields();
     },
@@ -240,12 +240,7 @@ const IndividualResultsTableTabletHeader: React.FC<IndividualResultsTableTabletH
               size="sm"
               value={localSearchTerm}
             />
-            <Button
-              data-testid="execute-search-button"
-              kind="secondary"
-              size="sm"
-              onClick={() => handleSearchTerm(null)}
-            >
+            <Button data-testid="execute-search-button" kind="secondary" size="sm" type="submit">
               {t('search', 'Search')}
             </Button>
           </Form>
@@ -270,7 +265,7 @@ const IndividualResultsTableTabletHeader: React.FC<IndividualResultsTableTabletH
                 size="lg"
                 value={localSearchTerm}
               />
-              <Button data-testid="execute-search-button" kind="secondary" onClick={() => handleSearchTerm(null)}>
+              <Button data-testid="execute-search-button" kind="secondary" type="submit">
                 {t('search', 'Search')}
               </Button>
             </Form>
