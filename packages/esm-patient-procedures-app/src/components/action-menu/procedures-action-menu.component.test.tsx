@@ -2,14 +2,16 @@ import React from 'react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, screen, within } from '@testing-library/react';
-import { launchWorkspace2, showModal, useLayoutType } from '@openmrs/esm-framework';
-import { mockProceduresResponse } from '__mocks__';
+import { launchWorkspace2, showModal, useLayoutType, userHasAccess, useSession } from '@openmrs/esm-framework';
+import { mockProceduresResponse, mockSessionDataResponse } from '__mocks__';
 import type { Procedure } from '../../types';
 import { ProceduresActionMenu } from './procedures-action-menu.component';
 
 const mockLaunchWorkspace2 = vi.mocked(launchWorkspace2);
 const mockShowModal = vi.mocked(showModal);
 const mockUseLayoutType = vi.mocked(useLayoutType);
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 vi.mock('@openmrs/esm-framework', async () => ({
   ...(await vi.importActual('@openmrs/esm-framework')),
@@ -42,6 +44,22 @@ describe('Procedures Action Menu', () => {
     vi.clearAllMocks();
     mockUseLayoutType.mockReturnValue('small-desktop');
     mockShowModal.mockReturnValue(vi.fn());
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as ReturnType<typeof useSession>);
+    mockUserHasAccess.mockReturnValue(true);
+  });
+
+  it('checks for the Manage Procedures privilege', () => {
+    render(<ProceduresActionMenu {...defaultProps} />);
+
+    expect(mockUserHasAccess).toHaveBeenCalledWith('Manage Procedures', mockSessionDataResponse.data.user);
+  });
+
+  it('renders nothing for users without the Manage Procedures privilege', () => {
+    mockUserHasAccess.mockReturnValue(false);
+
+    const { container } = render(<ProceduresActionMenu {...defaultProps} />);
+
+    expect(container).toBeEmptyDOMElement();
   });
 
   it('renders the overflow menu', () => {
