@@ -2,17 +2,19 @@ import React from 'react';
 import { vi, it, expect, type Mock } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen } from '@testing-library/react';
-import { launchWorkspace2, openmrsFetch } from '@openmrs/esm-framework';
+import { launchWorkspace2, useFhirFetchAll } from '@openmrs/esm-framework';
 import { ErrorState } from '@openmrs/esm-patient-common-lib';
 import { mockFhirConditionsResponse } from '__mocks__';
 import { mockPatient, renderWithSwr, waitForLoadingToFinish } from 'tools';
 import ConditionsDetailedSummary from './conditions-detailed-summary.component';
 
-const mockOpenmrsFetch = openmrsFetch as Mock;
+const mockUseFhirFetchAll = useFhirFetchAll as Mock;
+const mockConditionResources = mockFhirConditionsResponse.entry.map((entry) => entry.resource);
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
 
 it('renders an empty state view if conditions data is unavailable', async () => {
-  mockOpenmrsFetch.mockReturnValueOnce({ data: [] });
+  // What useFhirFetchAll returns for a FHIR bundle with no results (no `entry` field).
+  mockUseFhirFetchAll.mockReturnValueOnce({ data: [undefined] });
 
   renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
 
@@ -34,7 +36,7 @@ it('renders an error state view if there is a problem fetching conditions data',
     },
   };
 
-  mockOpenmrsFetch.mockRejectedValueOnce(error);
+  mockUseFhirFetchAll.mockReturnValueOnce({ data: undefined, error });
 
   renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
 
@@ -44,8 +46,19 @@ it('renders an error state view if there is a problem fetching conditions data',
   expect(ErrorState).toHaveBeenCalledWith(expect.objectContaining({ error, headerTitle: 'Conditions' }), {});
 });
 
+it('renders an error state view instead of loading forever if a later page of conditions fails', () => {
+  const error = new Error('Failed to fetch the second page');
+  // useFhirFetchAll keeps reporting that it is loading when a page after the first one fails.
+  mockUseFhirFetchAll.mockReturnValueOnce({ data: undefined, error, isLoading: true });
+
+  renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
+
+  expect(screen.queryByRole('progressbar')).not.toBeInTheDocument();
+  expect(ErrorState).toHaveBeenCalledWith(expect.objectContaining({ error, headerTitle: 'Conditions' }), {});
+});
+
 it("renders a detailed summary of the patient's conditions when present", async () => {
-  mockOpenmrsFetch.mockReturnValueOnce({ data: mockFhirConditionsResponse });
+  mockUseFhirFetchAll.mockReturnValue({ data: mockConditionResources });
   renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
 
   await waitForLoadingToFinish();
@@ -68,7 +81,7 @@ it("renders a detailed summary of the patient's conditions when present", async 
 it('sorts conditions in the direction shown by the header sort arrow', async () => {
   const user = userEvent.setup();
 
-  mockOpenmrsFetch.mockReturnValueOnce({ data: mockFhirConditionsResponse });
+  mockUseFhirFetchAll.mockReturnValue({ data: mockConditionResources });
 
   renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
 
@@ -98,7 +111,8 @@ it('sorts conditions in the direction shown by the header sort arrow', async () 
 it('clicking the Add button or Record Conditions link launches the conditions form', async () => {
   const user = userEvent.setup();
 
-  mockOpenmrsFetch.mockReturnValueOnce({ data: [] });
+  // What useFhirFetchAll returns for a FHIR bundle with no results (no `entry` field).
+  mockUseFhirFetchAll.mockReturnValueOnce({ data: [undefined] });
 
   renderWithSwr(<ConditionsDetailedSummary patient={mockPatient} />);
 
