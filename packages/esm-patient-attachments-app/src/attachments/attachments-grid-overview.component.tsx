@@ -53,6 +53,7 @@ const AttachmentsGridOverview: React.FC<AttachmentsGridOverviewProps> = ({
                 id={`select-grid-attachment-${attachment.id}`}
                 labelText={t('selectAttachment', 'Select {{fileName}}', {
                   fileName: attachment.filename,
+                  interpolation: { escapeValue: false },
                 })}
                 hideLabel
                 checked={isSelected}

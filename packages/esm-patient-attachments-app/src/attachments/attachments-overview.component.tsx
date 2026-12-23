@@ -149,6 +149,7 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
                 deletedCount: succeededIds.length,
                 failedCount: failedAttachments.length,
                 fileNames: failedAttachments.map((attachment) => attachment.filename).join(', '),
+                interpolation: { escapeValue: false },
               },
             ),
             kind: 'error',
@@ -160,6 +161,7 @@ const AttachmentsOverview: React.FC<AttachmentsOverviewProps> = ({ patientUuid }
             subtitle: t('failedDeletingMultiple', "{{failedCount}} couldn't be deleted: {{fileNames}}", {
               failedCount: failedAttachments.length,
               fileNames: failedAttachments.map((attachment) => attachment.filename).join(', '),
+              interpolation: { escapeValue: false },
             }),
             kind: 'error',
             isLowContrast: true,

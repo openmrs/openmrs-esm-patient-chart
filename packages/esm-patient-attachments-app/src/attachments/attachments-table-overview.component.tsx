@@ -67,6 +67,7 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
             id={`select-table-attachment-${attachment.id}`}
             labelText={t('selectAttachment', 'Select {{fileName}}', {
               fileName: attachment.filename,
+              interpolation: { escapeValue: false },
             })}
             hideLabel
             checked={selectedIds.has(attachment.id)}
