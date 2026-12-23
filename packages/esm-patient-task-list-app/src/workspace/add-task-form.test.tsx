@@ -1,5 +1,5 @@
 import React from 'react';
-import { vi, describe, it, expect, beforeEach } from 'vitest';
+import { vi, describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
@@ -10,7 +10,16 @@ import {
   type Visit,
 } from '@openmrs/esm-framework';
 import AddTaskForm from './add-task-form.component';
-import { useTask, saveTask, updateTask, useFetchProviders, useProviderRoles, type Task } from './task-list.resource';
+import {
+  useTask,
+  saveTask,
+  updateTask,
+  useFetchProviders,
+  useProviderRoles,
+  useSystemTasks,
+  type SystemTask,
+  type Task,
+} from './task-list.resource';
 import { configSchema, type Config } from '../config-schema';
 
 const emptySystemTasks: never[] = [];
@@ -30,6 +39,7 @@ const mockSaveTask = vi.mocked(saveTask);
 const mockUpdateTask = vi.mocked(updateTask);
 const mockUseFetchProviders = vi.mocked(useFetchProviders);
 const mockUseProviderRoles = vi.mocked(useProviderRoles);
+const mockUseSystemTasks = vi.mocked(useSystemTasks);
 const mockShowSnackbar = vi.mocked(showSnackbar);
 const mockUseConfig = vi.mocked(useConfig<Config>);
 
@@ -653,6 +663,139 @@ describe('AddTaskForm', () => {
           }),
         );
       });
+    });
+  });
+
+  describe('System tasks', () => {
+    const systemTasks: SystemTask[] = [
+      {
+        uuid: 'system-task-uuid',
+        name: 'foot-exam',
+        title: 'Foot exam',
+        priority: 'low',
+        rationale: 'Default rationale',
+        defaultAssigneeRoleUuid: 'role-uuid',
+        defaultAssigneeRoleDisplay: 'Nurse',
+      },
+    ];
+
+    const savedDetails = {
+      rationale: 'Test rationale',
+      priority: 'high',
+      assignee: { uuid: 'provider-uuid-789', display: 'Dr. Test Provider', type: 'person' },
+    };
+
+    const taskNameInput = () => screen.getByRole('combobox', { name: /task name/i });
+    const rationaleInput = () => screen.getByRole('textbox', { name: /explain briefly/i });
+    const priorityInput = () => screen.getByRole('combobox', { name: /priority/i });
+
+    const renderEditForm = (task: Partial<Task>) => {
+      const editedTask = { ...baseTask, ...task };
+      mockUseTask.mockReturnValue({ task: editedTask, isLoading: false, error: null, mutate: vi.fn() });
+      const form = (
+        <AddTaskForm
+          patientUuid={patientUuid}
+          activeVisit={mockActiveVisit}
+          onClose={mockOnClose}
+          editTaskUuid={baseTask.uuid}
+        />
+      );
+      return { form, ...render(form) };
+    };
+
+    beforeEach(() => {
+      mockUseSystemTasks.mockReturnValue({ systemTasks, isLoading: false, error: undefined });
+    });
+
+    afterEach(() => {
+      mockUseSystemTasks.mockReturnValue({ systemTasks: emptySystemTasks, isLoading: false, error: undefined });
+    });
+
+    it('should keep the saved details when editing a task made from a system task', async () => {
+      const user = userEvent.setup();
+      renderEditForm({ name: 'Foot exam', systemTaskUuid: 'system-task-uuid' });
+
+      expect(screen.getByText(/task name cannot be changed/i)).toBeInTheDocument();
+      expect(rationaleInput()).toHaveValue('Test rationale');
+      expect(priorityInput()).toHaveValue('high');
+
+      await user.click(screen.getByRole('button', { name: /save task/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateTask).toHaveBeenCalledWith(
+          patientUuid,
+          expect.objectContaining({ name: 'Foot exam', systemTaskUuid: 'system-task-uuid', ...savedDetails }),
+        ),
+      );
+    });
+
+    it('should keep the saved details when the system tasks load after the task', async () => {
+      const user = userEvent.setup();
+      mockUseSystemTasks.mockReturnValue({ systemTasks: emptySystemTasks, isLoading: true, error: undefined });
+      const { form, rerender } = renderEditForm({ name: 'Foot exam', systemTaskUuid: 'system-task-uuid' });
+
+      mockUseSystemTasks.mockReturnValue({ systemTasks, isLoading: false, error: undefined });
+      rerender(form);
+
+      expect(await screen.findByText(/task name cannot be changed/i)).toBeInTheDocument();
+      await user.click(screen.getByRole('button', { name: /save task/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateTask).toHaveBeenCalledWith(patientUuid, expect.objectContaining(savedDetails)),
+      );
+    });
+
+    it('should keep the saved details when renaming a custom task', async () => {
+      const user = userEvent.setup();
+      renderEditForm({ name: 'Call the family' });
+
+      await user.type(taskNameInput(), ' again');
+      expect(taskNameInput()).toHaveValue('Call the family again');
+      await user.click(screen.getByRole('button', { name: /save task/i }));
+
+      await waitFor(() =>
+        expect(mockUpdateTask).toHaveBeenCalledWith(
+          patientUuid,
+          expect.objectContaining({ name: 'Call the family again', ...savedDetails }),
+        ),
+      );
+    });
+
+    it('should let the user replace the whole name of a custom task', async () => {
+      const user = userEvent.setup();
+      renderEditForm({ name: 'Call the family' });
+
+      await user.clear(taskNameInput());
+      await user.type(taskNameInput(), 'Visit the family');
+
+      expect(taskNameInput()).toHaveValue('Visit the family');
+      expect(rationaleInput()).toHaveValue('Test rationale');
+    });
+
+    it('should fill in the defaults of a system task when the user selects it, and clear them for another name', async () => {
+      const user = userEvent.setup();
+      render(<AddTaskForm patientUuid={patientUuid} activeVisit={mockActiveVisit} onClose={mockOnClose} />);
+
+      await user.click(taskNameInput());
+      await user.click(screen.getByRole('option', { name: 'Foot exam' }));
+      expect(rationaleInput()).toHaveValue('Default rationale');
+      expect(priorityInput()).toHaveValue('low');
+
+      await user.type(taskNameInput(), ' at home');
+      expect(screen.getByText('Custom task')).toBeInTheDocument();
+      expect(rationaleInput()).toHaveValue('');
+      expect(priorityInput()).toHaveValue('');
+    });
+
+    it('should keep what the user entered before typing the name of a custom task', async () => {
+      const user = userEvent.setup();
+      render(<AddTaskForm patientUuid={patientUuid} activeVisit={mockActiveVisit} onClose={mockOnClose} />);
+
+      await user.type(rationaleInput(), 'Lives alone');
+      await user.type(taskNameInput(), 'Call the family');
+
+      expect(taskNameInput()).toHaveValue('Call the family');
+      expect(rationaleInput()).toHaveValue('Lives alone');
     });
   });
 
