@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import useSWR from 'swr';
-import { openmrsFetch, restBaseUrl, type FetchResponse } from '@openmrs/esm-framework';
+import { openmrsFetch, restBaseUrl, useOpenmrsFetchAll } from '@openmrs/esm-framework';
 
 export interface FlagFetchResponse {
   uuid: string;
@@ -19,14 +18,6 @@ export interface FlagDefinition {
   tags: Array<{ uuid: string; display: string }>;
 }
 
-export interface FlagsFetchResponse {
-  results: Array<FlagFetchResponse>;
-}
-
-export interface FlagDefinitionsFetchResponse {
-  results: Array<FlagDefinition>;
-}
-
 export interface FlagWithPriority extends FlagFetchResponse {
   flagDefinition?: FlagDefinition;
 }
@@ -40,25 +31,25 @@ export interface FlagWithPriority extends FlagFetchResponse {
 export function usePatientFlags(patientUuid: string) {
   const patientFlagsUrl = `${restBaseUrl}/patientflags/patientflag?patient=${patientUuid}&v=full`;
 
+  // Both endpoints return their results in pages, 50 at a time by default. A flag whose definition
+  // is on a later page would lose its priority, and a high-risk flag would not count as one.
   const {
     data: patientFlagsData,
     error: patientFlagsError,
     isLoading: isLoadingPatientFlags,
     mutate,
-  } = useSWR<FetchResponse<FlagsFetchResponse>, Error>(patientUuid ? patientFlagsUrl : null, openmrsFetch);
+  } = useOpenmrsFetchAll<FlagFetchResponse>(patientUuid ? patientFlagsUrl : null);
 
-  const patientFlags = patientFlagsData?.data?.results ?? [];
-  const flagUuids = patientFlags.map((pf) => pf.flag.uuid);
-
-  const flagDefinitionsUrl = flagUuids.length > 0 ? `${restBaseUrl}/patientflags/flag?v=full` : null;
+  const patientFlags = patientFlagsData ?? [];
+  const flagDefinitionsUrl = patientFlags.length > 0 ? `${restBaseUrl}/patientflags/flag?v=full` : null;
 
   const {
     data: flagDefinitionsData,
     error: flagDefinitionsError,
     isLoading: isLoadingFlagDefinitions,
-  } = useSWR<FetchResponse<FlagDefinitionsFetchResponse>, Error>(flagDefinitionsUrl, openmrsFetch);
+  } = useOpenmrsFetchAll<FlagDefinition>(flagDefinitionsUrl);
 
-  const flagDefinitions = flagDefinitionsData?.data?.results ?? [];
+  const flagDefinitions = flagDefinitionsData ?? [];
 
   // Merge patient flags with flag definitions to get priority information
   const flagsWithPriority: FlagWithPriority[] = patientFlags.map((pf) => {
@@ -73,10 +64,13 @@ export function usePatientFlags(patientUuid: string) {
     };
   });
 
+  const error = patientFlagsError || flagDefinitionsError;
+
   const result = {
     flags: flagsWithPriority,
-    error: patientFlagsError || flagDefinitionsError,
-    isLoading: isLoadingPatientFlags || isLoadingFlagDefinitions,
+    error,
+    // useOpenmrsFetchAll stays "loading" when a later page fails, because it still has a page left to fetch.
+    isLoading: (isLoadingPatientFlags || isLoadingFlagDefinitions) && !error,
     isValidating: false,
     mutate,
   };
