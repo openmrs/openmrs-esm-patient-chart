@@ -13,6 +13,7 @@ import {
   TableHeader,
   TableRow,
   Tile,
+  Checkbox,
 } from '@carbon/react';
 import {
   type Attachment,
@@ -30,6 +31,9 @@ interface AttachmentsTableOverviewProps {
   isLoading: boolean;
   onDeleteAttachment: (attachment: Attachment) => void;
   onOpenAttachment: (attachment: Attachment) => void;
+  selectedIds: ReadonlySet<string>;
+  onToggleSelection: (attachmentId: string) => void;
+  onToggleSelectAll: () => void;
 }
 
 const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
@@ -37,6 +41,9 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
   isLoading,
   onDeleteAttachment,
   onOpenAttachment,
+  selectedIds,
+  onToggleSelection,
+  onToggleSelectAll,
 }) => {
   const { t } = useTranslation();
   const layout = useLayoutType();
@@ -44,10 +51,30 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
   const isDesktop = layout === 'small-desktop' || layout === 'large-desktop';
   const responsiveSize = isTablet ? 'lg' : 'md';
 
+  const selectedCount = useMemo(
+    () => attachments.filter((attachment) => selectedIds.has(attachment.id)).length,
+    [attachments, selectedIds],
+  );
+  const allSelected = attachments.length > 0 && selectedCount === attachments.length;
+  const someSelected = selectedCount > 0 && !allSelected;
+
   const rows = useMemo(
     () =>
       attachments.map((attachment) => ({
         id: attachment.id,
+        select: (
+          <Checkbox
+            id={`select-table-attachment-${attachment.id}`}
+            labelText={t('selectAttachment', 'Select {{fileName}}', {
+              fileName: attachment.filename,
+              interpolation: { escapeValue: false },
+            })}
+            hideLabel
+            checked={selectedIds.has(attachment.id)}
+            onChange={() => onToggleSelection(attachment.id)}
+          />
+        ),
+
         fileName: (
           <Button
             className={styles.link}
@@ -75,11 +102,24 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
           </IconButton>
         ),
       })),
-    [attachments, onDeleteAttachment, onOpenAttachment, responsiveSize],
+    [attachments, onDeleteAttachment, onOpenAttachment, responsiveSize, selectedIds, onToggleSelection, t],
   );
 
   const headers = useMemo(
     () => [
+      {
+        key: 'select',
+        header: (
+          <Checkbox
+            id="select-all-table-attachments"
+            labelText={t('selectAll', 'Select all')}
+            hideLabel
+            checked={allSelected}
+            indeterminate={someSelected}
+            onChange={onToggleSelectAll}
+          />
+        ),
+      },
       {
         key: 'fileName',
         header: t('fileName', 'File name'),
@@ -98,7 +138,7 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
         header: '',
       },
     ],
-    [t],
+    [t, allSelected, someSelected, onToggleSelectAll],
   );
 
   const sortRow = (
@@ -141,12 +181,7 @@ const AttachmentsTableOverview: React.FC<AttachmentsTableOverviewProps> = ({
             <TableHead>
               <TableRow>
                 {headers.map((header) => (
-                  <TableHeader
-                    key={header.key}
-                    {...getHeaderProps({
-                      header,
-                    })}
-                  >
+                  <TableHeader key={header.key} {...(header.key === 'select' ? {} : getHeaderProps({ header }))}>
                     {header.header}
                   </TableHeader>
                 ))}

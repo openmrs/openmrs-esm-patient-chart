@@ -28,3 +28,22 @@
   color: colors.$gray-100;
   margin: layout.$spacing-02;
 }
+
+.card {
+  position: relative;
+  border: 2px solid transparent;
+}
+
+.selectedCard {
+  border-color: colors.$blue-60;
+}
+
+.checkboxWrapper {
+  position: absolute;
+  top: layout.$spacing-02;
+  left: layout.$spacing-02;
+  z-index: 1;
+  background-color: colors.$white-0;
+  border-radius: 2px;
+  padding: 2px;
+}

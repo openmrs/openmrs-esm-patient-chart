@@ -33,3 +33,23 @@
   flex: 1 1 0%;
   justify-content: center;
 }
+
+.bulkActionBar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: layout.$spacing-03 layout.$spacing-05;
+  background-color: colors.$blue-10;
+  border-bottom: 1px solid colors.$gray-20;
+}
+
+.selectedCount {
+  color: colors.$gray-100;
+  font-weight: 600;
+}
+
+.bulkActionButtons {
+  display: flex;
+  align-items: center;
+  gap: layout.$spacing-03;
+}
