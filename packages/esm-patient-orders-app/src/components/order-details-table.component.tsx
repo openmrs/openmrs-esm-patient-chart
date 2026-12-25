@@ -242,6 +242,18 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
     },
   ];
 
+  // The priority and status tags translate a variable, so their keys are listed here for
+  // extract-translations, which doesn't read comments inside JSX.
+  // t('ON_SCHEDULED_DATE', 'On scheduled date')
+  // t('ROUTINE', 'Routine')
+  // t('STAT', 'Stat')
+  // t('COMPLETED', 'Completed')
+  // t('DECLINED', 'Declined')
+  // t('DISCONTINUED', 'Discontinued')
+  // t('EXCEPTION', 'Exception')
+  // t('IN_PROGRESS', 'In progress')
+  // t('ON_HOLD', 'On hold')
+  // t('RECEIVED', 'Received')
   const tableRows = useMemo(
     () =>
       displayedOrders?.map((order) => ({
@@ -253,26 +265,12 @@ const OrderDetailsTable: React.FC<OrderDetailsProps> = ({
         order: order.display,
         priority: (
           <Tag type={getPriorityTagType(order.urgency)}>
-            {
-              // t('ON_SCHEDULED_DATE', 'On scheduled date')
-              // t('ROUTINE', 'Routine')
-              // t('STAT', 'STAT')
-            }
             {t(order.urgency, capitalize(order.urgency.replaceAll('_', ' ')))}
           </Tag>
         ),
         orderedBy: order.orderer?.display,
         status: order.fulfillerStatus ? (
           <Tag type={getStatusTagType(order.fulfillerStatus)}>
-            {
-              // t('COMPLETED', 'Completed')
-              // t('DECLINED', 'Declined')
-              // t('DISCONTINUED', 'Discontinued')
-              // t('EXCEPTION', 'Exception')
-              // t('IN_PROGRESS', 'In progress')
-              // t('ON_HOLD', 'On hold')
-              // t('RECEIVED', 'Received')
-            }
             {t(order.fulfillerStatus, capitalize(order.fulfillerStatus.replaceAll('_', ' ')))}
           </Tag>
         ) : (
