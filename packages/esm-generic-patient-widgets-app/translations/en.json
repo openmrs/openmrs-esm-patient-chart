@@ -1,5 +1,6 @@
 {
   "addEncounter": "Add encounter",
+  "chartView": "Chart view",
   "date": "Date",
   "dateAndTime": "Date and time",
   "editabilityNote": "Tap an observation to edit",
@@ -7,5 +8,6 @@
   "errorSavingObservation": "Error saving observation",
   "noValue": "No value",
   "observationSaved": "Observation saved successfully",
-  "obsTabs": "Obs tabs"
+  "obsTabs": "Obs tabs",
+  "tableView": "Table view"
 }
