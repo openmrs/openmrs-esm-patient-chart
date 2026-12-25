@@ -71,6 +71,16 @@ const visitAttributes = {
     preferredHandlerClassname: 'default',
     retired: false,
   },
+  emergency: {
+    uuid: '3f8e2f0c-7c1b-4d5e-9a57-0d8f5a1c2b34',
+    name: 'Emergency',
+    display: 'Emergency',
+    datatypeConfig: '',
+    datatypeClassname: 'org.openmrs.customdatatype.datatype.BooleanDatatype',
+    description: '',
+    preferredHandlerClassname: 'default',
+    retired: false,
+  },
 };
 
 const mockCloseWorkspace = vi.fn();
@@ -156,6 +166,13 @@ vi.mock('../hooks/useVisitAttributeType', () => ({
         isLoading: false,
         error: null,
         data: visitAttributes.followUpDate,
+      };
+    }
+    if (attributeUuid === visitAttributes.emergency.uuid) {
+      return {
+        isLoading: false,
+        error: null,
+        data: visitAttributes.emergency,
       };
     }
   }),
@@ -566,7 +583,7 @@ describe('Visit form', () => {
       expect(mockUpdateVisit).toHaveBeenCalled();
       expect(mockSetActiveVisit).not.toHaveBeenCalled();
     });
-    
+
     it('does not set the visit in the chart store when editing the ongoing visit', async () => {
       const user = userEvent.setup();
       const onVisitStarted = vi.fn();
@@ -975,6 +992,111 @@ describe('Visit form', () => {
       await user.click(screen.getByRole('button', { name: /Update visit/i }));
 
       expect(mockDeleteVisitAttribute).toHaveBeenCalledWith(visitUuid, dateAttributeUuid);
+    });
+  });
+
+  describe('boolean visit attributes', () => {
+    const booleanAttributeUuid = 'e1f2a3b4-0000-4000-8000-000000000002';
+
+    // The REST API returns the saved value as a JSON boolean, but only accepts a string
+    function visitWithBooleanAttribute(value: boolean) {
+      return {
+        ...mockVisitWithAttributes,
+        attributes: [
+          {
+            uuid: booleanAttributeUuid,
+            display: `Emergency: ${value}`,
+            attributeType: { uuid: visitAttributes.emergency.uuid, display: 'Emergency' },
+            value,
+          },
+        ],
+      } as unknown as Visit;
+    }
+
+    beforeEach(() => {
+      mockUseConfig.mockReturnValue({
+        ...getDefaultsFromConfigSchema(esmPatientChartSchema),
+        visitAttributeTypes: [
+          { uuid: visitAttributes.emergency.uuid, required: false, displayInThePatientBanner: true },
+        ],
+      });
+      mockUpdateVisit.mockResolvedValue({
+        status: 201,
+        data: { uuid: visitUuid, visitType: { display: 'Facility Visit' } },
+      } as unknown as FetchResponse<Visit>);
+    });
+
+    it('starts a new visit with the checkbox ticked', async () => {
+      const user = userEvent.setup();
+
+      renderVisitForm();
+
+      await user.click(screen.getByLabelText(/Outpatient visit/i));
+      await user.click(screen.getByRole('checkbox', { name: /Emergency/ }));
+      expect(screen.getByRole('checkbox', { name: /Emergency/ })).toBeChecked();
+      await user.click(screen.getByRole('button', { name: /Start visit/i }));
+
+      expect(mockSaveVisit).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attributes: [{ attributeType: visitAttributes.emergency.uuid, value: 'true' }],
+        }),
+        expect.any(Object),
+      );
+    });
+
+    it('starts a new visit without the attribute when the checkbox is left alone', async () => {
+      const user = userEvent.setup();
+
+      renderVisitForm();
+
+      await user.click(screen.getByLabelText(/Outpatient visit/i));
+      await user.click(screen.getByRole('button', { name: /Start visit/i }));
+
+      expect(mockSaveVisit).toHaveBeenCalledWith(
+        expect.not.objectContaining({ attributes: expect.anything() }),
+        expect.any(Object),
+      );
+    });
+
+    it('shows a saved value of true as ticked', () => {
+      renderVisitForm(visitWithBooleanAttribute(true));
+
+      expect(screen.getByRole('checkbox', { name: /Emergency/ })).toBeChecked();
+    });
+
+    it('shows a saved value of false as not ticked', () => {
+      renderVisitForm(visitWithBooleanAttribute(false));
+
+      expect(screen.getByRole('checkbox', { name: /Emergency/ })).not.toBeChecked();
+    });
+
+    it.each([
+      { savedValue: true, newValue: 'false' },
+      { savedValue: false, newValue: 'true' },
+    ])('updates a saved value of $savedValue to $newValue when it is clicked', async ({ savedValue, newValue }) => {
+      const user = userEvent.setup();
+
+      renderVisitForm(visitWithBooleanAttribute(savedValue));
+
+      await user.click(screen.getByLabelText(/Outpatient visit/i));
+      await user.click(screen.getByRole('checkbox', { name: /Emergency/ }));
+      await user.click(screen.getByRole('button', { name: /Update visit/i }));
+
+      expect(mockUpdateVisitAttribute).toHaveBeenCalledWith(visitUuid, booleanAttributeUuid, newValue);
+      expect(mockDeleteVisitAttribute).not.toHaveBeenCalled();
+    });
+
+    it.each([true, false])('does not update an unchanged value of %s when editing a visit', async (savedValue) => {
+      const user = userEvent.setup();
+
+      renderVisitForm(visitWithBooleanAttribute(savedValue));
+
+      await user.click(screen.getByLabelText(/Outpatient visit/i));
+      await user.click(screen.getByRole('button', { name: /Update visit/i }));
+
+      expect(mockUpdateVisit).toHaveBeenCalled();
+      expect(mockUpdateVisitAttribute).not.toHaveBeenCalled();
+      expect(mockDeleteVisitAttribute).not.toHaveBeenCalled();
     });
   });
 

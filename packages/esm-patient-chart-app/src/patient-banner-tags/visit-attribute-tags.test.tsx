@@ -36,6 +36,26 @@ function renderWithDateAttribute(savedValue: string) {
   render(<VisitAttributeTags patientUuid="patient-uuid" />);
 }
 
+function renderWithBooleanAttribute(savedValue: boolean) {
+  const attributeType = {
+    uuid: 'boolean-attribute-type-uuid',
+    name: 'Emergency',
+    datatypeClassname: 'org.openmrs.customdatatype.datatype.BooleanDatatype',
+  };
+  mockUseConfig.mockReturnValue({
+    ...getDefaultsFromConfigSchema(esmPatientChartSchema),
+    visitAttributeTypes: [{ uuid: attributeType.uuid, required: false, displayInThePatientBanner: true }],
+  });
+  mockUseVisit.mockReturnValue({
+    activeVisit: {
+      uuid: 'visit-uuid',
+      attributes: [{ uuid: 'attribute-uuid', display: `Emergency: ${savedValue}`, attributeType, value: savedValue }],
+    },
+  } as unknown as ReturnType<typeof useVisit>);
+
+  render(<VisitAttributeTags patientUuid="patient-uuid" />);
+}
+
 describe('VisitAttributeTags', () => {
   const savedDay = formatDate(new Date(2026, 9, 20), { mode: 'wide', time: false });
 
@@ -64,5 +84,14 @@ describe('VisitAttributeTags', () => {
     renderWithDateAttribute('2026-10-20T00:00:00.000+0000');
 
     expect(screen.getByText('Today')).toBeInTheDocument();
+  });
+
+  it.each([
+    { savedValue: true, tag: 'Emergency: Yes' },
+    { savedValue: false, tag: 'Emergency: No' },
+  ])('shows a boolean attribute of $savedValue as "$tag"', ({ savedValue, tag }) => {
+    renderWithBooleanAttribute(savedValue);
+
+    expect(screen.getByText(tag)).toBeInTheDocument();
   });
 });

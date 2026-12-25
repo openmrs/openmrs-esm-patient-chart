@@ -200,6 +200,9 @@ const AttributeTypeField: React.FC<AttributeTypeFieldProps> = ({
         return (
           <Checkbox
             {...fieldProps}
+            // Visit attributes are held and sent as strings, so use 'true' and 'false' instead of booleans
+            checked={fieldProps.value === 'true'}
+            onChange={(_, { checked }) => fieldProps.onChange(String(checked))}
             id={`checkbox-${baseId}`}
             labelText={labelText}
             invalid={!!fieldState?.error?.message}

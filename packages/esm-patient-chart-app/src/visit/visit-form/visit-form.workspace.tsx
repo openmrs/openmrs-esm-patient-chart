@@ -226,11 +226,12 @@ const VisitForm: React.FC<Workspace2DefinitionProps<VisitFormProps, VisitFormWin
           const attributeToEdit = visitToEdit.attributes.find((attr) => attr.attributeType.uuid === attributeType);
 
           if (attributeToEdit) {
-            // continue to next attribute if the previous value is same as new value
+            // continue to next attribute if the previous value is same as new value.
+            // The form holds strings, but the backend returns booleans and numbers as such.
             const isSameValue =
               typeof attributeToEdit.value === 'object'
                 ? attributeToEdit.value.uuid === value
-                : attributeToEdit.value === value;
+                : String(attributeToEdit.value) === value;
 
             if (isSameValue) {
               continue;

@@ -1,5 +1,7 @@
 import React from 'react';
 import dayjs from 'dayjs';
+import { type TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { Tag } from '@carbon/react';
 import { formatDate, useConfig, useVisit } from '@openmrs/esm-framework';
 import { type ChartConfig } from '../config-schema';
@@ -9,15 +11,17 @@ interface VisitAttributeTagsProps {
   patientUuid: string;
 }
 
-const getAttributeValue = (attributeType, value) => {
+const getAttributeValue = (attributeType, value, t: TFunction) => {
   switch (attributeType?.datatypeClassname) {
     case 'org.openmrs.customdatatype.datatype.ConceptDatatype':
       return value?.display;
     case 'org.openmrs.customdatatype.datatype.FloatDatatype':
     case 'org.openmrs.customdatatype.datatype.FreeTextDatatype':
     case 'org.openmrs.customdatatype.datatype.LongFreeTextDatatype':
-    case 'org.openmrs.customdatatype.datatype.BooleanDatatype':
       return value;
+    case 'org.openmrs.customdatatype.datatype.BooleanDatatype':
+      // React renders nothing for a boolean, and "Yes" alone doesn't say what it is about
+      return value == null ? value : `${attributeType.name}: ${value ? t('yes', 'Yes') : t('no', 'No')}`;
     case 'org.openmrs.customdatatype.datatype.DateDatatype':
       // The saved value is midnight in the server's offset, so read only the date part
       // as local midnight. Otherwise a browser behind the server shows the previous day.
@@ -34,6 +38,7 @@ const getAttributeValue = (attributeType, value) => {
  * This extension slots to the patient-banner-tags-slot by default.
  */
 const VisitAttributeTags: React.FC<VisitAttributeTagsProps> = ({ patientUuid }) => {
+  const { t } = useTranslation();
   const { activeVisit } = useVisit(patientUuid);
   const { visitAttributeTypes } = useConfig<ChartConfig>();
 
@@ -44,7 +49,7 @@ const VisitAttributeTags: React.FC<VisitAttributeTagsProps> = ({ patientUuid }) 
     )
     .map((attribute) => ({
       attribute,
-      value: getAttributeValue(attribute?.attributeType, attribute?.value),
+      value: getAttributeValue(attribute?.attributeType, attribute?.value, t),
     }))
     .filter(({ value }) => value != null && value !== '');
 
