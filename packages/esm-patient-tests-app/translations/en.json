@@ -1,5 +1,6 @@
 {
   "add": "Add",
+  "additionalInformation": "Additional information",
   "additionalInstructions": "Additional instructions",
   "addLabOrder": "Add lab order",
   "addOrderableForOrderType": "Add {{orderTypeDisplay}}",
