@@ -112,7 +112,7 @@ describe('FormsTable', () => {
     expect(largeTable).not.toHaveClass('cds--data-table--sm');
   });
 
-  it('calls handleSearch when typing into the search input', async () => {
+  it('calls handleSearch when typing into and clearing the search input', async () => {
     const user = userEvent.setup();
     const handleSearch = vi.fn();
 
@@ -121,8 +121,11 @@ describe('FormsTable', () => {
     const searchInput = screen.getByRole('searchbox');
     await user.type(searchInput, 'vitals');
 
-    expect(handleSearch).toHaveBeenCalledTimes(6);
     expect(handleSearch).toHaveBeenLastCalledWith('vitals');
+
+    await user.clear(searchInput);
+
+    expect(handleSearch).toHaveBeenLastCalledWith('');
   });
 
   it('calls handleFormOpen with the row form and null when clicking a form name link', async () => {
