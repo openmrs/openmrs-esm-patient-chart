@@ -92,7 +92,7 @@ export interface ProviderRoleSearchResponse {
 const carePlanEndpoint = `${restBaseUrl}/tasks/careplan`;
 
 export function taskListSWRKey(patientUuid: string) {
-  return `${carePlanEndpoint}?subject=Patient/${patientUuid}`;
+  return patientUuid ? `${carePlanEndpoint}?subject=Patient/${patientUuid}` : null;
 }
 
 export function useTaskList(patientUuid: string) {
