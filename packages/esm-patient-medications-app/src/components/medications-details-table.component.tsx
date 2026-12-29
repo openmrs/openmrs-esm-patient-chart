@@ -401,9 +401,9 @@ function OrderBasketItemActions({
   const alreadyInBasket = items.some((x) => x.uuid === medication.uuid);
   const startVisitIfNeeded = useStartVisitIfNeeded(patient.id);
 
-  // Renewing awaits the visit prompt, which stays open for as long as the user takes to answer
-  // it. Reading the basket through a ref means the renewal is appended to whatever the basket
-  // holds by then, rather than to a snapshot taken before the prompt opened.
+  // Renewing or discontinuing awaits the visit prompt, which stays open for as long as the user
+  // takes to answer it. Reading the basket through a ref means the action is appended to whatever
+  // the basket holds by then, rather than to a snapshot taken before the prompt opened.
   const itemsRef = useRef(items);
   useEffect(() => {
     itemsRef.current = items;
@@ -415,10 +415,20 @@ function OrderBasketItemActions({
     () => ({ patient, patientUuid: patient.id, visitContext: medication.encounter.visit }),
     [patient, medication.encounter.visit],
   );
-  const handleDiscontinueClick = useCallback(() => {
-    setItems([...items, buildMedicationOrder(medication, 'DISCONTINUE')]);
-    launchWorkspace2<{}, OrderBasketWindowProps, {}>('order-basket', {}, workspaceWindowProps);
-  }, [items, setItems, medication, workspaceWindowProps]);
+  const launchOrderAction = useCallback(
+    async (action: 'RENEW' | 'DISCONTINUE') => {
+      const canProceed = await startVisitIfNeeded();
+      if (!canProceed) {
+        return;
+      }
+
+      setItems([...itemsRef.current, buildMedicationOrder(medication, action)]);
+      // Launched without group props so that the basket uses the chart's current visit
+      launchWorkspace2('order-basket', {}, getPatientChartWindowProps(patient.id));
+    },
+    [startVisitIfNeeded, setItems, medication, patient.id],
+  );
+  const handleDiscontinueClick = useCallback(() => launchOrderAction('DISCONTINUE'), [launchOrderAction]);
 
   const handleModifyClick = useCallback(() => {
     launchWorkspace2<AddDrugOrderWorkspaceProps, OrderBasketWindowProps, {}>(
@@ -431,16 +441,7 @@ function OrderBasketItemActions({
     );
   }, [medication, workspaceWindowProps]);
 
-  const handleRenewClick = useCallback(async () => {
-    const canProceed = await startVisitIfNeeded();
-    if (!canProceed) {
-      return;
-    }
-
-    setItems([...itemsRef.current, buildMedicationOrder(medication, 'RENEW')]);
-    // Launched without group props so that the basket uses the chart's current visit
-    launchWorkspace2('order-basket', {}, getPatientChartWindowProps(patient.id));
-  }, [startVisitIfNeeded, setItems, medication, patient.id]);
+  const handleRenewClick = useCallback(() => launchOrderAction('RENEW'), [launchOrderAction]);
 
   return (
     <OverflowMenu

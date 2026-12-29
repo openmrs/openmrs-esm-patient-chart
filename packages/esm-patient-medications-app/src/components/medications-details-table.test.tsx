@@ -1,10 +1,16 @@
 import React from 'react';
 import dayjs from 'dayjs';
 import { vi, describe, test, expect, beforeEach, type Mock } from 'vitest';
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, renderHook, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { getDefaultsFromConfigSchema, launchWorkspace2, useConfig, useSession } from '@openmrs/esm-framework';
-import { type DrugOrderBasketItem, type Order } from '@openmrs/esm-patient-common-lib';
+import {
+  getDefaultsFromConfigSchema,
+  launchWorkspace2,
+  useConfig,
+  useSession,
+  type Visit,
+} from '@openmrs/esm-framework';
+import { type DrugOrderBasketItem, type Order, usePatientChartStore } from '@openmrs/esm-patient-common-lib';
 import { _resetOrderBasketStore, orderBasketStore } from '@openmrs/esm-patient-common-lib/src/orders/store';
 import { mockSessionDataResponse } from '__mocks__';
 import { capturePrintJobs, mockPatient, renderWithSwr } from 'tools';
@@ -261,17 +267,78 @@ describe('MedicationsDetailsTable - Modify', () => {
     // Only the window props are passed: the chart's workspace group is not replaced for an order of another visit
     expect(mockStartVisitIfNeeded).not.toHaveBeenCalled();
   });
-  test('discontinuing an order opens the order basket with only window props', async () => {
+});
+
+describe('MedicationsDetailsTable - Discontinue', () => {
+  function setChartVisit(activeVisit: Visit | null) {
+    const { result } = renderHook(() => usePatientChartStore(mockPatient.id));
+    act(() => result.current.setPatient(mockPatient));
+    act(() => result.current.setActiveVisit(activeVisit));
+  }
+
+  beforeEach(() => {
+    _resetOrderBasketStore();
+    mockUseStartVisitIfNeeded.mockReturnValue(mockStartVisitIfNeeded);
+  });
+
+  test('discontinues a medication using the chart current visit instead of the order closed visit', async () => {
     const user = userEvent.setup();
+    const currentVisit = { uuid: 'current-active-visit-uuid' } as Visit;
+    setChartVisit(currentVisit);
+    mockStartVisitIfNeeded.mockResolvedValue(true);
     renderMedicationsDetailsTable();
 
     await clickMenuItem(user, 'Discontinue');
 
-    expect(mockLaunchWorkspace2).toHaveBeenCalledWith(
-      'order-basket',
-      {},
-      expect.objectContaining({ patientUuid: mockPatient.id }),
+    await waitFor(() =>
+      expect(mockLaunchWorkspace2).toHaveBeenCalledWith(
+        'order-basket',
+        {},
+        expect.objectContaining({ patientUuid: mockPatient.id, visitContext: currentVisit }),
+      ),
     );
+    expect(mockStartVisitIfNeeded).toHaveBeenCalled();
+
+    expect(getBasketedMedications()).toEqual([
+      expect.objectContaining({
+        uuid: medicationFixture.uuid,
+        action: 'DISCONTINUE',
+        previousOrder: medicationFixture.uuid,
+      }),
+    ]);
+
+    const reopenedMenu = await openActionsMenu(user);
+    expect(getMenuItem(reopenedMenu, 'Discontinue')).toBeDisabled();
+    setChartVisit(null);
+  });
+
+  test('uses the newly started visit when a visit is started while the prompt is open', async () => {
+    const user = userEvent.setup();
+    setChartVisit(null);
+    let answerVisitPrompt: (didStartVisit: boolean) => void;
+    mockStartVisitIfNeeded.mockReturnValue(
+      new Promise<boolean>((resolve) => {
+        answerVisitPrompt = resolve;
+      }),
+    );
+    renderMedicationsDetailsTable();
+
+    await clickMenuItem(user, 'Discontinue');
+    await waitFor(() => expect(mockStartVisitIfNeeded).toHaveBeenCalled());
+
+    // Simulate the user starting a new visit while the prompt is open.
+    const newlyStartedVisit = { uuid: 'newly-started-visit-uuid' } as Visit;
+    setChartVisit(newlyStartedVisit);
+    answerVisitPrompt(true);
+
+    await waitFor(() =>
+      expect(mockLaunchWorkspace2).toHaveBeenCalledWith(
+        'order-basket',
+        {},
+        expect.objectContaining({ patientUuid: mockPatient.id, visitContext: newlyStartedVisit }),
+      ),
+    );
+    setChartVisit(null);
   });
 });
 
