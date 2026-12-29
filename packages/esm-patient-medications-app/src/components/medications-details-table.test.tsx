@@ -261,17 +261,40 @@ describe('MedicationsDetailsTable - Modify', () => {
     // Only the window props are passed: the chart's workspace group is not replaced for an order of another visit
     expect(mockStartVisitIfNeeded).not.toHaveBeenCalled();
   });
-  test('discontinuing an order opens the order basket with only window props', async () => {
+});
+
+describe('MedicationsDetailsTable - Discontinue', () => {
+  beforeEach(() => {
+    _resetOrderBasketStore();
+    mockUseStartVisitIfNeeded.mockReturnValue(mockStartVisitIfNeeded);
+  });
+
+  test('discontinues a medication using the chart visit instead of the order closed visit', async () => {
     const user = userEvent.setup();
+    mockStartVisitIfNeeded.mockResolvedValue(true);
     renderMedicationsDetailsTable();
 
     await clickMenuItem(user, 'Discontinue');
 
-    expect(mockLaunchWorkspace2).toHaveBeenCalledWith(
-      'order-basket',
-      {},
-      expect.objectContaining({ patientUuid: mockPatient.id }),
+    await waitFor(() =>
+      expect(mockLaunchWorkspace2).toHaveBeenCalledWith(
+        'order-basket',
+        {},
+        expect.objectContaining({ patientUuid: mockPatient.id, visitContext: null }),
+      ),
     );
+    expect(mockStartVisitIfNeeded).toHaveBeenCalled();
+
+    expect(getBasketedMedications()).toEqual([
+      expect.objectContaining({
+        uuid: medicationFixture.uuid,
+        action: 'DISCONTINUE',
+        previousOrder: medicationFixture.uuid,
+      }),
+    ]);
+
+    const reopenedMenu = await openActionsMenu(user);
+    expect(getMenuItem(reopenedMenu, 'Discontinue')).toBeDisabled();
   });
 });
 
