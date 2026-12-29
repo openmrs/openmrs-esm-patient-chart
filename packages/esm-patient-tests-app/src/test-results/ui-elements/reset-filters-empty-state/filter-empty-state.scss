@@ -12,6 +12,11 @@
     cursor: pointer;
     color: $interactive-01;
     text-decoration: underline;
+
+    &:focus-visible {
+      outline: 2px solid var(--cds-focus, #{$interactive-01});
+      outline-offset: 2px;
+    }
   }
 }
 
