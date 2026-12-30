@@ -2,15 +2,24 @@ import React from 'react';
 import { vi, describe, it, expect, test, beforeEach, type Mock } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { screen, render } from '@testing-library/react';
-import { getDefaultsFromConfigSchema, launchWorkspace2, navigate, useConfig } from '@openmrs/esm-framework';
+import {
+  getDefaultsFromConfigSchema,
+  launchWorkspace2,
+  navigate,
+  useConfig,
+  useSession,
+  userHasAccess,
+} from '@openmrs/esm-framework';
 import { mockPatient } from 'tools';
-import { mockPatientFlags } from '__mocks__';
+import { mockPatientFlags, mockSessionDataResponse } from '__mocks__';
 import { type ConfigObject, configSchema } from '../config-schema';
 import { usePatientFlags } from './hooks/usePatientFlags';
 import FlagsList from './flags-list.component';
 
 type FlagWithPriority = ReturnType<typeof usePatientFlags>['flags'][0];
 
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 const mockUsePatientFlags = vi.mocked(usePatientFlags);
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
 const mockNavigate = vi.mocked(navigate);
@@ -28,6 +37,8 @@ vi.mock('./hooks/usePatientFlags', async () => {
 describe('flags list', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+    mockUserHasAccess.mockReturnValue(true);
   });
 
   it('flags list displays flags and edit button', async () => {
@@ -322,5 +333,23 @@ describe('flags list', () => {
     expect(flags[0]).toHaveTextContent(/patient needs to be followed up/i);
     expect(flags[1]).toHaveTextContent(/diagnosis for the patient is unknown/i);
     expect(flags[2]).toHaveTextContent(/patient has a future appointment scheduled/i);
+  });
+
+  it('hides the Edit button for users without the Manage Patient Flags privilege', () => {
+    mockUserHasAccess.mockReturnValue(false);
+    mockUseConfig.mockReturnValue(getDefaultsFromConfigSchema(configSchema));
+    mockUsePatientFlags.mockReturnValue({
+      error: null,
+      flags: mockPatientFlags as FlagWithPriority[],
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+
+    render(<FlagsList patientUuid={mockPatient.id} />);
+
+    expect(screen.getAllByRole('listitem')).toHaveLength(3);
+    expect(screen.queryByRole('button', { name: /edit flags/i })).not.toBeInTheDocument();
+    expect(mockUserHasAccess).toHaveBeenCalledWith('Manage Patient Flags', expect.anything());
   });
 });

@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, OperationalTag, Tag } from '@carbon/react';
-import { EditIcon, launchWorkspace2, navigate, useConfig } from '@openmrs/esm-framework';
+import { EditIcon, launchWorkspace2, navigate, useConfig, userHasAccess, useSession } from '@openmrs/esm-framework';
 import { carbonTagColors, type CarbonTagColor, type ConfigObject, type PriorityConfig } from '../config-schema';
 import { type FlagWithPriority, usePatientFlags } from './hooks/usePatientFlags';
 import styles from './flags-list.scss';
@@ -15,6 +15,8 @@ const FlagsList: React.FC<FlagsListProps> = ({ patientUuid, filterByTags = [] })
   const { t } = useTranslation();
   const { flags, isLoading, error } = usePatientFlags(patientUuid);
   const config = useConfig<ConfigObject>();
+  const session = useSession();
+  const canEditFlags = !!session?.user && userHasAccess('Manage Patient Flags', session.user);
 
   // Includes voided flags so the edit button stays available after every flag has been turned off
   const flagsMatchingTags = useMemo(() => {
@@ -49,7 +51,7 @@ const FlagsList: React.FC<FlagsListProps> = ({ patientUuid, filterByTags = [] })
             </li>
           ))}
         </ul>
-        {config.allowFlagDeletion && flagsMatchingTags.length > 0 ? (
+        {config.allowFlagDeletion && flagsMatchingTags.length > 0 && canEditFlags ? (
           <Button
             className={styles.actionButton}
             hasIconOnly

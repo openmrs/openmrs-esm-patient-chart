@@ -2,9 +2,15 @@ import React from 'react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import userEvent from '@testing-library/user-event';
 import { render, screen } from '@testing-library/react';
-import { getDefaultsFromConfigSchema, launchWorkspace2, useConfig } from '@openmrs/esm-framework';
+import {
+  getDefaultsFromConfigSchema,
+  launchWorkspace2,
+  useConfig,
+  userHasAccess,
+  useSession,
+} from '@openmrs/esm-framework';
 import { mockPatient } from 'tools';
-import { mockPatientFlags } from '__mocks__';
+import { mockPatientFlags, mockSessionDataResponse } from '__mocks__';
 import { configSchema } from '../../config-schema';
 import { riskCountExtensionConfigSchema } from './extension-config-schema';
 import { useCurrentPath, usePatientFlags } from '../hooks/usePatientFlags';
@@ -16,6 +22,8 @@ const mockUsePatientFlags = vi.mocked(usePatientFlags);
 const mockUseCurrentPath = vi.mocked(useCurrentPath);
 const mockLaunchWorkspace = vi.mocked(launchWorkspace2);
 const mockUseConfig = vi.mocked(useConfig);
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 vi.mock('../hooks/usePatientFlags', async () => {
   const originalModule = (await vi.importActual('../hooks/usePatientFlags')) as object;
@@ -33,6 +41,8 @@ beforeEach(() => {
     ...getDefaultsFromConfigSchema<ConfigObject>(configSchema),
     ...getDefaultsFromConfigSchema<FlagsRiskCountExtensionConfig>(riskCountExtensionConfigSchema),
   });
+  mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+  mockUserHasAccess.mockReturnValue(true);
 });
 
 describe('flags risk count', () => {
