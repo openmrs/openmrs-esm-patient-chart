@@ -245,6 +245,26 @@ describe('DrugOrderForm - auto-calculation of dispense quantity', () => {
     });
   });
 
+  it.each([
+    { dosage: 1.6, expectedQuantity: 24 },
+    // 1.5 × 3 × 5 = 22.5
+    { dosage: 1.5, expectedQuantity: 23 },
+  ])('rounds up only when the total is not a whole number (dose $dosage)', async ({ dosage, expectedQuantity }) => {
+    renderDrugOrderForm(
+      createNewOrderBasketItem({
+        dosage,
+        frequency: { valueCoded: 'thrice-daily-uuid', value: 'Thrice daily', frequencyPerDay: 3.0 },
+        duration: 5,
+        durationUnit: { valueCoded: '1072AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', value: 'Days' },
+      }),
+    );
+
+    await waitFor(() => {
+      const quantityInput = screen.getByRole('spinbutton', { name: /quantity to dispense/i });
+      expect(quantityInput).toHaveValue(expectedQuantity);
+    });
+  });
+
   it('clears quantity when a required input is removed', async () => {
     const user = userEvent.setup();
     renderDrugOrderForm(createNewOrderBasketItem());

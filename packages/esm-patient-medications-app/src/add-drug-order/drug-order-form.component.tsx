@@ -258,7 +258,7 @@ export function DrugOrderForm({
     if (durationDays == null) {
       return null;
     }
-    const result = Math.ceil(watchedDosage * watchedFrequencyPerDay * durationDays);
+    const result = Math.ceil(Number((watchedDosage * watchedFrequencyPerDay * durationDays).toFixed(6)));
     return result > 0 && isFinite(result) ? result : null;
   }, [
     watchedIsFreeText,
