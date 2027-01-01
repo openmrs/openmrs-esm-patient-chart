@@ -59,8 +59,8 @@ describe('GroupedTimeline', () => {
     expect(screen.getByText('Serum chemistry panel')).toBeInTheDocument();
     expect(screen.getByText('2024')).toBeInTheDocument();
     expect(screen.getByText('2023')).toBeInTheDocument();
-    expect(screen.getByText('May 31')).toBeInTheDocument();
-    expect(screen.getByText('Nov 9')).toBeInTheDocument();
+    expect(screen.getByText('31 May')).toBeInTheDocument();
+    expect(screen.getByText('09 Nov')).toBeInTheDocument();
     expect(screen.getByText('01:39 AM')).toBeInTheDocument();
     expect(screen.getByText('Total bilirubin')).toBeInTheDocument();
     // Units are now combined with range, so if there's no range, units won't be displayed separately
@@ -71,6 +71,21 @@ describe('GroupedTimeline', () => {
     expect(screen.getByText('0 – 35 IU/L')).toBeInTheDocument();
     expect(screen.getByText('3.8')).toBeInTheDocument();
     expect(screen.getByText('2.9')).toBeInTheDocument();
+  });
+
+  it("shows dates and times in the user's language", () => {
+    const originalLanguage = window.i18next.language;
+    window.i18next.language = 'fr';
+
+    try {
+      renderGroupedTimeline();
+
+      expect(screen.getByText('31 mai')).toBeInTheDocument();
+      expect(screen.getByText('09 nov.')).toBeInTheDocument();
+      expect(screen.getByText('23:15')).toBeInTheDocument();
+    } finally {
+      window.i18next.language = originalLanguage;
+    }
   });
 
   it('displays most recent observation range when available', () => {

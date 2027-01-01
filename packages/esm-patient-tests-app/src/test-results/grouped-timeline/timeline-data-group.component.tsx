@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useMemo } from 'react';
 import classNames from 'classnames';
-import { showModal } from '@openmrs/esm-framework';
+import { formatDate, formatTime, showModal } from '@openmrs/esm-framework';
 import { Grid } from './grid.component';
 import { makeThrottled } from '../helpers';
 import type {
@@ -43,16 +43,10 @@ function usePanelDates(subRows: any[]) {
 
     allTimes.forEach((datetime) => {
       const parsedDate = new Date(datetime);
-      const year = parsedDate.getFullYear().toString();
-      const date = parsedDate.toLocaleDateString('en-US', {
-        month: 'short',
-        day: 'numeric',
-      });
-      const time = parsedDate.toLocaleTimeString('en-US', {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: true,
-      });
+      // Format the year too, so that it uses the same calendar as the day, e.g. Ethiopic for Amharic.
+      const year = formatDate(parsedDate, { day: false, month: false, time: false, noToday: true });
+      const date = formatDate(parsedDate, { year: false, time: false, noToday: true });
+      const time = formatTime(parsedDate);
 
       const yearColumn = yearColumns.find(({ year: innerYear }) => year === innerYear);
       if (yearColumn) yearColumn.size++;
