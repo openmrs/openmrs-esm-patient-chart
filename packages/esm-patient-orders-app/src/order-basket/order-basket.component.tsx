@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { useTranslation } from 'react-i18next';
 import { Button, ButtonSet, ComboBox, FormLabel, InlineLoading, InlineNotification, Stack } from '@carbon/react';
@@ -67,6 +67,20 @@ const OrderBasket: React.FC<OrderBasketProps> = ({
   );
   const { orders, clearOrders } = useOrderBasket(patient);
   const [ordersWithErrors, setOrdersWithErrors] = useState<OrderBasketItem[]>([]);
+  const basketRef = useRef<HTMLDivElement>(null);
+  const didIntentionalCloseRef = useRef(false);
+
+  // The workspace header closes the basket without calling Cancel. React also
+  // runs cleanup on re-render and in Strict Mode, but leaves the basket attached.
+  useEffect(() => {
+    const basket = basketRef.current;
+    return () => {
+      if (orders.length && !basket.isConnected && !didIntentionalCloseRef.current) {
+        clearOrders();
+      }
+    };
+  }, [clearOrders, orders.length]);
+
   const {
     visitRequired,
     isLoading: isLoadingEncounterUuid,
@@ -119,6 +133,7 @@ const OrderBasket: React.FC<OrderBasketProps> = ({
           orderer.uuid,
           abortController,
         );
+        didIntentionalCloseRef.current = true;
         await closeWorkspace({ discardUnsavedChanges: true });
         mutateEncounterUuid();
         invalidateVisitAndEncounterData(mutate, patientUuid);
@@ -158,6 +173,7 @@ const OrderBasket: React.FC<OrderBasketProps> = ({
         invalidateVisitAndEncounterData(mutate, patientUuid);
 
         if (erroredItems.length == 0) {
+          didIntentionalCloseRef.current = true;
           await closeWorkspace({ discardUnsavedChanges: true });
           showOrderSuccessToast('@openmrs/esm-patient-orders-app', orders);
         } else {
@@ -194,9 +210,12 @@ const OrderBasket: React.FC<OrderBasketProps> = ({
   ]);
 
   const handleCancel = useCallback(() => {
+    didIntentionalCloseRef.current = true;
     closeWorkspace().then((didClose) => {
       if (didClose) {
         clearOrders();
+      } else {
+        didIntentionalCloseRef.current = false;
       }
     });
   }, [clearOrders, closeWorkspace]);
@@ -209,7 +228,7 @@ const OrderBasket: React.FC<OrderBasketProps> = ({
 
   return (
     <Workspace2 title={t('orderBasketWorkspaceTitle', 'Order Basket')} hasUnsavedChanges={!!orders.length}>
-      <div id="order-basket" className={styles.container}>
+      <div ref={basketRef} id="order-basket" className={styles.container}>
         <ExtensionSlot name="visit-context-header-slot" state={{ patientUuid }} />
         {showPatientBanner && (
           <div className={styles.patientBannerContainer}>
