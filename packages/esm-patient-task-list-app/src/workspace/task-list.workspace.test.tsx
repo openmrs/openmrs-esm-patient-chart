@@ -1,7 +1,8 @@
 import React from 'react';
-import { vi, describe, it, expect, type Mock } from 'vitest';
+import { vi, describe, it, expect, beforeEach, type Mock } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { userHasAccess } from '@openmrs/esm-framework';
 import TaskListWorkspace from './task-list.workspace';
 
 vi.mock('./task-list.resource', () => ({
@@ -43,11 +44,37 @@ vi.mock('./task-details-view.component', () => ({
   },
 }));
 
+const mockUserHasAccess = vi.mocked(userHasAccess);
+
 const defaultProps = {
   groupProps: { patientUuid: 'patient-uuid-123', activeVisit: { uuid: 'visit-uuid' } },
 };
 
 describe('TaskListWorkspace', () => {
+  beforeEach(() => {
+    mockUserHasAccess.mockImplementation((privilege) => privilege === 'Manage Tasks');
+  });
+
+  it('shows the Add task button when the user has the Manage Tasks privilege', () => {
+    render(<TaskListWorkspace {...(defaultProps as any)} />);
+
+    expect(screen.getByRole('button', { name: /add task/i })).toBeInTheDocument();
+  });
+
+  it('hides the Add task button but still opens tasks without the Manage Tasks privilege', async () => {
+    const user = userEvent.setup();
+    mockUserHasAccess.mockReturnValue(false);
+
+    render(<TaskListWorkspace {...(defaultProps as any)} />);
+
+    expect(screen.getByTestId('task-list-view')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /add task/i })).not.toBeInTheDocument();
+
+    await user.click(screen.getByText('Mock Task'));
+
+    expect(screen.getByTestId('task-details-view')).toBeInTheDocument();
+  });
+
   it('renders the task list view by default', () => {
     render(<TaskListWorkspace {...(defaultProps as any)} />);
 

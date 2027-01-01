@@ -2,7 +2,7 @@ import React, { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import classNames from 'classnames';
 import { Checkbox, Tile, Tag, Layer } from '@carbon/react';
-import { showSnackbar, useLayoutType, EmptyCardIllustration } from '@openmrs/esm-framework';
+import { showSnackbar, useLayoutType, userHasAccess, useSession, EmptyCardIllustration } from '@openmrs/esm-framework';
 import { type Task, useTaskList, setTaskStatusCompleted, getPriorityLabel } from './task-list.resource';
 import Loader from '../loader/loader.component';
 import styles from './task-list-view.scss';
@@ -14,6 +14,8 @@ export interface TaskListViewProps {
 
 const TaskListView: React.FC<TaskListViewProps> = ({ patientUuid, onTaskClick }) => {
   const { t } = useTranslation();
+  const session = useSession();
+  const canManageTasks = userHasAccess('Manage Tasks', session?.user);
   const { tasks, isLoading, error, mutate } = useTaskList(patientUuid);
   const isTablet = useLayoutType() === 'tablet';
   const [pendingUpdates, setPendingUpdates] = useState<Set<string>>(new Set());
@@ -116,7 +118,7 @@ const TaskListView: React.FC<TaskListViewProps> = ({ patientUuid, onTaskClick })
                     id={`task-${task.uuid}`}
                     labelText=""
                     checked={task.completed}
-                    disabled={isUpdating}
+                    disabled={isUpdating || !canManageTasks}
                     onChange={(_, { checked }) => handleToggle(task, checked)}
                   />
                 </div>

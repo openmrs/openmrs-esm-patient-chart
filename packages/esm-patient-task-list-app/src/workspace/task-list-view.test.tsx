@@ -2,7 +2,7 @@ import React from 'react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { showSnackbar } from '@openmrs/esm-framework';
+import { showSnackbar, userHasAccess } from '@openmrs/esm-framework';
 import { useTaskList, setTaskStatusCompleted, type Task } from './task-list.resource';
 import TaskListView from './task-list-view.component';
 
@@ -15,6 +15,7 @@ vi.mock('./task-list.resource', () => ({
 const mockUseTaskList = vi.mocked(useTaskList);
 const mockSetTaskStatusCompleted = vi.mocked(setTaskStatusCompleted);
 const mockShowSnackbar = vi.mocked(showSnackbar);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 const patientUuid = 'patient-uuid-123';
 
@@ -45,6 +46,7 @@ describe('TaskListView', () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2024-01-15T12:00:00Z'));
     vi.clearAllMocks();
+    mockUserHasAccess.mockImplementation((privilege) => privilege === 'Manage Tasks');
   });
 
   afterEach(() => {
@@ -217,6 +219,46 @@ describe('TaskListView', () => {
       expect(mockSetTaskStatusCompleted).toHaveBeenCalledWith(patientUuid, baseTasks[0], true);
     });
     expect(mockMutate).toHaveBeenCalled();
+  });
+
+  it('enables the checkboxes when the user has the Manage Tasks privilege', () => {
+    mockUseTaskList.mockReturnValue({
+      tasks: baseTasks,
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(<TaskListView patientUuid={patientUuid} />);
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(baseTasks.length);
+    checkboxes.forEach((checkbox) => expect(checkbox).toBeEnabled());
+  });
+
+  it('disables the checkboxes but still opens tasks without the Manage Tasks privilege', async () => {
+    const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime });
+    const mockOnTaskClick = vi.fn();
+    mockUserHasAccess.mockReturnValue(false);
+
+    mockUseTaskList.mockReturnValue({
+      tasks: baseTasks,
+      isLoading: false,
+      error: null,
+      mutate: vi.fn(),
+    });
+
+    render(<TaskListView patientUuid={patientUuid} onTaskClick={mockOnTaskClick} />);
+
+    const checkboxes = screen.getAllByRole('checkbox');
+    expect(checkboxes).toHaveLength(baseTasks.length);
+    checkboxes.forEach((checkbox) => expect(checkbox).toBeDisabled());
+
+    await user.click(checkboxes[0]);
+    expect(mockSetTaskStatusCompleted).not.toHaveBeenCalled();
+
+    await user.click(screen.getByText('Check vitals'));
+    expect(mockOnTaskClick).toHaveBeenCalledWith(baseTasks[0]);
   });
 
   it('shows error snackbar when toggle fails', async () => {

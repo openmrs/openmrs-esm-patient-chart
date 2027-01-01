@@ -2,12 +2,14 @@ import React from 'react';
 import { vi, describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { userHasAccess } from '@openmrs/esm-framework';
 import { useTask, type Task } from './task-list.resource';
 import TaskDetailsView from './task-details-view.component';
 
 vi.mock('./task-list.resource');
 
 const mockUseTask = vi.mocked(useTask);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 // Helper to check if a date-like value is displayed (contains digits and date separators)
 function expectDateToBeDisplayed() {
@@ -32,6 +34,7 @@ describe('TaskDetailsView', () => {
   beforeEach(() => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.setSystemTime(new Date('2024-01-15T10:00:00Z'));
+    mockUserHasAccess.mockImplementation((privilege) => privilege === 'Manage Tasks');
   });
 
   afterEach(() => {
@@ -340,6 +343,52 @@ describe('TaskDetailsView', () => {
 
       expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
     });
+  });
+
+  describe('Manage Tasks privilege', () => {
+    it.each([
+      { completed: false, toggleName: /mark complete/i },
+      { completed: true, toggleName: /mark incomplete/i },
+    ])('shows the task actions with the privilege (completed: $completed)', ({ completed, toggleName }) => {
+      mockUseTask.mockReturnValue({
+        task: { ...baseTask, completed },
+        isLoading: false,
+        error: null,
+        mutate: vi.fn(),
+      });
+
+      render(<TaskDetailsView patientUuid={patientUuid} taskUuid={taskUuid} onBack={mockOnBack} onEdit={mockOnEdit} />);
+
+      expect(screen.getByRole('button', { name: /edit/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /delete task/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: toggleName })).toBeInTheDocument();
+    });
+
+    it.each([{ completed: false }, { completed: true }])(
+      'hides the task actions but keeps the details readable without the privilege (completed: $completed)',
+      ({ completed }) => {
+        mockUserHasAccess.mockReturnValue(false);
+        mockUseTask.mockReturnValue({
+          task: { ...baseTask, completed, rationale: 'Patient requires follow-up care' },
+          isLoading: false,
+          error: null,
+          mutate: vi.fn(),
+        });
+
+        // onEdit is passed so that only the missing privilege can hide the Edit button
+        render(
+          <TaskDetailsView patientUuid={patientUuid} taskUuid={taskUuid} onBack={mockOnBack} onEdit={mockOnEdit} />,
+        );
+
+        expect(screen.queryByRole('button', { name: /edit/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /delete task/i })).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: /mark (complete|incomplete)/i })).not.toBeInTheDocument();
+
+        expect(screen.getByText('Test Task')).toBeInTheDocument();
+        expect(screen.getByText('Test User')).toBeInTheDocument();
+        expect(screen.getByText('Patient requires follow-up care')).toBeInTheDocument();
+      },
+    );
   });
 
   describe('Task information display', () => {
