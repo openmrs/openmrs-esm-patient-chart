@@ -3,7 +3,15 @@ import { useTranslation } from 'react-i18next';
 import { useSWRConfig } from 'swr';
 import { Button, ButtonSet, Layer } from '@carbon/react';
 import { ArrowLeft, Edit } from '@carbon/react/icons';
-import { formatDate, getCoreTranslation, isOmrsDateToday, showModal, showSnackbar } from '@openmrs/esm-framework';
+import {
+  formatDate,
+  getCoreTranslation,
+  isOmrsDateToday,
+  showModal,
+  showSnackbar,
+  userHasAccess,
+  useSession,
+} from '@openmrs/esm-framework';
 import Loader from '../loader/loader.component';
 import {
   useTask,
@@ -30,6 +38,8 @@ export interface DueDateDisplay {
 
 const TaskDetailsView: React.FC<TaskDetailsViewProps> = ({ patientUuid, taskUuid, onBack, onEdit }) => {
   const { t } = useTranslation();
+  const session = useSession();
+  const canManageTasks = userHasAccess('Manage Tasks', session?.user);
   const { task, isLoading, error, mutate } = useTask(taskUuid);
   const { mutate: mutateList } = useSWRConfig();
   const [isUpdating, setIsUpdating] = useState(false);
@@ -137,7 +147,7 @@ const TaskDetailsView: React.FC<TaskDetailsViewProps> = ({ patientUuid, taskUuid
         <div className={styles.section}>
           <div className={styles.sectionHeader}>
             <h5 className={styles.sectionTitle}>{t('task', 'Task')}</h5>
-            {onEdit && (
+            {onEdit && canManageTasks && (
               <Button
                 kind="ghost"
                 size="sm"
@@ -191,20 +201,22 @@ const TaskDetailsView: React.FC<TaskDetailsViewProps> = ({ patientUuid, taskUuid
           </div>
         )}
       </Layer>
-      <ButtonSet className={styles.actionButtons}>
-        <Button kind="danger--tertiary" onClick={handleDelete}>
-          {t('deleteTask', 'Delete task')}
-        </Button>
-        {!task.completed ? (
-          <Button kind="secondary" onClick={() => handleToggleCompletion(true)} disabled={isUpdating}>
-            {t('markComplete', 'Mark complete')}
+      {canManageTasks && (
+        <ButtonSet className={styles.actionButtons}>
+          <Button kind="danger--tertiary" onClick={handleDelete}>
+            {t('deleteTask', 'Delete task')}
           </Button>
-        ) : (
-          <Button kind="tertiary" onClick={() => handleToggleCompletion(false)} disabled={isUpdating}>
-            {t('markIncomplete', 'Mark incomplete')}
-          </Button>
-        )}
-      </ButtonSet>
+          {!task.completed ? (
+            <Button kind="secondary" onClick={() => handleToggleCompletion(true)} disabled={isUpdating}>
+              {t('markComplete', 'Mark complete')}
+            </Button>
+          ) : (
+            <Button kind="tertiary" onClick={() => handleToggleCompletion(false)} disabled={isUpdating}>
+              {t('markIncomplete', 'Mark incomplete')}
+            </Button>
+          )}
+        </ButtonSet>
+      )}
     </div>
   );
 };

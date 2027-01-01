@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button } from '@carbon/react';
 import { Add, ArrowLeft } from '@carbon/react/icons';
-import { ExtensionSlot, Workspace2 } from '@openmrs/esm-framework';
+import { ExtensionSlot, userHasAccess, useSession, Workspace2 } from '@openmrs/esm-framework';
 import { type PatientWorkspace2DefinitionProps, useShowPatientBanner } from '@openmrs/esm-patient-common-lib';
 import { type Task } from './task-list.resource';
 import AddTaskForm from './add-task-form.component';
@@ -17,6 +17,8 @@ const TaskListWorkspace: React.FC<PatientWorkspace2DefinitionProps<{}, {}>> = ({
   const patientUuid = groupProps?.patientUuid ?? '';
   const activeVisit = groupProps?.activeVisit;
   const { t } = useTranslation();
+  const session = useSession();
+  const canManageTasks = userHasAccess('Manage Tasks', session?.user);
   const shouldShowPatientBanner = useShowPatientBanner(groupProps);
   const [view, setView] = useState<View>('list');
   const [selectedTaskUuid, setSelectedTaskUuid] = useState<string | null>(null);
@@ -84,7 +86,7 @@ const TaskListWorkspace: React.FC<PatientWorkspace2DefinitionProps<{}, {}>> = ({
           <AddTaskForm patientUuid={patientUuid} activeVisit={activeVisit} onClose={() => setView('list')} />
         )}
         {view === 'list' && <TaskListView patientUuid={patientUuid} onTaskClick={handleTaskClick} />}
-        {view === 'list' && (
+        {view === 'list' && canManageTasks && (
           <div className={styles.addTaskButtonContainer}>
             <Button
               kind="ghost"
