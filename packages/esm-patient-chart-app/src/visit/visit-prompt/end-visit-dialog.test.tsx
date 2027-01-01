@@ -143,5 +143,6 @@ describe('End visit dialog', () => {
       isLowContrast: false,
     });
     expect(mockInvalidateVisits).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /end visit/i })).toBeEnabled();
   });
 });
