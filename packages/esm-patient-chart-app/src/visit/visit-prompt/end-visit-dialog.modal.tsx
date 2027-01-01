@@ -79,7 +79,11 @@ const EndVisitDialog: React.FC<EndVisitDialogProps> = ({ patientUuid, closeModal
           {t('cancel', 'Cancel')}
         </Button>
         <Button kind="danger" onClick={handleEndVisit} disabled={isEndingVisit}>
-          {t('endVisit_title', 'End Visit')}
+          {isEndingVisit ? (
+            <InlineLoading description={t('endingVisit', 'Ending visit')} />
+          ) : (
+            t('endVisit_title', 'End Visit')
+          )}
         </Button>
       </ModalFooter>
     </div>
