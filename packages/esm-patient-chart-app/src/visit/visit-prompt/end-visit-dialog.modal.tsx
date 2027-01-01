@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useSWRConfig } from 'swr';
 import { Button, ModalBody, ModalFooter, ModalHeader } from '@carbon/react';
@@ -23,9 +23,10 @@ const EndVisitDialog: React.FC<EndVisitDialogProps> = ({ patientUuid, closeModal
   const { activeVisit } = useVisit(patientUuid);
   const { mutate: globalMutate } = useSWRConfig();
   const { activeVisit: storeActiveVisit, setActiveVisit } = usePatientChartStore(patientUuid);
+  const [isEndingVisit, setIsEndingVisit] = useState(false);
 
   const handleEndVisit = () => {
-    if (activeVisit) {
+    if (activeVisit && !isEndingVisit) {
       const endVisitPayload = {
         stopDatetime: new Date(),
       };
