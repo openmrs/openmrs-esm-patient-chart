@@ -1,13 +1,15 @@
 import React from 'react';
-import { vi, describe, it, expect, type Mock } from 'vitest';
+import { vi, describe, it, expect, beforeEach, type Mock } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { showModal } from '@openmrs/esm-framework';
-import { mockStickyNote } from '__mocks__';
+import { showModal, userHasAccess, useSession } from '@openmrs/esm-framework';
+import { mockSessionDataResponse, mockStickyNote } from '__mocks__';
 import { mockPatient } from 'tools';
 import StickyNotePanel from './sticky-note-panel.component';
 
 const mockShowModal = showModal as Mock;
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 describe('StickyNotePanel', () => {
   const patientUuid = mockPatient.id;
@@ -21,6 +23,11 @@ describe('StickyNotePanel', () => {
     onClose,
     patientUuid,
   };
+
+  beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+    mockUserHasAccess.mockReturnValue(true);
+  });
 
   it('shows a skeleton while loading', () => {
     render(<StickyNotePanel {...defaultProps} isLoading={true} note={undefined} />);
@@ -62,5 +69,24 @@ describe('StickyNotePanel', () => {
       'sticky-note-modal',
       expect.objectContaining({ existingNote: mockStickyNote, mutate, patientUuid }),
     );
+  });
+
+  it('shows the edit and delete buttons for users with the Edit Observations privilege', () => {
+    mockUserHasAccess.mockImplementation((privilege) => privilege === 'Edit Observations');
+
+    render(<StickyNotePanel {...defaultProps} note={mockStickyNote} />);
+
+    expect(screen.getByRole('button', { name: /edit sticky note/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /delete sticky note/i })).toBeInTheDocument();
+  });
+
+  it('shows the note without edit and delete buttons for users without the Edit Observations privilege', () => {
+    mockUserHasAccess.mockImplementation((privilege) => privilege !== 'Edit Observations');
+
+    render(<StickyNotePanel {...defaultProps} note={mockStickyNote} />);
+
+    expect(screen.getByText(/simple notes/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /edit sticky note/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /delete sticky note/i })).not.toBeInTheDocument();
   });
 });
