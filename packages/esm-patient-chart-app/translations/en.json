@@ -65,6 +65,7 @@
   "endDate_title": "End date",
   "endDateTimeRequired": "End date and time are required",
   "ended": "Ended",
+  "endingVisit": "Ending visit",
   "endTime": "End time",
   "endTimeFormat": "End time format",
   "endTimeMustBeAfterMostRecentEncounter": "End time must be on or after {{lastEncounterDatetime}}",
