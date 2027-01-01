@@ -19,6 +19,28 @@ import styles from './capture-photo.scss';
 const imageExtensions = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']);
 const ACTION_BAR_TRANSITION_MS = 240;
 
+/**
+ * Resolves a saved photo URL to a same-origin path so authenticated dev-proxy
+ * requests carry the current origin's session cookie (matching `PatientPhoto`).
+ */
+function resolvePreviewSrc(src: string | null | undefined): string | null {
+  if (!src) {
+    return null;
+  }
+  if (src.startsWith('data:') || src.startsWith('blob:')) {
+    return src;
+  }
+  try {
+    const url = new URL(src, window.location.origin);
+    if ((url.protocol !== 'http:' && url.protocol !== 'https:') || url.pathname.startsWith('//')) {
+      return null;
+    }
+    return `${url.pathname}${url.search}`;
+  } catch {
+    return null;
+  }
+}
+
 export interface CapturePhotoProps {
   onCapturePhoto(dataUri: string, photoDateTime: string): void;
   onDeletePhoto?(): void;
@@ -96,7 +118,7 @@ const CapturePhoto: React.FC<CapturePhotoProps> = ({ initialState, onCapturePhot
     });
   }, [handleDeletePhoto]);
 
-  const currentImageSrc = dataUri || (isInitialStateDeleted ? null : initialState);
+  const currentImageSrc = resolvePreviewSrc(dataUri || (isInitialStateDeleted ? null : initialState));
   const showEmptyState = !currentImageSrc;
   const canDeletePhoto = Boolean(dataUri || (currentImageSrc && onDeletePhoto));
   const [shouldRenderActions, setShouldRenderActions] = useState(!showEmptyState);

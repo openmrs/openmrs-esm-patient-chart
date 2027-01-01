@@ -113,7 +113,7 @@ describe('CapturePhoto', () => {
       />,
     );
 
-    expect(screen.getByAltText(/image preview/i)).toHaveAttribute('src', 'https://example.org/patient-photo.png');
+    expect(screen.getByAltText(/image preview/i)).toHaveAttribute('src', '/patient-photo.png');
     expect(screen.getByRole('button', { name: /^edit$/i })).toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /^delete$/i }));
@@ -134,7 +134,7 @@ describe('CapturePhoto', () => {
     });
     expect(closeModal).toHaveBeenCalledTimes(1);
     expect(onDeletePhoto).not.toHaveBeenCalled();
-    expect(screen.getByAltText(/image preview/i)).toHaveAttribute('src', 'https://example.org/patient-photo.png');
+    expect(screen.getByAltText(/image preview/i)).toHaveAttribute('src', '/patient-photo.png');
 
     act(() => {
       deleteModalProps.onConfirm();
@@ -240,7 +240,21 @@ describe('CapturePhoto', () => {
     });
 
     expect(onCapturePhoto).toHaveBeenLastCalledWith('', '');
-    expect(screen.getByAltText(/image preview/i)).toHaveAttribute('src', 'https://example.org/saved-photo.png');
+    expect(screen.getByAltText(/image preview/i)).toHaveAttribute('src', '/saved-photo.png');
     expect(screen.queryByRole('button', { name: /^delete$/i })).not.toBeInTheDocument();
+  });
+
+  it('resolves cross-origin saved photo URLs to same-origin paths while keeping data URLs intact', () => {
+    render(
+      <CapturePhoto
+        initialState="https://dev3.openmrs.org/openmrs/ws/rest/v1/obs/123/value"
+        onCapturePhoto={vi.fn()}
+        onDeletePhoto={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByAltText(/image preview/i)).toHaveAttribute('src', '/openmrs/ws/rest/v1/obs/123/value');
+    expect(screen.getByRole('button', { name: /^edit$/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^delete$/i })).toBeInTheDocument();
   });
 });
