@@ -233,6 +233,7 @@ describe('ObsTableHorizontal editable mode', () => {
     mockUpdateObservation.mockResolvedValue({ data: {} } as any);
     mockCreateObservationInEncounter.mockResolvedValue({ data: {} } as any);
     mockCreateEncounter.mockResolvedValue({ data: { uuid: 'new-encounter-uuid' } } as any);
+    mockUserHasAccess.mockReturnValue(true);
   });
 
   it('should show edit button on hover when editable is true', async () => {
@@ -290,6 +291,33 @@ describe('ObsTableHorizontal editable mode', () => {
 
     const editButtons = screen.queryAllByLabelText('Edit');
     expect(editButtons).toHaveLength(0);
+  });
+
+  it('should let a user edit the encounters whose edit privilege they hold', () => {
+    mockUserHasAccess.mockImplementation((privilege) => privilege == null || privilege === 'Edit Privilege 2');
+    mockUseObs.mockReturnValue({
+      data: { observations: mockObsData, concepts: mockConceptData, encounters: mockEncounters },
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutate: vi.fn(),
+    });
+    mockUseConfig.mockReturnValue({
+      ...(getDefaultsFromConfigSchema(configSchemaHorizontal) as object),
+      title: 'Vitals',
+      editable: true,
+      data: [
+        { concept: '5090AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Height' },
+        { concept: '5089AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA', label: 'Weight' },
+      ],
+    });
+
+    render(<ObsTableHorizontal patientUuid="patient-123" />);
+
+    const outpatientCell = screen.getByRole('cell', { name: /182/ });
+    const inpatientCell = screen.getByRole('cell', { name: /180/ });
+    expect(within(outpatientCell).getByRole('button', { name: 'Edit' })).toBeInTheDocument();
+    expect(within(inpatientCell).queryByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
   });
 
   it("should show 'tap to edit' message when editable is true and on tablet", () => {
