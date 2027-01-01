@@ -2,8 +2,8 @@ import React from 'react';
 import { vi, describe, it, expect, test, beforeEach, type Mock } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { showModal, useConfig, useOnClickOutside } from '@openmrs/esm-framework';
-import { mockStickyNote } from '__mocks__';
+import { showModal, useConfig, useOnClickOutside, userHasAccess, useSession } from '@openmrs/esm-framework';
+import { mockSessionDataResponse, mockStickyNote } from '__mocks__';
 import { mockPatient } from 'tools';
 import { type ConfigObject } from '../config-schema';
 import { useStickyNote } from './sticky-note.resource';
@@ -19,6 +19,8 @@ const mockUseStickyNote = useStickyNote as Mock;
 const mockShowModal = showModal as Mock;
 const mockUseOnClickOutside = useOnClickOutside as Mock;
 const mockUseConfig = vi.mocked(useConfig<ConfigObject>);
+const mockUseSession = vi.mocked(useSession);
+const mockUserHasAccess = vi.mocked(userHasAccess);
 
 // The framework's jest mock of useOnClickOutside is a no-op. Swap in a minimal real
 // implementation so the "closes on outside click" test can exercise the wiring.
@@ -40,6 +42,8 @@ describe('StickyNoteHeaderButton', () => {
   const patientUuid = mockPatient.id;
 
   beforeEach(() => {
+    mockUseSession.mockReturnValue(mockSessionDataResponse.data as any);
+    mockUserHasAccess.mockReturnValue(true);
     mockUseConfig.mockReturnValue({ stickyNoteConceptUuid: 'concept-uuid' } as ConfigObject);
   });
 
@@ -128,6 +132,53 @@ describe('StickyNoteHeaderButton', () => {
 
     expect(mockShowModal).not.toHaveBeenCalled();
     expect(screen.getByTestId('sticky-note-panel')).toBeInTheDocument();
+  });
+
+  describe('without the Add Observations privilege', () => {
+    beforeEach(() => {
+      mockUserHasAccess.mockImplementation((privilege) => privilege !== 'Add Observations');
+    });
+
+    it('does not render when no note exists', () => {
+      mockUseStickyNote.mockReturnValue({ note: undefined, isLoading: false, error: undefined, mutate: vi.fn() });
+
+      const { container } = render(<StickyNoteHeaderButton patientUuid={patientUuid} />);
+
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('does not render while loading', () => {
+      mockUseStickyNote.mockReturnValue({ note: undefined, isLoading: true, error: undefined, mutate: vi.fn() });
+
+      const { container } = render(<StickyNoteHeaderButton patientUuid={patientUuid} />);
+
+      expect(container).toBeEmptyDOMElement();
+    });
+
+    it('still opens the panel when a note exists', async () => {
+      const user = userEvent.setup();
+      mockUseStickyNote.mockReturnValue({ note: mockStickyNote, isLoading: false, error: undefined, mutate: vi.fn() });
+
+      render(<StickyNoteHeaderButton patientUuid={patientUuid} />);
+      await user.click(screen.getByRole('button', { name: /sticky note/i }));
+
+      expect(screen.getByTestId('sticky-note-panel')).toBeInTheDocument();
+    });
+
+    it('still opens the panel when the fetch failed', async () => {
+      const user = userEvent.setup();
+      mockUseStickyNote.mockReturnValue({
+        note: undefined,
+        isLoading: false,
+        error: new Error('Failed'),
+        mutate: vi.fn(),
+      });
+
+      render(<StickyNoteHeaderButton patientUuid={patientUuid} />);
+      await user.click(screen.getByRole('button', { name: /sticky note/i }));
+
+      expect(screen.getByTestId('sticky-note-panel')).toBeInTheDocument();
+    });
   });
 
   it('closes the panel on Escape', async () => {

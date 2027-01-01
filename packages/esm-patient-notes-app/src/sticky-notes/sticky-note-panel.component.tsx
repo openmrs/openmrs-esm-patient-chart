@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { Button, SkeletonText } from '@carbon/react';
 import { useTranslation } from 'react-i18next';
-import { formatDate, showModal } from '@openmrs/esm-framework';
+import { formatDate, showModal, userHasAccess, useSession } from '@openmrs/esm-framework';
 import { type StickyNoteObs } from './sticky-note.resource';
 import { decodeHtmlEntities } from './utils';
 import DeleteStickyNote from './delete-sticky-note-button.component';
@@ -19,6 +19,9 @@ interface StickyNotePanelProps {
 
 const StickyNotePanel: React.FC<StickyNotePanelProps> = ({ error, isLoading, mutate, note, onClose, patientUuid }) => {
   const { t } = useTranslation();
+  const session = useSession();
+  // The backend requires this privilege for deleting obs too, not 'Delete Observations'.
+  const canEditNote = userHasAccess('Edit Observations', session?.user);
   const decodedValue = useMemo(() => (note ? decodeHtmlEntities(note.value) : ''), [note]);
 
   const handleEdit = useCallback(() => {
@@ -76,10 +79,12 @@ const StickyNotePanel: React.FC<StickyNotePanelProps> = ({ error, isLoading, mut
           {formatDate(new Date(note.obsDatetime), { mode: 'wide' })}
           {creatorDisplay ? ` · ${creatorDisplay}` : ''}
         </div>
-        <div className={styles.noteActions}>
-          <EditStickyNote onEdit={handleEdit} />
-          <DeleteStickyNote noteUuid={note.uuid} mutate={mutate} onClose={onClose} />
-        </div>
+        {canEditNote && (
+          <div className={styles.noteActions}>
+            <EditStickyNote onEdit={handleEdit} />
+            <DeleteStickyNote noteUuid={note.uuid} mutate={mutate} onClose={onClose} />
+          </div>
+        )}
       </div>
     </div>
   );

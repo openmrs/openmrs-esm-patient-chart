@@ -1,7 +1,14 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Button } from '@carbon/react';
 import { useTranslation } from 'react-i18next';
-import { DocumentIcon, showModal, useConfig, useOnClickOutside } from '@openmrs/esm-framework';
+import {
+  DocumentIcon,
+  showModal,
+  useConfig,
+  useOnClickOutside,
+  userHasAccess,
+  useSession,
+} from '@openmrs/esm-framework';
 import { type ConfigObject } from '../config-schema';
 import { useStickyNote } from './sticky-note.resource';
 import StickyNotePanel from './sticky-note-panel.component';
@@ -13,6 +20,8 @@ interface StickyNoteHeaderButtonProps {
 
 const StickyNoteHeaderButton: React.FC<StickyNoteHeaderButtonProps> = ({ patientUuid }) => {
   const { t } = useTranslation();
+  const session = useSession();
+  const canAddNote = userHasAccess('Add Observations', session?.user);
   const [showPanel, setShowPanel] = useState(false);
   const { note, isLoading, error, mutate } = useStickyNote(patientUuid);
 
@@ -57,6 +66,10 @@ const StickyNoteHeaderButton: React.FC<StickyNoteHeaderButtonProps> = ({ patient
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [showPanel]);
+
+  if (!canAddNote && !note && !error) {
+    return null;
+  }
 
   return (
     <div className={styles.content} ref={containerRef}>
