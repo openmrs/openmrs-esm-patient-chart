@@ -332,7 +332,7 @@ const HorizontalTable: React.FC<HorizontalTableProps> = ({
                   const cellData = column.obs[label.key];
                   const encounterAgeInMinutes = (Date.now() - column.date.getTime()) / (1000 * 60);
                   const canEditEncounter =
-                    userHasAccess(column.encounter.editPrivilege?.uuid, session?.user) &&
+                    userHasAccess(column.encounter.editPrivilege?.display, session?.user) &&
                     (!encounterEditableDuration ||
                       encounterEditableDuration === 0 ||
                       (encounterEditableDuration > 0 && encounterAgeInMinutes <= encounterEditableDuration) ||
