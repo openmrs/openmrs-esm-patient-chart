@@ -78,7 +78,7 @@ const EndVisitDialog: React.FC<EndVisitDialogProps> = ({ patientUuid, closeModal
         <Button kind="secondary" onClick={closeModal}>
           {t('cancel', 'Cancel')}
         </Button>
-        <Button kind="danger" onClick={handleEndVisit}>
+        <Button kind="danger" onClick={handleEndVisit} disabled={isEndingVisit}>
           {t('endVisit_title', 'End Visit')}
         </Button>
       </ModalFooter>
