@@ -1,14 +1,19 @@
 import { act, renderHook } from '@testing-library/react';
 import { vi, describe, it, expect, test, beforeEach } from 'vitest';
-import { type FetchResponse, openmrsFetch } from '@openmrs/esm-framework';
+import { type FetchResponse, openmrsFetch, useOpenmrsFetchAll } from '@openmrs/esm-framework';
 import { type OrderPriceData } from '../types/order';
 import { useOrderPrice } from './useOrderPrice';
 import { mockOrderPriceData } from '__mocks__';
 
 const mockedOpenmrsFetch = vi.mocked(openmrsFetch);
+const mockedUseOpenmrsFetchAll = vi.mocked(useOpenmrsFetchAll);
+const realUseOpenmrsFetchAll = mockedUseOpenmrsFetchAll.getMockImplementation();
 
 describe('useOrderPrice', () => {
   beforeEach(() => {
+    mockedUseOpenmrsFetchAll.mockImplementation((url, options) =>
+      realUseOpenmrsFetchAll(url, { ...options, fetcher: openmrsFetch }),
+    );
     mockedOpenmrsFetch.mockImplementation((url) => {
       if (url.includes('/ws/rest/v1/module')) {
         return Promise.resolve({

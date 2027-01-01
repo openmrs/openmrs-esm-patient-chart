@@ -1,19 +1,11 @@
-import { type FetchResponse, openmrsFetch, restBaseUrl } from '@openmrs/esm-framework';
-import useSWR from 'swr';
+import { restBaseUrl, useOpenmrsFetchAll } from '@openmrs/esm-framework';
 import { useMemo } from 'react';
 
-interface ModuleData {
-  results: Array<{ uuid: string }>;
-}
-
 export const useAreBackendModuleInstalled = (modules: string | string[]) => {
-  const { data, isLoading, error } = useSWR<FetchResponse<ModuleData>, Error>(
-    `${restBaseUrl}/module?v=custom:(uuid)`,
-    openmrsFetch,
-  );
+  const { data, isLoading, error } = useOpenmrsFetchAll<{ uuid: string }>(`${restBaseUrl}/module?v=custom:(uuid)`);
 
   return useMemo(() => {
-    const installedModules = data?.data?.results?.map((module) => module.uuid) ?? [];
+    const installedModules = data?.map((module) => module.uuid) ?? [];
     const modulesToCheck = Array.isArray(modules) ? modules : [modules];
 
     const areModulesInstalled = modulesToCheck.every((module) => installedModules.includes(module));
