@@ -36,6 +36,11 @@ export const capturePhotoModal = getAsyncLifecycle(
   },
 );
 
+export const deletePhotoModal = getAsyncLifecycle(() => import('./camera-media-uploader/delete-photo.modal'), {
+  featureName: 'delete-photo-modal',
+  moduleName,
+});
+
 export const capturePhotoWidget = getAsyncLifecycle(() => import('./camera-media-uploader/capture-photo.component'), {
   featureName: 'capture-photo-widget',
   moduleName,
