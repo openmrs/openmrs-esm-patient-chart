@@ -27,6 +27,7 @@ const EndVisitDialog: React.FC<EndVisitDialogProps> = ({ patientUuid, closeModal
 
   const handleEndVisit = () => {
     if (activeVisit && !isEndingVisit) {
+      setIsEndingVisit(true);
       const endVisitPayload = {
         stopDatetime: new Date(),
       };
@@ -51,6 +52,7 @@ const EndVisitDialog: React.FC<EndVisitDialogProps> = ({ patientUuid, closeModal
           });
         })
         .catch((error) => {
+          setIsEndingVisit(false);
           showSnackbar({
             title: t('errorEndingVisit', 'Error ending visit'),
             kind: 'error',
