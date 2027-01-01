@@ -145,4 +145,17 @@ describe('End visit dialog', () => {
     expect(mockInvalidateVisits).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: /end visit/i })).toBeEnabled();
   });
+
+  test('ends the visit only once when the End Visit button is double-clicked', async () => {
+    const user = userEvent.setup();
+
+    mockUpdateVisit.mockReturnValue(new Promise(() => {}));
+
+    render(<EndVisitDialog patientUuid="some-patient-uuid" closeModal={mockCloseModal} />);
+
+    await user.dblClick(screen.getByRole('button', { name: /end visit/i }));
+
+    expect(mockUpdateVisit).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: /ending visit/i })).toBeDisabled();
+  });
 });
