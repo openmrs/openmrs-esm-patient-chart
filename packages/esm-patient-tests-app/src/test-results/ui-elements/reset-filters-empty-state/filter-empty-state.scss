@@ -4,10 +4,19 @@
 
 .action {
   @include type.type-style('body-long-01');
-  span.link {
+  button.link {
+    background: none;
+    border: none;
+    padding: 0;
+    font: inherit;
     cursor: pointer;
     color: $interactive-01;
     text-decoration: underline;
+
+    &:focus-visible {
+      outline: 2px solid var(--cds-focus, #{$interactive-01});
+      outline-offset: 2px;
+    }
   }
 }
 
