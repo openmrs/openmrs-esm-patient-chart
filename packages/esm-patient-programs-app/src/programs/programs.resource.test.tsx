@@ -23,9 +23,7 @@ describe('useEnrollments', () => {
 
     await waitFor(() => expect(result.current.data).not.toBeNull());
 
-    // The hook sorts enrollments newest-first for display, but it must do so on a copy.
-    // SWR hands back a reference to its cached response, so sorting it in place would
-    // reorder the cache and, with uniqBy, can drop entries on the next render.
+    // The hook returns enrollments newest first, but leaves SWR's cached response in its original order.
     expect(result.current.data?.map((enrollment) => enrollment.uuid)).toEqual(['b', 'a']);
     expect(results.map((enrollment) => enrollment.uuid)).toEqual(['a', 'b']);
   });
