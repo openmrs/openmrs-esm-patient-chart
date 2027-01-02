@@ -533,9 +533,8 @@ export function useSystemTasks() {
   const { data, isLoading, error } = useFhirFetchAll<PlanDefinition>(url, { immutable: true });
 
   // useFhirFetchAll returns a new array on every render, but the task form resets its fields when
-  // the system tasks change. So compare them by content. A bundle with no results has no `entry`
-  // field, which useFhirFetchAll returns as `[undefined]`.
-  const planDefinitions = JSON.stringify(data?.filter(Boolean) ?? []);
+  // the system tasks change. So compare them by content.
+  const planDefinitions = JSON.stringify(data ?? []);
   const systemTasks = useMemo(
     () => (JSON.parse(planDefinitions) as Array<PlanDefinition>).map(planDefinitionToSystemTask),
     [planDefinitions],
