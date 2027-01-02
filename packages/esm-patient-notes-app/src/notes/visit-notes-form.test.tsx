@@ -1391,6 +1391,78 @@ test('still reports a failure to save the note itself as an error and keeps the 
   expect(createAttachment).not.toHaveBeenCalled();
 });
 
+test('saving again after a diagnosis fails updates the new note instead of creating another', async () => {
+  const user = userEvent.setup();
+  const noteTextConcept = { uuid: ConfigMock.visitNoteConfig.encounterNoteTextConceptUuid };
+  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
+  mockSaveVisitNote.mockResolvedValueOnce({
+    status: 201,
+    data: { uuid: 'new-note', obs: [{ uuid: 'note-text', concept: noteTextConcept }] },
+  } as Awaited<ReturnType<typeof saveVisitNote>>);
+  mockUpdateVisitNote.mockResolvedValueOnce({ status: 200 } as Awaited<ReturnType<typeof updateVisitNote>>);
+  mockSavePatientDiagnosis
+    .mockResolvedValueOnce({ data: { uuid: 'saved-diagnosis' } } as Awaited<ReturnType<typeof savePatientDiagnosis>>)
+    .mockRejectedValueOnce(new Error('Offline'));
+  renderVisitNotesForm();
+
+  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
+  await addDiagnosis(user, 'Diabetes Mellitus, Type II');
+  await user.type(screen.getByRole('textbox', { name: /write your notes/i }), 'Some note');
+  await user.click(screen.getByRole('button', { name: /save and close/i }));
+  await waitFor(() => expect(mockShowSnackbar).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' })));
+  expect(defaultProps.closeWorkspace).not.toHaveBeenCalled();
+
+  await user.click(screen.getByRole('button', { name: /save and close/i }));
+  await waitFor(() => expect(defaultProps.closeWorkspace).toHaveBeenCalled());
+
+  expect(mockSaveVisitNote).toHaveBeenCalledTimes(1);
+  expect(mockUpdateVisitNote).toHaveBeenCalledWith(
+    expect.any(AbortController),
+    'new-note',
+    expect.objectContaining({ obs: [expect.objectContaining({ uuid: 'note-text', value: 'Some note' })] }),
+  );
+  // The diagnosis saved by the first attempt is replaced, not added twice
+  expect(mockDeletePatientDiagnosis).toHaveBeenCalledTimes(1);
+  expect(mockDeletePatientDiagnosis).toHaveBeenCalledWith(expect.any(AbortController), 'saved-diagnosis');
+  expect(mockSavePatientDiagnosis).toHaveBeenCalledTimes(4);
+});
+
+test('saving an edited note again after a diagnosis fails reuses its latest text and deletes nothing twice', async () => {
+  const user = userEvent.setup();
+  const noteTextConcept = { uuid: ConfigMock.visitNoteConfig.encounterNoteTextConceptUuid };
+  mockUpdateVisitNote.mockResolvedValue({
+    status: 200,
+    data: { uuid: 'existing-note', obs: [{ uuid: 'updated-text', concept: noteTextConcept }] },
+  } as Awaited<ReturnType<typeof updateVisitNote>>);
+  mockSavePatientDiagnosis.mockRejectedValueOnce(new Error('Offline'));
+  renderVisitNotesForm({
+    formContext: 'editing',
+    encounter: {
+      ...existingNote,
+      obs: [{ uuid: 'original-text', concept: noteTextConcept, value: 'Existing clinical note' }],
+      diagnoses: [{ uuid: 'stored-diagnosis', diagnosis: { coded: { uuid: '789' } }, rank: 1, display: 'Diabetes' }],
+    } as unknown as Encounter,
+  });
+
+  await user.type(screen.getByRole('textbox', { name: /write your notes/i }), ' updated');
+  await user.click(screen.getByRole('button', { name: /save and close/i }));
+  await waitFor(() => expect(mockShowSnackbar).toHaveBeenCalledWith(expect.objectContaining({ kind: 'error' })));
+
+  await user.click(screen.getByRole('button', { name: /save and close/i }));
+  await waitFor(() => expect(defaultProps.closeWorkspace).toHaveBeenCalled());
+
+  ['original-text', 'updated-text'].forEach((uuid, index) =>
+    expect(mockUpdateVisitNote).toHaveBeenNthCalledWith(
+      index + 1,
+      expect.any(AbortController),
+      'existing-note',
+      expect.objectContaining({ obs: [expect.objectContaining({ uuid })] }),
+    ),
+  );
+  expect(mockDeletePatientDiagnosis).toHaveBeenCalledTimes(1);
+  expect(mockDeletePatientDiagnosis).toHaveBeenCalledWith(expect.any(AbortController), 'stored-diagnosis');
+});
+
 function setupSavedImages() {
   allowNotesWithoutDiagnosis();
   vi.mocked(useVisitNoteImages).mockReturnValue({

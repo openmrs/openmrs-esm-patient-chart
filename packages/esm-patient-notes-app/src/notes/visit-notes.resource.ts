@@ -127,8 +127,15 @@ export function useDiagnosisConceptClasses(conceptUuids: Array<string>) {
   return { conceptClassByUuid, error, isLoading };
 }
 
+interface SavedVisitNote {
+  uuid: string;
+  obs?: Array<{ uuid: string; concept?: { uuid: string } }>;
+}
+
+const savedVisitNoteRepresentation = 'custom:(uuid,obs:(uuid,concept:(uuid)))';
+
 export function saveVisitNote(abortController: AbortController, payload: VisitNotePayload) {
-  return openmrsFetch(`${restBaseUrl}/encounter`, {
+  return openmrsFetch<SavedVisitNote>(`${restBaseUrl}/encounter?v=${savedVisitNoteRepresentation}`, {
     headers: {
       'Content-Type': 'application/json',
     },
@@ -139,7 +146,7 @@ export function saveVisitNote(abortController: AbortController, payload: VisitNo
 }
 
 export function updateVisitNote(abortController: AbortController, encounterUuid: string, payload: VisitNotePayload) {
-  return openmrsFetch(`${restBaseUrl}/encounter/${encounterUuid}`, {
+  return openmrsFetch<SavedVisitNote>(`${restBaseUrl}/encounter/${encounterUuid}?v=${savedVisitNoteRepresentation}`, {
     headers: {
       'Content-Type': 'application/json',
     },
@@ -150,7 +157,7 @@ export function updateVisitNote(abortController: AbortController, encounterUuid:
 }
 
 export function savePatientDiagnosis(abortController: AbortController, payload: DiagnosisPayload) {
-  return openmrsFetch(`${restBaseUrl}/patientdiagnoses`, {
+  return openmrsFetch<{ uuid: string }>(`${restBaseUrl}/patientdiagnoses`, {
     headers: {
       'Content-Type': 'application/json',
     },

@@ -137,6 +137,15 @@ const toDiagnosisDrafts = (encounter: Encounter | undefined, patientUuid: string
     )
     .sort((a, b) => Number(b.rank === 1) - Number(a.rank === 1));
 
+/** Waits for every request, so a retry never overlaps one still running, then reports the first failure. */
+const settleAll = async (requests: Array<Promise<unknown>>) => {
+  const results = await Promise.allSettled(requests);
+  const failure = results.find((result) => result.status === 'rejected');
+  if (failure) {
+    throw failure.reason;
+  }
+};
+
 /** Image formats browsers render, so a staged file always has a real thumbnail. */
 const imageExtensions = new Set(['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']);
 
@@ -202,6 +211,15 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
   );
 
   const [initialDiagnoses] = useState(() => toDiagnosisDrafts(encounter, patientUuid));
+  // What is already on the server. Updated as each request succeeds, so that saving again after a
+  // partial failure updates the same note instead of duplicating it.
+  const savedNote = useRef({
+    encounterUuid: isEditing ? encounter?.uuid : undefined,
+    clinicalNoteObsUuid: encounter?.obs?.find((obs) => obs.concept.uuid === encounterNoteTextConceptUuid)?.uuid,
+    diagnosisUuids: new Set(
+      isEditing ? encounter?.diagnoses?.filter(hasDiagnosisContent).map((diagnosis) => diagnosis.uuid) : [],
+    ),
+  });
 
   const {
     control,
@@ -420,7 +438,7 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
         ? finalNoteDate?.toDate()
         : resolveNewEncounterDatetime(finalNoteDate?.toDate(), visitContext);
 
-      const existingClinicalNoteObs = encounter?.obs?.find((obs) => obs.concept.uuid === encounterNoteTextConceptUuid);
+      const { encounterUuid: savedEncounterUuid, clinicalNoteObsUuid, diagnosisUuids } = savedNote.current;
 
       const visitNotePayload: VisitNotePayload = {
         encounterDatetime: encounterDatetime ? dayjs(encounterDatetime).format() : undefined,
@@ -439,7 +457,7 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
               {
                 concept: { uuid: encounterNoteTextConceptUuid, display: '' },
                 value: clinicalNote,
-                ...(existingClinicalNoteObs && { uuid: existingClinicalNoteObs.uuid }),
+                ...(clinicalNoteObsUuid && { uuid: clinicalNoteObsUuid }),
               },
             ]
           : [],
@@ -451,28 +469,31 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
       const abortController = new AbortController();
 
       const saveNote = () => {
-        const savePromise = isEditing
-          ? updateVisitNote(abortController, encounter.uuid, visitNotePayload)
+        const savePromise = savedEncounterUuid
+          ? updateVisitNote(abortController, savedEncounterUuid, visitNotePayload)
           : saveVisitNote(abortController, visitNotePayload);
 
         return savePromise
           .then((response) => {
             if (response.status === 201 || response.status === 200) {
-              const encounterUuid = encounter?.uuid || response.data.uuid;
+              const encounterUuid = savedEncounterUuid || response.data?.uuid;
+              savedNote.current.encounterUuid = encounterUuid;
+              // Editing an obs gives it a new uuid, so always keep the latest one.
+              savedNote.current.clinicalNoteObsUuid =
+                response.data?.obs?.find((obs) => obs.concept?.uuid === encounterNoteTextConceptUuid)?.uuid ??
+                clinicalNoteObsUuid;
 
-              const storedDiagnoses = encounter?.diagnoses?.filter(hasDiagnosisContent) ?? [];
-              if (isEditing && storedDiagnoses.length) {
-                return Promise.all(
-                  storedDiagnoses.map((diagnosis) => deletePatientDiagnosis(abortController, diagnosis.uuid)),
-                ).then(() => encounterUuid);
-              }
-
-              return encounterUuid;
+              return settleAll(
+                [...diagnosisUuids].map(async (diagnosisUuid) => {
+                  await deletePatientDiagnosis(abortController, diagnosisUuid);
+                  diagnosisUuids.delete(diagnosisUuid);
+                }),
+              ).then(() => encounterUuid);
             }
           })
           .then((encounterUuid) =>
-            Promise.all(
-              diagnoses.map((diagnosis) => {
+            settleAll(
+              diagnoses.map(async (diagnosis) => {
                 const diagnosesPayload: DiagnosisPayload = {
                   encounter: encounterUuid,
                   patient: patientUuid,
@@ -481,7 +502,10 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
                   certainty: diagnosis.certainty,
                   rank: diagnosis.rank,
                 };
-                return savePatientDiagnosis(abortController, diagnosesPayload);
+                const response = await savePatientDiagnosis(abortController, diagnosesPayload);
+                if (response?.data?.uuid) {
+                  diagnosisUuids.add(response.data.uuid);
+                }
               }),
             ).then(() => encounterUuid),
           )
@@ -599,9 +623,6 @@ const VisitNotesForm: React.FC<VisitNotesFormProps> = ({
       visitContext,
       clinicianEncounterRole,
       closeWorkspace,
-      encounter?.diagnoses,
-      encounter?.uuid,
-      encounter?.obs,
       encounterNoteTextConceptUuid,
       encounterTypeUuid,
       formConceptUuid,
