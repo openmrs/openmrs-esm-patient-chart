@@ -1,10 +1,11 @@
 import React, { type ComponentProps } from 'react';
 import { useTranslation } from 'react-i18next';
-import { ActionMenuButton2, PenIcon, userHasAccess, useSession } from '@openmrs/esm-framework';
+import { ActionMenuButton2, PenIcon } from '@openmrs/esm-framework';
 import {
   type PatientChartWorkspaceActionButtonProps,
   useActionMenuButtonLaunchProps,
 } from '@openmrs/esm-patient-common-lib';
+import { useCanAddVisitNote } from './notes/use-can-add-visit-note';
 
 const visitNoteWorkspaceProps = {};
 
@@ -14,8 +15,7 @@ const visitNoteWorkspaceProps = {};
  */
 const VisitNoteActionButton: React.FC<PatientChartWorkspaceActionButtonProps> = ({ groupProps }) => {
   const { t } = useTranslation();
-  const session = useSession();
-  const canAddVisitNote = userHasAccess(['Add Encounters', 'Add Observations'], session?.user);
+  const canAddVisitNote = useCanAddVisitNote();
   const launchProps = useActionMenuButtonLaunchProps(groupProps, 'visit-notes-form-workspace', visitNoteWorkspaceProps);
 
   return (

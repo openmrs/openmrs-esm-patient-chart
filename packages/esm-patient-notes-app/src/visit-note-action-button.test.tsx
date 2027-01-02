@@ -1,11 +1,19 @@
 import React from 'react';
 import { vi, describe, it, expect, beforeEach } from 'vitest';
 import { screen, render } from '@testing-library/react';
-import { ActionMenuButton2, type LayoutType, useLayoutType, userHasAccess, useSession } from '@openmrs/esm-framework';
-import { mockSessionDataResponse } from '__mocks__';
+import {
+  ActionMenuButton2,
+  type LayoutType,
+  useConfig,
+  useLayoutType,
+  userHasAccess,
+  useSession,
+} from '@openmrs/esm-framework';
+import { ConfigMock, mockSessionDataResponse } from '__mocks__';
 import VisitNoteActionButton from './visit-note-action-button.extension';
 import { mockPatient } from 'tools';
 
+const mockUseConfig = vi.mocked(useConfig);
 const mockUseLayoutType = vi.mocked(useLayoutType);
 const mockUseSession = vi.mocked(useSession);
 const mockUserHasAccess = vi.mocked(userHasAccess);
@@ -22,6 +30,7 @@ vi.mock('@openmrs/esm-patient-common-lib', async () => {
 
 describe('VisitNoteActionButton', () => {
   beforeEach(() => {
+    mockUseConfig.mockReturnValue(ConfigMock);
     mockUseSession.mockReturnValue(mockSessionDataResponse.data as ReturnType<typeof useSession>);
     mockUserHasAccess.mockReturnValue(true);
   });
@@ -59,7 +68,7 @@ describe('VisitNoteActionButton', () => {
     expect(visitNoteButton).toBeInTheDocument();
   });
 
-  it.each(['Add Encounters', 'Add Observations'])(
+  it.each(['Add Encounters', 'Add Observations', 'Edit Diagnoses'])(
     'is hidden without the %s privilege, unless the visit note window is open',
     (privilege) => {
       mockUserHasAccess.mockImplementation((required) => !required.includes(privilege));

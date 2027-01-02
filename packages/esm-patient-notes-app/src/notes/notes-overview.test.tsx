@@ -104,7 +104,7 @@ describe('NotesOverview', () => {
     expect(screen.getByRole('button', { name: /^add/i })).toBeInTheDocument();
   });
 
-  test.each(['Add Encounters', 'Add Observations'])(
+  test.each(['Add Encounters', 'Add Observations', 'Edit Diagnoses'])(
     'hides the Add button for users without the %s privilege',
     (privilege) => {
       mockUserHasAccess.mockImplementation((required) => !required.includes(privilege));
@@ -123,7 +123,23 @@ describe('NotesOverview', () => {
     },
   );
 
-  test.each(['Add Encounters', 'Add Observations'])(
+  test('shows the Add button without the Edit Diagnoses privilege when a primary diagnosis is not required', () => {
+    mockUseConfig.mockReturnValue({ ...ConfigMock, isPrimaryDiagnosisRequired: false });
+    mockUserHasAccess.mockImplementation((required) => !required.includes('Edit Diagnoses'));
+    mockUseVisitNotes.mockReturnValueOnce({
+      visitNotes: mockVisitNotes,
+      error: null,
+      isLoading: false,
+      isValidating: false,
+      mutateVisitNotes: vi.fn(),
+    });
+
+    renderWithSwr(<NotesOverview {...testProps} />);
+
+    expect(screen.getByRole('button', { name: /^add/i })).toBeInTheDocument();
+  });
+
+  test.each(['Add Encounters', 'Add Observations', 'Edit Diagnoses'])(
     'hides the record link in the empty state for users without the %s privilege',
     (privilege) => {
       mockUserHasAccess.mockImplementation((required) => !required.includes(privilege));
