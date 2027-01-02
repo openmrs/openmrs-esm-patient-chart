@@ -59,22 +59,25 @@ describe('VisitNoteActionButton', () => {
     expect(visitNoteButton).toBeInTheDocument();
   });
 
-  it('is hidden without the Add Encounters privilege, unless the visit note window is open', () => {
-    mockUserHasAccess.mockImplementation((privilege) => privilege !== 'Add Encounters');
+  it.each(['Add Encounters', 'Add Observations'])(
+    'is hidden without the %s privilege, unless the visit note window is open',
+    (privilege) => {
+      mockUserHasAccess.mockImplementation((required) => !required.includes(privilege));
 
-    render(
-      <VisitNoteActionButton
-        groupProps={{
-          showPatientBanner: 'tabletOnly',
-          patientUuid: mockPatient.id,
-          patient: mockPatient,
-          activeVisit: null,
-        }}
-      />,
-    );
+      render(
+        <VisitNoteActionButton
+          groupProps={{
+            showPatientBanner: 'tabletOnly',
+            patientUuid: mockPatient.id,
+            patient: mockPatient,
+            activeVisit: null,
+          }}
+        />,
+      );
 
-    const { hidden } = mockActionMenuButton.mock.lastCall[0];
-    expect(hidden([])).toBe(true);
-    expect(hidden([{ windowName: 'visit-note', openedWorkspaces: [], props: null, maximized: false }])).toBe(false);
-  });
+      const { hidden } = mockActionMenuButton.mock.lastCall[0];
+      expect(hidden([])).toBe(true);
+      expect(hidden([{ windowName: 'visit-note', openedWorkspaces: [], props: null, maximized: false }])).toBe(false);
+    },
+  );
 });

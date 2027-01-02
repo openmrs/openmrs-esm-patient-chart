@@ -21,7 +21,7 @@ const NotesOverview: React.FC<NotesOverviewProps> = ({ patientUuid, patient, bas
   const pageSize = 5;
   const { t } = useTranslation();
   const session = useSession();
-  const canAddVisitNote = userHasAccess('Add Encounters', session?.user);
+  const canAddVisitNote = userHasAccess(['Add Encounters', 'Add Observations'], session?.user);
   const pageUrl = `\${openmrsSpaBase}/patient/${patient.id}/chart/visits`;
   const urlLabel = t('seeAll', 'See all');
 

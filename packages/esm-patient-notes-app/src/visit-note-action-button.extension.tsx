@@ -15,7 +15,7 @@ const visitNoteWorkspaceProps = {};
 const VisitNoteActionButton: React.FC<PatientChartWorkspaceActionButtonProps> = ({ groupProps }) => {
   const { t } = useTranslation();
   const session = useSession();
-  const canAddVisitNote = userHasAccess('Add Encounters', session?.user);
+  const canAddVisitNote = userHasAccess(['Add Encounters', 'Add Observations'], session?.user);
   const launchProps = useActionMenuButtonLaunchProps(groupProps, 'visit-notes-form-workspace', visitNoteWorkspaceProps);
 
   return (

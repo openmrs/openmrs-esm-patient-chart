@@ -104,35 +104,41 @@ describe('NotesOverview', () => {
     expect(screen.getByRole('button', { name: /^add/i })).toBeInTheDocument();
   });
 
-  test('hides the Add button for users without the Add Encounters privilege', () => {
-    mockUserHasAccess.mockImplementation((privilege) => privilege !== 'Add Encounters');
-    mockUseVisitNotes.mockReturnValueOnce({
-      visitNotes: mockVisitNotes,
-      error: null,
-      isLoading: false,
-      isValidating: false,
-      mutateVisitNotes: vi.fn(),
-    });
+  test.each(['Add Encounters', 'Add Observations'])(
+    'hides the Add button for users without the %s privilege',
+    (privilege) => {
+      mockUserHasAccess.mockImplementation((required) => !required.includes(privilege));
+      mockUseVisitNotes.mockReturnValueOnce({
+        visitNotes: mockVisitNotes,
+        error: null,
+        isLoading: false,
+        isValidating: false,
+        mutateVisitNotes: vi.fn(),
+      });
 
-    renderWithSwr(<NotesOverview {...testProps} />);
+      renderWithSwr(<NotesOverview {...testProps} />);
 
-    expect(screen.getByRole('table')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^add/i })).not.toBeInTheDocument();
-  });
+      expect(screen.getByRole('table')).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /^add/i })).not.toBeInTheDocument();
+    },
+  );
 
-  test('hides the record link in the empty state for users without the Add Encounters privilege', () => {
-    mockUserHasAccess.mockImplementation((privilege) => privilege !== 'Add Encounters');
-    mockUseVisitNotes.mockReturnValueOnce({
-      visitNotes: [],
-      error: null,
-      isLoading: false,
-      isValidating: false,
-      mutateVisitNotes: vi.fn(),
-    });
+  test.each(['Add Encounters', 'Add Observations'])(
+    'hides the record link in the empty state for users without the %s privilege',
+    (privilege) => {
+      mockUserHasAccess.mockImplementation((required) => !required.includes(privilege));
+      mockUseVisitNotes.mockReturnValueOnce({
+        visitNotes: [],
+        error: null,
+        isLoading: false,
+        isValidating: false,
+        mutateVisitNotes: vi.fn(),
+      });
 
-    renderWithSwr(<NotesOverview {...testProps} />);
+      renderWithSwr(<NotesOverview {...testProps} />);
 
-    expect(screen.getByText(/There are no visit notes to display for this patient/i)).toBeInTheDocument();
-    expect(screen.queryByText(/Record visit notes/i)).not.toBeInTheDocument();
-  });
+      expect(screen.getByText(/There are no visit notes to display for this patient/i)).toBeInTheDocument();
+      expect(screen.queryByText(/Record visit notes/i)).not.toBeInTheDocument();
+    },
+  );
 });
