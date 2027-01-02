@@ -1427,6 +1427,39 @@ test('saving again after a diagnosis fails updates the new note instead of creat
   expect(mockSavePatientDiagnosis).toHaveBeenCalledTimes(4);
 });
 
+test('waits for a diagnosis that is still saving before the note can be saved again', async () => {
+  const user = userEvent.setup();
+  let finishSlowDiagnosis: () => void;
+  mockFetchDiagnosisConceptsByName.mockResolvedValue(diagnosisSearchResponse.results);
+  mockSaveVisitNote.mockResolvedValueOnce({ status: 201, data: { uuid: 'new-note' } } as Awaited<
+    ReturnType<typeof saveVisitNote>
+  >);
+  mockUpdateVisitNote.mockResolvedValueOnce({ status: 200 } as Awaited<ReturnType<typeof updateVisitNote>>);
+  mockSavePatientDiagnosis.mockRejectedValueOnce(new Error('Offline')).mockReturnValueOnce(
+    new Promise((resolve) => {
+      finishSlowDiagnosis = () =>
+        resolve({ data: { uuid: 'slow-diagnosis' } } as Awaited<ReturnType<typeof savePatientDiagnosis>>);
+    }),
+  );
+  renderVisitNotesForm();
+
+  await addDiagnosis(user, 'Diabetes Mellitus', { primary: true });
+  await addDiagnosis(user, 'Diabetes Mellitus, Type II');
+  const saveButton = screen.getByRole('button', { name: /save and close/i });
+  await user.click(saveButton);
+  await waitFor(() => expect(mockSavePatientDiagnosis).toHaveBeenCalledTimes(2));
+  expect(saveButton).toBeDisabled();
+  expect(mockShowSnackbar).not.toHaveBeenCalled();
+
+  finishSlowDiagnosis();
+  await waitFor(() => expect(saveButton).toBeEnabled());
+  await user.click(saveButton);
+  await waitFor(() => expect(defaultProps.closeWorkspace).toHaveBeenCalled());
+
+  expect(mockDeletePatientDiagnosis).toHaveBeenCalledTimes(1);
+  expect(mockDeletePatientDiagnosis).toHaveBeenCalledWith(expect.any(AbortController), 'slow-diagnosis');
+});
+
 test('saving an edited note again after a diagnosis fails reuses its latest text and deletes nothing twice', async () => {
   const user = userEvent.setup();
   const noteTextConcept = { uuid: ConfigMock.visitNoteConfig.encounterNoteTextConceptUuid };
