@@ -10,6 +10,7 @@ import {
   parseDate,
   useDebounce,
   useConfig,
+  useFhirFetchAll,
 } from '@openmrs/esm-framework';
 import { type Config } from '../config-schema';
 import { type CarePlan } from '../types';
@@ -486,13 +487,6 @@ export interface PlanDefinition {
   }>;
 }
 
-export interface FHIRPlanDefinitionBundle {
-  resourceType: 'Bundle';
-  entry?: Array<{
-    resource: PlanDefinition;
-  }>;
-}
-
 export interface SystemTask {
   uuid: string;
   name: string;
@@ -534,13 +528,17 @@ function planDefinitionToSystemTask(pd: PlanDefinition): SystemTask {
 }
 
 export function useSystemTasks() {
+  // The FHIR server pages its results (10 per page by default), so fetch every page.
   const url = `${fhirBaseUrl}/PlanDefinition?status=active`;
-  const { data, isLoading, error } = useSWRImmutable<FetchResponse<FHIRPlanDefinitionBundle>>(url, openmrsFetch);
+  const { data, isLoading, error } = useFhirFetchAll<PlanDefinition>(url, { immutable: true });
 
-  const systemTasks = useMemo(() => {
-    const entries = data?.data?.entry ?? [];
-    return entries.map((entry) => planDefinitionToSystemTask(entry.resource));
-  }, [data]);
+  // useFhirFetchAll returns a new array on every render, but the task form resets its fields when
+  // the system tasks change. So compare them by content.
+  const planDefinitions = JSON.stringify(data ?? []);
+  const systemTasks = useMemo(
+    () => (JSON.parse(planDefinitions) as Array<PlanDefinition>).map(planDefinitionToSystemTask),
+    [planDefinitions],
+  );
 
-  return { systemTasks, isLoading, error };
+  return { systemTasks, isLoading: isLoading && !error, error };
 }

@@ -68,7 +68,7 @@ const AddTaskForm: React.FC<AddTaskFormProps> = ({ patientUuid, activeVisit, onC
 
   const [selectedSystemTask, setSelectedSystemTask] = useState<SystemTask | null>(null);
   const [isCustomTaskName, setIsCustomTaskName] = useState(false);
-  const [customInputValue, setCustomInputValue] = useState('');
+  const [savedCustomTaskName, setSavedCustomTaskName] = useState('');
 
   const { mutate } = useSWRConfig();
 
@@ -149,11 +149,11 @@ const AddTaskForm: React.FC<AddTaskFormProps> = ({ patientUuid, activeVisit, onC
         if (matchingSystemTask) {
           setSelectedSystemTask(matchingSystemTask);
           setIsCustomTaskName(false);
-          setCustomInputValue('');
+          setSavedCustomTaskName('');
         } else {
           setSelectedSystemTask(null);
           setIsCustomTaskName(true);
-          setCustomInputValue(existingTask.name);
+          setSavedCustomTaskName(existingTask.name);
         }
       }
     }
@@ -176,7 +176,7 @@ const AddTaskForm: React.FC<AddTaskFormProps> = ({ patientUuid, activeVisit, onC
     (task: SystemTask) => {
       setSelectedSystemTask(task);
       setIsCustomTaskName(false);
-      setCustomInputValue('');
+      setSavedCustomTaskName('');
       setValue('priority', task.priority ?? undefined);
       setValue('rationale', task.rationale ?? '');
       setValue(
@@ -194,13 +194,16 @@ const AddTaskForm: React.FC<AddTaskFormProps> = ({ patientUuid, activeVisit, onC
     (inputValue: string) => {
       setSelectedSystemTask(null);
       setIsCustomTaskName(inputValue.length > 0);
-      setCustomInputValue(inputValue);
-      setValue('priority', undefined);
-      setValue('rationale', '');
-      setValue('assigneeRole', undefined);
-      setValue('assignee', undefined);
+
+      // Only clear the defaults of a system task, not what the user entered for a custom task
+      if (selectedSystemTask) {
+        setValue('priority', undefined);
+        setValue('rationale', '');
+        setValue('assigneeRole', undefined);
+        setValue('assignee', undefined);
+      }
     },
-    [setValue],
+    [selectedSystemTask, setValue],
   );
 
   const priorityItems = useMemo(
@@ -309,7 +312,7 @@ const AddTaskForm: React.FC<AddTaskFormProps> = ({ patientUuid, activeVisit, onC
                     isEditMode={isEditMode}
                     selectedSystemTask={selectedSystemTask}
                     isCustomTaskName={isCustomTaskName}
-                    customInputValue={customInputValue}
+                    savedCustomTaskName={savedCustomTaskName}
                     onSystemTaskSelected={handleSystemTaskSelected}
                     onCustomInput={handleCustomInput}
                   />
@@ -504,7 +507,8 @@ interface TaskNameFieldProps {
   isEditMode: boolean;
   selectedSystemTask: SystemTask | null;
   isCustomTaskName: boolean;
-  customInputValue: string;
+  /** The name of the custom task being edited, as it was when the form was opened. */
+  savedCustomTaskName: string;
   onSystemTaskSelected: (task: SystemTask) => void;
   onCustomInput: (inputValue: string) => void;
 }
@@ -518,7 +522,7 @@ function TaskNameField({
   isEditMode,
   selectedSystemTask,
   isCustomTaskName,
-  customInputValue,
+  savedCustomTaskName,
   onSystemTaskSelected,
   onCustomInput,
 }: TaskNameFieldProps) {
@@ -552,7 +556,7 @@ function TaskNameField({
       )}
       <div className={selectedSystemTask ? styles.systemTaskSelected : undefined}>
         <ComboBox
-          key={isEditMode && isCustomTaskName ? `custom-${customInputValue}` : 'system'}
+          key={savedCustomTaskName ? `custom-${savedCustomTaskName}` : 'system'}
           id="taskName"
           titleText={t('taskNameLabel', 'Task name')}
           placeholder={t('taskNameComboBoxPlaceholder', 'Enter or select task name')}
@@ -560,13 +564,18 @@ function TaskNameField({
           itemToString={(item: SystemTask | null) => item?.title ?? ''}
           selectedItem={selectedSystemTask}
           initialSelectedItem={
-            isEditMode && isCustomTaskName
-              ? ({ uuid: 'custom', name: 'custom', title: customInputValue } as SystemTask)
+            savedCustomTaskName
+              ? ({ uuid: 'custom', name: 'custom', title: savedCustomTaskName } as SystemTask)
               : undefined
           }
           disabled={isEditMode && !!selectedSystemTask}
           allowCustomValue
           onChange={({ selectedItem, inputValue }) => {
+            // The ComboBox also calls this when the form selects the system task of a saved task.
+            // Applying the defaults of the system task would overwrite the saved details.
+            if (selectedItem && selectedItem.uuid === selectedSystemTask?.uuid) {
+              return;
+            }
             if (selectedItem) {
               field.onChange(selectedItem.title);
               onSystemTaskSelected(selectedItem);
