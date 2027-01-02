@@ -32,6 +32,10 @@
       "component": "capturePhotoModal"
     },
     {
+      "name": "delete-photo-modal",
+      "component": "deletePhotoModal"
+    },
+    {
       "name": "delete-attachment-modal",
       "component": "deleteAttachmentModal"
     },

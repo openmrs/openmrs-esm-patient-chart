@@ -1,16 +1,32 @@
 @use '@carbon/colors';
 @use '@carbon/layout';
+@use '@carbon/motion';
+@use '@carbon/type';
+
+$photo-size: 11rem;
+
+.capturePhotoWrapper {
+  position: relative;
+  width: $photo-size;
+}
+
+.photoSurface {
+  position: relative;
+  z-index: 1;
+  background-color: var(--cds-layer, colors.$white-0);
+}
 
 .imageContainer {
   display: flex;
   justify-content: center;
   align-items: center;
   text-align: center;
-  font-size: layout.$spacing-04;
-  color: colors.$cool-gray-70;
-  width: 7.5rem;
-  height: 7.5rem;
-  border: 1px solid colors.$cool-gray-80;
+  @include type.type-style('body-compact-01');
+  color: var(--cds-text-secondary, colors.$cool-gray-70);
+  width: $photo-size;
+  height: $photo-size;
+  border: 1px solid var(--cds-border-strong, colors.$cool-gray-80);
+  border-bottom: 0;
 }
 
 .imagePreview {
@@ -20,31 +36,114 @@
   height: 100%;
 }
 
-.altImagePreview {
-  @extend .imagePreview;
-  padding: layout.$spacing-07;
-  height: auto;
+.emptyStateButton {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  gap: layout.$spacing-02;
+  text-align: center;
+  @include type.type-style('body-compact-01');
+  color: var(--cds-text-secondary, colors.$cool-gray-70);
+  width: $photo-size;
+  height: $photo-size;
+  padding: layout.$spacing-04;
+  border: 1px dashed var(--cds-border-strong, colors.$cool-gray-60);
+  cursor: pointer;
+  transition:
+    background-color motion.$duration-fast-02 motion.motion('standard', 'productive'),
+    border-color motion.$duration-fast-02 motion.motion('standard', 'productive'),
+    color motion.$duration-fast-02 motion.motion('standard', 'productive');
+
+  &:hover:not(:disabled) {
+    background-color: var(--cds-layer-hover, colors.$gray-10-hover);
+    border-color: var(--cds-border-strong, colors.$cool-gray-80);
+    color: var(--cds-text-primary, colors.$cool-gray-90);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--cds-focus, colors.$blue-60);
+    outline-offset: -2px;
+  }
+
+  &:disabled {
+    cursor: not-allowed;
+    color: var(--cds-text-disabled, colors.$gray-50);
+    border-color: var(--cds-border-disabled, colors.$gray-40);
+  }
 }
 
-.emptyState {
-  padding: layout.$spacing-07;
+@keyframes emergeFromPhoto {
+  from {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
+
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes mergeIntoPhoto {
+  from {
+    opacity: 1;
+    transform: translateY(0);
+  }
+
+  to {
+    opacity: 0;
+    transform: translateY(-100%);
+  }
 }
 
 .editButtonContainer {
+  position: relative;
+  z-index: 0;
+  display: grid;
+  grid-template-columns: 1fr;
+  width: $photo-size;
+  animation: emergeFromPhoto motion.$duration-moderate-02 motion.motion('entrance', 'productive') forwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+.splitActionContainer {
+  grid-template-columns: 1fr 1fr;
+}
+
+.editButtonContainerClosing {
+  pointer-events: none;
+  animation: mergeIntoPhoto motion.$duration-moderate-02 motion.motion('exit', 'productive') forwards;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+    opacity: 0;
+  }
+}
+
+.actionButton {
+  @include type.type-style('body-compact-01');
   display: flex;
   align-items: center;
   justify-content: space-between;
-  width: 7.5rem;
-  background-color: colors.$cool-gray-80;
+  gap: layout.$spacing-02;
+  inline-size: 100%;
+  width: 100%;
+  max-inline-size: none;
+  min-inline-size: 0;
+  padding-inline: layout.$spacing-03;
+  white-space: nowrap;
+
+  svg {
+    flex-shrink: 0;
+  }
 }
 
-.editButton {
-  color: colors.$white-0;
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-
-  &:hover {
-    color: colors.$white-0;
-  }
+.actionIcon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
 }
